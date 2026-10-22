@@ -18,12 +18,11 @@ its upstream signing certificate. PIF's existing certificate handling remains
 in place. This does not provide new keys, download keys, or guarantee an app's
 integrity result.
 
-Bundled payloads live under `/system/framework/onigiri-essential`, which is
-permitted by keystore's linker namespace. Updates use the root-owned
-`/data/system/onigiri-essential` tree. Both retain the dedicated SELinux label.
-HMA's hook engine also requires `system_server` to create anonymous executable
-memory for its trampolines; the policy grants that specific `execmem` permission.
-SELinux remains enforcing, and upstream crash status (work mode 4) stays unavailable.
+Bundled payloads live in `/system/framework/onigiri-essential` because keystore's
+linker namespace rejects TEESimulator's library under `/system/etc`. HMA's hook
+engine makes anonymous memory executable in system_server, so the policy grants
+system_server `execmem`. SELinux stays enforcing; upstream work mode 4 (crashed)
+is still reported as Unavailable.
 
 `onigiri/mods/rootmods/disable` prevents the legacy installer and its payloads
 from entering a new image. The original archives remain in the repository for
