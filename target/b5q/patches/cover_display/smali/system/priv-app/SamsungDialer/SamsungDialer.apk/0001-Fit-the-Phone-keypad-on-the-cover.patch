@@ -8,60 +8,65 @@ into ragged columns, and the call button column was too narrow, so the call,
 delete and video call buttons ran off the right edge. Turned to 720x748, the
 portrait keypad was worse: its rows overlapped.
 
-The cover is the only small screen this ROM has. There:
+In a small landscape window, which on this ROM means the whole cover:
 - values-small-land gives the keys 58% of the width with less inset, so each
-  key's letters fit on one line, and shrinks the call buttons to fit the
-  stack below;
-- OnigiriCoverDialpad moves the call, delete and video call buttons under the
-  number (up to 132 dp, less with buttons navigation), with matching contacts
-  in between;
-- DialtactsActivity keeps Phone in landscape, either way up, the way Samsung
-  keeps it in portrait on the small covers of older Folds.
-
+  key's letters fit on one line, and sizes the call buttons (one per SIM),
+  delete and video call for a stack under the number;
+- OnigiriCoverDialpad moves that stack under the number (up to 132 dp, less
+  with buttons navigation; all of the room with two SIMs), with matching
+  contacts in between;
+- DialtactsActivity keeps Phone in landscape, either way up, while it is on
+  the cover, the way Samsung keeps it in portrait on the small covers of older
+  Folds.
 diff --git a/res/values-small-land/dimens.xml b/res/values-small-land/dimens.xml
 new file mode 100644
-index 0000000..e9afd82
+index 0000000..c579d46
 --- /dev/null
 +++ b/res/values-small-land/dimens.xml
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,11 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
-+    <!-- Onigiri: call, delete and video call buttons that fit under the number on the cover,
-+         and keys with less inset than values-land gives them. -->
++    <!-- Onigiri: call buttons (one per SIM), delete and video call that fit under the number in
++         a small landscape window, and keys with less inset than values-land gives them. -->
 +    <dimen name="dialpad_button_icon_size">30.0dp</dimen>
 +    <dimen name="dialpad_dial_button_height_usa">56.0dp</dimen>
++    <dimen name="dialpad_dial_button_width_land">32.0dp</dimen>
++    <dimen name="dialpad_dual_sim_call_button_height">32.0dp</dimen>
 +    <dimen name="dialpad_keypad_endmargin">8.0dp</dimen>
 +    <dimen name="dialpad_keypad_startmargin">12.0dp</dimen>
 +</resources>
 diff --git a/res/values-small-land/integers.xml b/res/values-small-land/integers.xml
 new file mode 100644
-index 0000000..a135023
+index 0000000..8c8e4e5
 --- /dev/null
 +++ b/res/values-small-land/integers.xml
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,14 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
-+    <!-- Onigiri: the Flip5 cover is the only small screen. Its keys take 58% of the width
-+         (values-land gives them 43%), and the number sits closer to the key's edge so its
-+         letters fit on one line. OnigiriCoverDialpad puts the call buttons under the number;
-+         delete and video call get a little over a quarter of that stack each. -->
++    <!-- Onigiri: a small landscape window, such as the whole Flip5 cover. The keys take 58% of
++         the width (values-land gives them 43%), and the number sits closer to the key's edge so
++         its letters fit on one line. OnigiriCoverDialpad stacks delete, call and video call
++         under the number; two or three SIM call buttons get most of that stack. -->
 +    <integer name="dialpad_button_center_weight_land">460</integer>
++    <integer name="dialpad_button_very_wide_weight_land">640</integer>
 +    <integer name="dialpad_button_weight_land">270</integer>
++    <integer name="dialpad_button_wide_weight_land">640</integer>
 +    <integer name="dialpad_key_number_left_margin_weight">40</integer>
 +    <integer name="dialpad_keypad_weight">580</integer>
 +    <integer name="dialpad_view_width_weight_phone">580</integer>
 +</resources>
 diff --git a/smali/com/samsung/android/dialer/DialtactsActivity.smali b/smali/com/samsung/android/dialer/DialtactsActivity.smali
-index 8253a03..ba9a52f 100644
+index 8253a03..0671426 100644
 --- a/smali/com/samsung/android/dialer/DialtactsActivity.smali
 +++ b/smali/com/samsung/android/dialer/DialtactsActivity.smali
-@@ -2560,12 +2560,21 @@
+@@ -2560,12 +2560,36 @@
  
      iget-boolean p1, p1, LHe/f;->d:Z
  
 -    if-eqz p1, :cond_5
 +    # Onigiri: keep Phone in landscape, either way up, on the near-square Flip5 cover. Its
 +    # portrait keypad overlaps itself there; the landscape one fits (see OnigiriCoverDialpad).
++    # He.d.c() reads the app's display; also check this activity's, which could be DeX.
 +    if-eqz p1, :onigiri_cover_landscape
  
      const/4 p1, 0x1
@@ -71,6 +76,20 @@ index 8253a03..ba9a52f 100644
 +    goto :goto_3
 +
 +    :onigiri_cover_landscape
++    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
++
++    move-result-object p1
++
++    iget p1, p1, Landroid/content/res/Configuration;->semDisplayDeviceType:I
++
++    add-int/lit8 p1, p1, -0x5
++
++    if-nez p1, :cond_5
++
 +    const/4 p1, 0x6
 +
 +    invoke-virtual {p0, p1}, Landroid/app/Activity;->setRequestedOrientation(I)V
@@ -78,13 +97,14 @@ index 8253a03..ba9a52f 100644
      :cond_5
      :goto_3
      const p1, 0x7f0a020e
-@@ -3455,10 +3464,19 @@
+@@ -3455,10 +3479,34 @@
  
      iget-boolean v1, v1, LHe/f;->d:Z
  
 -    if-eqz v1, :cond_e
 +    # Onigiri: keep Phone in landscape, either way up, on the near-square Flip5 cover. Its
 +    # portrait keypad overlaps itself there; the landscape one fits (see OnigiriCoverDialpad).
++    # He.d.c() reads the app's display; also check this activity's, which could be DeX.
 +    if-eqz v1, :onigiri_cover_landscape
  
      invoke-virtual {v0, v4}, Landroid/app/Activity;->setRequestedOrientation(I)V
@@ -92,6 +112,20 @@ index 8253a03..ba9a52f 100644
 +    goto :goto_6
 +
 +    :onigiri_cover_landscape
++    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
++
++    move-result-object v1
++
++    iget v1, v1, Landroid/content/res/Configuration;->semDisplayDeviceType:I
++
++    add-int/lit8 v1, v1, -0x5
++
++    if-nez v1, :cond_e
++
 +    const/4 v1, 0x6
 +
 +    invoke-virtual {v0, v1}, Landroid/app/Activity;->setRequestedOrientation(I)V
@@ -101,12 +135,12 @@ index 8253a03..ba9a52f 100644
      new-instance v1, LW5/m;
 diff --git a/smali/com/samsung/android/dialer/dialpad/OnigiriCoverDialpad.smali b/smali/com/samsung/android/dialer/dialpad/OnigiriCoverDialpad.smali
 new file mode 100644
-index 0000000..de67980
+index 0000000..a2ed868
 --- /dev/null
 +++ b/smali/com/samsung/android/dialer/dialpad/OnigiriCoverDialpad.smali
-@@ -0,0 +1,205 @@
-+# Onigiri: lays out the landscape keypad on the Flip5 cover (748x720 px, 352x339 dp), the only
-+# small screen this ROM has. Samsung puts the number, the keys and the call buttons side by side,
+@@ -0,0 +1,219 @@
++# Onigiri: lays out the landscape keypad in a small landscape window, such as the whole Flip5 cover
++# (748x720 px, 352x339 dp). Samsung puts the number, the keys and the call buttons side by side,
 +# which left the call button off the screen there. values-small-land widens the keys; arrange()
 +# runs at the end of DialpadFragment's landscape layout (j1) and moves the call buttons under the
 +# number, with matching contacts in between. Built from Java with javac and d8.
@@ -126,6 +160,8 @@ index 0000000..de67980
 +.field private static final ID_PARENT:I = 0x0
 +
 +.field private static final ID_SEARCH:I = 0x7f0a02c7
++
++.field private static final ID_SECOND_CALL:I = 0x7f0a0254
 +
 +.field private static final TYPE_HORIZONTAL:I = 0x14
 +
@@ -156,13 +192,13 @@ index 0000000..de67980
 +
 +    const/16 v2, 0x14
 +
-+    if-ne p1, v2, :cond_2
++    if-ne p1, v2, :cond_3
 +
 +    const/4 v2, 0x1
 +
 +    if-eq v1, v2, :cond_0
 +
-+    goto/16 :goto_0
++    goto/16 :goto_1
 +
 +    :cond_0
 +    const v1, 0x7f0a0404
@@ -183,13 +219,13 @@ index 0000000..de67980
 +
 +    move-result-object v3
 +
-+    if-eqz v1, :cond_2
++    if-eqz v1, :cond_3
 +
-+    if-eqz v2, :cond_2
++    if-eqz v2, :cond_3
 +
 +    if-nez v3, :cond_1
 +
-+    goto :goto_0
++    goto/16 :goto_1
 +
 +    :cond_1
 +    invoke-virtual {v2}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
@@ -212,6 +248,27 @@ index 0000000..de67980
 +
 +    iget v6, v6, Landroid/view/ViewGroup$LayoutParams;->height:I
 +
++    invoke-virtual {p0}, Landroid/view/ViewGroup;->getContext()Landroid/content/Context;
++
++    move-result-object v7
++
++    invoke-static {v7, p1}, LL5/f;->h(Landroid/content/Context;I)I
++
++    move-result p1
++
++    sub-int/2addr p1, v6
++
++    const v7, 0x7f0a0254
++
++    invoke-virtual {v3, v7}, Landroid/view/View;->findViewById(I)Landroid/view/View;
++
++    move-result-object v7
++
++    if-eqz v7, :cond_2
++
++    goto :goto_0
++
++    :cond_2
 +    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
 +
 +    move-result-object v0
@@ -226,20 +283,11 @@ index 0000000..de67980
 +
 +    move-result v0
 +
-+    invoke-virtual {p0}, Landroid/view/ViewGroup;->getContext()Landroid/content/Context;
-+
-+    move-result-object v7
-+
-+    invoke-static {v7, p1}, LL5/f;->h(Landroid/content/Context;I)I
-+
-+    move-result p1
-+
-+    sub-int/2addr p1, v6
-+
 +    invoke-static {v0, p1}, Ljava/lang/Math;->min(II)I
 +
 +    move-result p1
 +
++    :goto_0
 +    new-instance v0, Li0/e;
 +
 +    const/4 v7, -0x1
@@ -248,7 +296,7 @@ index 0000000..de67980
 +
 +    const/4 v4, 0x0
 +
-+    iput v4, v0, Li0/e;->v:I
++    iput v4, v0, Li0/e;->h:I
 +
 +    invoke-virtual {v2, v0}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 +
@@ -256,7 +304,7 @@ index 0000000..de67980
 +
 +    invoke-direct {v0, v5, v6}, Li0/e;-><init>(II)V
 +
-+    iput v4, v0, Li0/e;->t:I
++    iput v4, v0, Li0/e;->e:I
 +
 +    iput v4, v0, Li0/e;->i:I
 +
@@ -266,7 +314,7 @@ index 0000000..de67980
 +
 +    invoke-direct {v0, v5, p1}, Li0/e;-><init>(II)V
 +
-+    iput v4, v0, Li0/e;->t:I
++    iput v4, v0, Li0/e;->e:I
 +
 +    iput v4, v0, Li0/e;->l:I
 +
@@ -284,7 +332,7 @@ index 0000000..de67980
 +
 +    move-result-object p0
 +
-+    if-eqz p0, :cond_2
++    if-eqz p0, :cond_3
 +
 +    invoke-virtual {p0}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
 +
@@ -292,7 +340,7 @@ index 0000000..de67980
 +
 +    instance-of v0, v0, Landroid/view/ViewGroup$MarginLayoutParams;
 +
-+    if-eqz v0, :cond_2
++    if-eqz v0, :cond_3
 +
 +    invoke-virtual {p0}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
 +
@@ -306,8 +354,8 @@ index 0000000..de67980
 +
 +    invoke-virtual {p0, v0}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 +
-+    :cond_2
-+    :goto_0
++    :cond_3
++    :goto_1
 +    return-void
 +.end method
 diff --git a/smali/v6/f.smali b/smali/v6/f.smali
