@@ -11,7 +11,7 @@ Onigiri is a custom system for the **Galaxy Z Flip5 (SM-F731B and SM-F731N)**. I
   On the outside screen, Camera uses the back cameras only, which already
   face you, like a stock Flip's cover camera. The front camera switch comes
   back on the inside screen. On the outside screen, Phone stays in landscape,
-  with the keys on one side and the number and call button on the other.
+  with the number and call button in the top row and the keys under them.
 - Lets you plug the phone into a monitor and use **Samsung DeX** (a desktop mode, like a small computer).
   A live wallpaper you set for the home screen, like one from Wallpaper
   Engine, shows on the DeX desktop too. Pick a wallpaper in DeX's own
