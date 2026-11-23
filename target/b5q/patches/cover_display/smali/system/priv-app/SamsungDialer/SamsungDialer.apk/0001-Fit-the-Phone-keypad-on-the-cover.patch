@@ -10,10 +10,10 @@ portrait keypad was worse: its rows overlapped.
 
 In a small landscape window, which on this ROM means the whole cover:
 - values-small-land gives the keys 58% of the width with less inset, so each
-  key's letters fit on one line, and sizes the call buttons (one per SIM),
+  key's letters fit on one line, and sizes the call buttons,
   delete and video call for a stack under the number;
 - OnigiriCoverDialpad moves that stack under the number (up to 132 dp, less
-  with buttons navigation; all of the room with two SIMs), with matching
+  with buttons navigation; all of the room for two call buttons), with matching
   contacts in between;
 - DialtactsActivity keeps Phone in landscape, either way up, while it is on
   the cover, the way Samsung keeps it in portrait on the small covers of older
@@ -26,7 +26,7 @@ index 0000000..c579d46
 @@ -0,0 +1,11 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
-+    <!-- Onigiri: call buttons (one per SIM), delete and video call that fit under the number in
++    <!-- Onigiri: call buttons, delete and video call that fit under the number in
 +         a small landscape window, and keys with less inset than values-land gives them. -->
 +    <dimen name="dialpad_button_icon_size">30.0dp</dimen>
 +    <dimen name="dialpad_dial_button_height_usa">56.0dp</dimen>
@@ -46,7 +46,7 @@ index 0000000..8c8e4e5
 +    <!-- Onigiri: a small landscape window, such as the whole Flip5 cover. The keys take 58% of
 +         the width (values-land gives them 43%), and the number sits closer to the key's edge so
 +         its letters fit on one line. OnigiriCoverDialpad stacks delete, call and video call
-+         under the number; two or three SIM call buttons get most of that stack. -->
++         under the number; two or three call buttons (SIMs, video or RTT) get most of that stack. -->
 +    <integer name="dialpad_button_center_weight_land">460</integer>
 +    <integer name="dialpad_button_very_wide_weight_land">640</integer>
 +    <integer name="dialpad_button_weight_land">270</integer>
