@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from odin_package import xxh32  # noqa: E402
-from sparse_image import DONT_CARE, FILL, RAW, SPARSE_MAGIC, sparse_super, sparse_wrap, unpack_super  # noqa: E402
+from sparse_image import DONT_CARE, FILL, RAW, SPARSE_MAGIC, block_hashes, sparse_super, sparse_wrap, unpack_super  # noqa: E402
 
 BLK = 4096
 
@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert unsparse(out) == (bytes(BLK) + metadata[:BLK] * 2 + slot * 2 + a + bytes(BLK) + b).ljust(1100 * BLK, b"\0")
     assert {name: (length, digest.hexdigest()) for name, (length, digest) in read.items()} == sums
     assert unpack_super(io.BytesIO(out)) == sums
+    assert Path(tmp, "a.img.blocks").read_bytes() == block_hashes(a) and len(block_hashes(a)) == 48
     pos = 28
     for _ in range(struct.unpack_from("<I", out, 20)[0]):
         kind, _, _, total = struct.unpack_from("<HHII", out, pos)
@@ -76,13 +77,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # unpack_super finds the partitions by the metadata, in any sparse image: here "a" is raw
     # data around a hole and "b" a FILL.
-    os.remove(os.path.join(tmp, "a.img"))
-    os.remove(os.path.join(tmp, "b.img"))
+    for name in ("a.img", "b.img", "a.img.blocks", "b.img.blocks"):
+        os.remove(os.path.join(tmp, name))
     sparse(src, [(RAW, 4, bytes(BLK) + metadata[:BLK] * 2 + slot), (DONT_CARE, 1, b""), (RAW, 1, head),
                  (DONT_CARE, 1, b""), (RAW, 1, tail), (DONT_CARE, 1, b""), (FILL, 1, b"wxyz"), (DONT_CARE, 2, b"")], 12)
     with open(src, "rb") as stream:
         assert unpack_super(stream, tmp) == sums
     assert Path(tmp, "a.img").read_bytes() == a and Path(tmp, "b.img").read_bytes() == b
+    assert Path(tmp, "a.img.blocks").read_bytes() == block_hashes(a) and Path(tmp, "b.img.blocks").read_bytes() == block_hashes(b)
 
     # sparse_wrap keeps the content and starts the data on a block, where a copy can share it.
     sparse_wrap(os.path.join(tmp, "a.img"), src)

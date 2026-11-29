@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Sparse images for build_odin.sh and make_ota.sh: sparse_super makes the super image of an
 Odin AP the way odin4 (Linux/macOS) flashes correctly, unpack_super reads the partitions back out
-of one, sparse_wrap turns a raw image into a sparse one.
+of one, sparse_wrap turns a raw image into a sparse one. The first two have every byte of the
+partitions pass through them, so they also leave <partition>.img.blocks next to each image: the
+block hashes make_ota.sh's ota_blockmap.py matches two builds by, which it would otherwise read
+all 17 GB again for.
 
 - A super sparse image with FILL chunks was acknowledged by the bootloader but landed corrupted
   ("liblp: invalid geometry magic" at boot); Samsung's own super images only use RAW and
@@ -25,6 +28,12 @@ LP_SECTOR = 512
 LP_GEOMETRY_OFFSET = 4096
 LP_GEOMETRY_MAGIC = 0x616C4467
 LP_HEADER_MAGIC = 0x414C5030
+
+
+def block_hashes(data):
+    """The hash of each 4096-byte block of data, joined: 16 bytes of SHA-256, which the CPUs this
+    runs on have instructions for (twice as fast as BLAKE2 there)."""
+    return b"".join(hashlib.sha256(data[i : i + BLOCK]).digest()[:16] for i in range(0, len(data), BLOCK))
 
 
 def sparse_super(metadata, directory):
@@ -81,17 +90,20 @@ def sparse_super(metadata, directory):
                 yield what
                 continue
             if what not in images:
-                images[what] = open(f"{directory}/{what}.img", "rb")
+                images[what] = open(f"{directory}/{what}.img", "rb"), open(f"{directory}/{what}.img.blocks", "wb")
+            image, hashes = images[what]
             left = blocks * BLOCK
             while left:
-                data = images[what].read(min(left, 1 << 23))
-                if not data:
+                data = image.read(min(left, 1 << 23))
+                if len(data) != min(left, 1 << 23):
                     raise SystemExit(f"{what}.img: truncated")
                 sums[what][1].update(data)
+                hashes.write(block_hashes(data))
                 yield data
                 left -= len(data)
-        for image in images.values():
+        for image, hashes in images.values():
             image.close()
+            hashes.close()
 
     return size + 12 * extra, generate(), sums
 
@@ -188,8 +200,8 @@ def _lp_layout(head):
 
 def unpack_super(stream, directory=None):
     """Reads a sparse super image once, front to back, and returns {partition: (size, sha256)}.
-    With a directory it also writes each partition there as <partition>.img. It replaces
-    simg2img + lpunpack, which wrote the 9 GB twice more."""
+    With a directory it also writes each partition there as <partition>.img, with its block
+    hashes. It replaces simg2img + lpunpack, which wrote the 9 GB twice more."""
     head = bytearray()
     runs = None  # [(first byte, bytes, partition)], by first byte
     current = 0
@@ -213,7 +225,10 @@ def unpack_super(stream, directory=None):
                 entry[0] += step
                 entry[1].update(piece)
                 if entry[2]:
+                    if step % BLOCK:
+                        raise SystemExit(f"Unexpected super layout: {name}")
                     entry[2].write(piece)
+                    entry[3].write(block_hashes(piece))
             offset, length = offset + step, length - step
             if data is not None:
                 data = data[step:]
@@ -233,7 +248,9 @@ def unpack_super(stream, directory=None):
             continue
         runs = []
         for name, extents in _lp_layout(head)[1]:
-            found[name] = [0, hashlib.sha256(), open(f"{directory}/{name}.img", "wb") if directory else None]
+            found[name] = [0, hashlib.sha256()] + (
+                [open(f"{directory}/{name}.img", "wb"), open(f"{directory}/{name}.img.blocks", "wb")] if directory
+                else [None, None])
             runs += [(first, size, name) for first, size in extents]
         if runs != sorted(runs):
             raise SystemExit("Unexpected super partition order")
@@ -242,9 +259,10 @@ def unpack_super(stream, directory=None):
     if runs is None:
         raise SystemExit("Not a super image: too short")
     result = {}
-    for name, (size, digest, output) in found.items():
+    for name, (size, digest, output, hashes) in found.items():
         if output:
             output.close()
+            hashes.close()
         if size != sum(length for _, length, owner in runs if owner == name):
             raise SystemExit(f"Truncated super partition: {name}")
         result[name] = (size, digest.hexdigest())
