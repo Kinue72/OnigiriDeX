@@ -10,6 +10,11 @@ FRAMEWORK_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
 # decoded files instead, where make_rom.sh removes them.
 APKTOOL_TMP="$APKTOOL_DIR-tmp"
 mkdir -p "$APKTOOL_TMP"
+# Decoding a file and building a decoded folder give the same result every time, so both are
+# kept under a hash of what goes in: a build only decodes files it hasn't seen and only rebuilds
+# the APKs and JARs whose patches changed. make_rom.sh drops what no build has used for a while.
+CACHE_DIR="$OUT_DIR/cache/apktool"
+mkdir -p "$CACHE_DIR"
 
 FORCE=false
 PARTITION=""
@@ -18,6 +23,23 @@ FILE=""
 INPUT_FILE=""
 OUTPUT_PATH=""
 
+# CACHE_KEY <text> <file>...: a hash of the text and the files' contents. This script, apktool and
+# the framework it resolves resources against are always part of it.
+CACHE_KEY()
+{
+    local TEXT="$1"
+    local INPUT
+    shift
+    set -- "$@" "${BASH_SOURCE[0]}" "$TOOLS_DIR/bin/apktool.jar" "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk"
+    for INPUT in "$@"; do
+        if [ ! -f "$INPUT" ]; then
+            LOGE "File not found: ${INPUT//$SRC_DIR\//}"
+            return 1
+        fi
+    done
+    { echo "$TEXT"; sha256sum "$@" | cut -d " " -f 1; } | sha256sum | cut -c1-40
+}
+
 BUILD()
 {
     if [ ! -d "$OUTPUT_PATH" ]; then
@@ -25,15 +47,45 @@ BUILD()
         exit 1
     fi
 
+    local FILE_NAME DECODED CACHED
+    FILE_NAME="$(basename "$INPUT_FILE")"
+    DECODED="$(python3 "$SRC_DIR/scripts/tree_hash.py" "$OUTPUT_PATH" build dist)" || exit 1
+    CACHED="$CACHE_DIR/built-$(CACHE_KEY "$FILE_NAME $DECODED" "$TOOLS_DIR/bin/signapk.jar" "$TOOLS_DIR/bin/zipalign" \
+        "$SRC_DIR/security/onigiri_platform.x509.pem")" || exit 1
+    mkdir -p "$(dirname "$INPUT_FILE")"
+    if [ -f "$CACHED" ]; then
+        LOG "- Building ${INPUT_FILE//$WORK_DIR/} (unchanged, from the cache)"
+        touch "$CACHED"
+        cp --reflink=auto "$CACHED" "$INPUT_FILE"
+    else
+        BUILD_FILE "$FILE_NAME"
+        cp --reflink=auto "$OUTPUT_PATH/dist/$FILE_NAME" "$CACHED.$$" && mv -f "$CACHED.$$" "$CACHED"
+        mv -f "$OUTPUT_PATH/dist/$FILE_NAME" "$INPUT_FILE"
+        rm -rf "$OUTPUT_PATH/build" && rm -rf "$OUTPUT_PATH/dist"
+    fi
+
+    if [ -d "${INPUT_FILE%/*}/oat" ]; then
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat"
+    fi
+    if [ -f "${INPUT_FILE%/*}/$FILE_NAME.prof" ]; then
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.prof"
+    fi
+    if [ -f "${INPUT_FILE%/*}/$FILE_NAME.bprof" ]; then
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.bprof"
+    fi
+}
+
+# BUILD_FILE <file name>: the decoded folder as dist/<file name>, signed (APK) or aligned (JAR).
+BUILD_FILE()
+{
+    local FILE_NAME="$1"
+
     LOG "- Building ${INPUT_FILE//$WORK_DIR/}"
 
     mkdir -p "$OUTPUT_PATH/build/apk"
     cp -a "$OUTPUT_PATH/original/META-INF" "$OUTPUT_PATH/build/apk/META-INF"
 
     EVAL "apktool \"-JDjava.io.tmpdir=$APKTOOL_TMP\" b -j \"$(nproc)\" -p \"$FRAMEWORK_DIR\" -srp \"$OUTPUT_PATH\"" || exit 1
-
-    local FILE_NAME
-    FILE_NAME="$(basename "$INPUT_FILE")"
 
     if [[ "$INPUT_FILE" == *".apk" ]]; then
         LOG "- Signing ${INPUT_FILE//$WORK_DIR/}"
@@ -65,20 +117,6 @@ PY
         EVAL "zipalign -p 4 \"$OUTPUT_PATH/dist/$FILE_NAME\" \"$OUTPUT_PATH/dist/temp\"" || exit 1
         mv -f "$OUTPUT_PATH/dist/temp" "$OUTPUT_PATH/dist/$FILE_NAME"
     fi
-
-    mkdir -p "$(dirname "$INPUT_FILE")"
-    mv -f "$OUTPUT_PATH/dist/$FILE_NAME" "$INPUT_FILE"
-    rm -rf "$OUTPUT_PATH/build" && rm -rf "$OUTPUT_PATH/dist"
-
-    if [ -d "${INPUT_FILE%/*}/oat" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat"
-    fi
-    if [ -f "${INPUT_FILE%/*}/$FILE_NAME.prof" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.prof"
-    fi
-    if [ -f "${INPUT_FILE%/*}/$FILE_NAME.bprof" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.bprof"
-    fi
 }
 
 DECODE()
@@ -100,6 +138,16 @@ DECODE()
         exit 1
     fi
 
+    local CACHED
+    CACHED="$CACHE_DIR/decoded-$(CACHE_KEY "" "$INPUT_FILE").tar.zst" || exit 1
+    if [ -f "$CACHED" ]; then
+        LOG "- Decoding ${INPUT_FILE//$WORK_DIR/} (from the cache)"
+        touch "$CACHED"
+        mkdir -p "$OUTPUT_PATH"
+        EVAL "zstd -dc \"$CACHED\" | tar -x -C \"$OUTPUT_PATH\"" || exit 1
+        return 0
+    fi
+
     LOG "- Decoding ${INPUT_FILE//$WORK_DIR/}"
 
     EVAL "apktool \"-JDjava.io.tmpdir=$APKTOOL_TMP\" d --no-debug-info -j \"$(nproc)\" -o \"$OUTPUT_PATH\" -p \"$FRAMEWORK_DIR\" -t \"$FRAMEWORK_TAG\" \"$INPUT_FILE\"" || exit 1
@@ -109,6 +157,8 @@ DECODE()
             unzip -q "$INPUT_FILE" "res/*" -d "$OUTPUT_PATH/unknown"
         fi
     fi
+
+    EVAL "tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" || exit 1
 }
 
 PREPARE_SCRIPT()

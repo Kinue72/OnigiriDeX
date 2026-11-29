@@ -7,29 +7,20 @@
 # The model comes from the new AP's name (Onigiri_AP_<model>_...) and both APs' vendor must be that
 # model's. Phones only fetch the package named for their own build; recovery also checks every
 # block the package reads against that build before it writes anything (blocks it doesn't read go
-# unchecked). Needs ~60 GB free under out/tmp.
+# unchecked). Needs ~20 GB free under out/tmp, plus 9 GB per AP that has to be unpacked.
 #
-# Unpacking an AP's super takes minutes and 9 GB, so out/images/<AP file name> may hold its
-# partition images ready: build_odin.sh leaves those of the AP it built, and --unpack makes them
-# for another one (scripts/release.sh --previous, while the new AP is still building). They are
-# used once, and only for the AP whose checksum they were saved with.
+# It works on an AP's images, unpacked in out/images/<AP file name> (scripts/odin_package.py).
+# build_odin.sh leaves those of the AP it built, and --unpack makes them for another one: from
+# the file, or from standard input when there is no such file, so a download doesn't have to be
+# kept (scripts/release.sh --previous, while the new AP is still building). An AP whose images
+# are there doesn't have to be: only its name is used then. The images are used once, and only
+# for the AP whose checksum they were saved with.
 
 set -eo pipefail
 
 PARTITIONS=(system vendor product system_ext odm vendor_dlkm system_dlkm)
-
-# UNPACK_SUPER <AP> <dir>: the partition images in an Odin AP's super.
-UNPACK_SUPER()
-{
-    local PARTITION
-    tar -xOf "$1" super.img.lz4 | lz4 -dcq > "$2/super.img"
-    simg2img "$2/super.img" "$2/super.raw"
-    rm "$2/super.img"
-    for PARTITION in "${PARTITIONS[@]}"; do
-        lpunpack -p "$PARTITION" "$2/super.raw" "$2" > /dev/null
-    done
-    rm "$2/super.raw"
-}
+# Recovery is only ever flashed with Odin.
+BOOT_IMAGES=(boot init_boot vendor_boot dtbo vbmeta)
 
 # PACKAGE_MD5 <AP>: the checksum line Odin packages end with.
 PACKAGE_MD5()
@@ -37,20 +28,29 @@ PACKAGE_MD5()
     tail -c 4096 "$1" | tr -d '\0' | tail -n 1
 }
 
-if [ "${1:-}" = --unpack ] && [ "$#" -eq 2 ]; then
-    AP="$(realpath "$2")"
-    IMAGES="$OUT_DIR/images/$(basename "$AP")"
+# UNPACK <AP or its name>: its images in out/images/<name>, unless they are there already.
+UNPACK()
+{
+    local IMAGES="$OUT_DIR/images/$(basename "$1")"
+    if [ -f "$IMAGES/package.md5" ] && { [ ! -f "$1" ] || [ "$(PACKAGE_MD5 "$1")" = "$(cat "$IMAGES/package.md5")" ]; }; then
+        return 0
+    fi
     rm -rf "$IMAGES"
-    mkdir -p "$IMAGES"
-    UNPACK_SUPER "$AP" "$IMAGES"
-    # Last, so a half-unpacked AP is never taken for a whole one.
-    PACKAGE_MD5 "$AP" > "$IMAGES/package.md5"
+    if [ -f "$1" ]; then
+        python3 "$SRC_DIR/scripts/odin_package.py" unpack "$IMAGES" "$1"
+    else
+        python3 "$SRC_DIR/scripts/odin_package.py" unpack "$IMAGES"
+    fi
+}
+
+if [ "${1:-}" = --unpack ] && [ "$#" -eq 2 ]; then
+    UNPACK "$2"
     exit 0
 fi
 
 [ "$#" -eq 3 ] || { sed -n '2,3s/^# //p' "$0" >&2; exit 1; }
-SOURCE="$(realpath "$1")"
-TARGET="$(realpath "$2")"
+SOURCE="$(realpath -m "$1")"
+TARGET="$(realpath -m "$2")"
 OUTPUT="$(realpath "$3")"
 MODEL="$(basename "$TARGET" | sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p')"
 CSC="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["targets"][sys.argv[2]]["csc"])' \
@@ -68,27 +68,18 @@ mkdir -p "$OUT_DIR/tmp"
 WORK="$(mktemp -d "$OUT_DIR/tmp/ota.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-# TARGET_FILES <AP> <dir>: the target-files layout ota_from_target_files reads, from an Odin AP.
+# TARGET_FILES <AP> <dir>: the target-files layout ota_from_target_files reads, around an AP's
+# images.
 TARGET_FILES()
 {
     local TF="$2"
-    local READY="$OUT_DIR/images/$(basename "$1")"
-    local PARTITION
+    local IMAGES="$OUT_DIR/images/$(basename "$1")"
+    local IMAGE PARTITION PROP
+    UNPACK "$1"
     mkdir -p "$TF/IMAGES" "$TF/META" "$TF/OTA/bin" "$TF/RECOVERY/RAMDISK/system/etc"
-    tar -xf "$1" -C "$TF/IMAGES" --exclude=super.img.lz4
-    for IMAGE in "$TF"/IMAGES/*.lz4; do
-        lz4 -dq --rm "$IMAGE" "${IMAGE%.lz4}"
+    for IMAGE in "${BOOT_IMAGES[@]}"; do
+        ln -s "$IMAGES/$IMAGE.img" "$TF/IMAGES/"
     done
-    # Recovery is only ever flashed with Odin.
-    rm -f "$TF/IMAGES/recovery.img"
-    if [ -f "$READY/package.md5" ] && [ "$(PACKAGE_MD5 "$1")" = "$(cat "$READY/package.md5")" ]; then
-        for PARTITION in "${PARTITIONS[@]}"; do
-            mv "$READY/$PARTITION.img" "$TF/IMAGES/"
-        done
-        rm -rf "$READY"
-    else
-        UNPACK_SUPER "$1" "$TF/IMAGES"
-    fi
     for PARTITION in "${PARTITIONS[@]}"; do
         mkdir "$TF/${PARTITION^^}"
         case "$PARTITION" in
@@ -96,7 +87,7 @@ TARGET_FILES()
             vendor) PROP=/build.prop ;;
             *) PROP=/etc/build.prop ;;
         esac
-        dump.erofs --cat --path="$PROP" "$TF/IMAGES/$PARTITION.img" > "$TF/${PARTITION^^}/build.prop"
+        dump.erofs --cat --path="$PROP" "$IMAGES/$PARTITION.img" > "$TF/${PARTITION^^}/build.prop"
     done
     cp "$FOTA/META/misc_info.txt" "$FOTA/META/dynamic_partitions_info.txt" "$TF/META/"
     cp "$FOTA/RECOVERY/RAMDISK/system/etc/recovery.fstab" "$TF/RECOVERY/RAMDISK/system/etc/"
@@ -115,18 +106,32 @@ done
 # Without block maps the generator diffs each image block by block at the same offsets, so data
 # that only moved (behind a new or grown file) would ship again in full. The maps name the
 # unchanged runs, and it only reads the maps of sparse images.
+# MATCH <partition>
+MATCH()
+{
+    local SOURCE_IMAGE="$OUT_DIR/images/$(basename "$SOURCE")/$1.img"
+    local TARGET_IMAGE="$OUT_DIR/images/$(basename "$TARGET")/$1.img"
+    local MATCHED
+    MATCHED="$(python3 "$SRC_DIR/scripts/ota_blockmap.py" "$SOURCE_IMAGE" "$TARGET_IMAGE" \
+        "$WORK"/{source,target}/IMAGES/"$1".map)"
+    python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$SOURCE_IMAGE" "$WORK/sparse/source-$1.img"
+    python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$TARGET_IMAGE" "$WORK/sparse/target-$1.img"
+    echo "- Matching $1: $MATCHED"
+}
+mkdir "$WORK/sparse"
 for PARTITION in "${PARTITIONS[@]}"; do
-    printf -- "- Matching %s: " "$PARTITION"
-    python3 "$SRC_DIR/scripts/ota_blockmap.py" \
-        "$WORK"/{source,target}/IMAGES/"$PARTITION".img "$WORK"/{source,target}/IMAGES/"$PARTITION".map
-    for TF in source target; do
-        img2simg "$WORK/$TF/IMAGES/$PARTITION.img" "$WORK/$TF/IMAGES/$PARTITION.simg"
-        mv "$WORK/$TF/IMAGES/$PARTITION.simg" "$WORK/$TF/IMAGES/$PARTITION.img"
-    done
+    MATCH "$PARTITION" &
 done
+for PARTITION in "${PARTITIONS[@]}"; do
+    wait -n
+done
+# The generator takes target-files as zips and unpacks them again: the images go in as links,
+# not 9 GB four times over.
 for TF in source target; do
-    (cd "$WORK/$TF" && zip -q -0 -r "$WORK/$TF.zip" .)
-    rm -rf "${WORK:?}/$TF"
+    for PARTITION in "${PARTITIONS[@]}"; do
+        ln -s "$WORK/sparse/$TF-$PARTITION.img" "$WORK/$TF/IMAGES/$PARTITION.img"
+    done
+    (cd "$WORK/$TF" && zip -q -0 -r --symlinks "$WORK/$TF.zip" .)
 done
 
 # The generator expects an AOSP host-tools layout.
@@ -144,4 +149,5 @@ PATH="$FOTA/OTA/tools:$PATH" LD_LIBRARY_PATH="$FOTA/OTA/tools" TMPDIR="$WORK" \
         tail -n 40 "$WORK/ota.log" >&2
         exit 1
     }
+rm -rf "$OUT_DIR/images/$(basename "$SOURCE")" "$OUT_DIR/images/$(basename "$TARGET")"
 echo "- OTA package created: $OUTPUT ($(du -h "$OUTPUT" | cut -f 1))"

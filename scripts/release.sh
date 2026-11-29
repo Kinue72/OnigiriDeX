@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: release <tag> <AP .tar.md5 built from this commit>...
-#        release --begin <tag> | --previous <model> | --model <tag> <AP .tar.md5> | --publish <tag>
+#        release --begin <draft> | --previous <model> | --model <draft> <AP .tar.md5>
+#        release --publish <tag> [<draft>] | --candidate
 #
 # Publishes a GitHub release with one Odin AP per Flip5 model (named Onigiri_AP_<model>_..., split
 # into parts under GitHub's 2 GiB asset limit), per model OTAs, update.json and version.txt, which
@@ -9,8 +10,8 @@
 # that one chained after each of the previous release's OTAs (scripts/ota_chain.py), so builds
 # several releases back update in one go too. The SM-F731B OTAs keep the name older builds look
 # for (Onigiri_OTA_<from>.zip); other models get Onigiri_OTA_<model>_<from>.zip. Released APs are
-# kept in out/releases as the base of the next OTA (downloaded from the previous release when
-# missing).
+# kept in out/releases as the base of the next OTA; one that is missing there is read straight
+# from the previous release (its images are all an OTA needs, scripts/make_ota.sh).
 #
 # It works in three steps, so that .github/workflows/release.yml can give each model its own
 # machine: --begin starts a draft release, which phones can't see; --model makes one model's
@@ -19,30 +20,34 @@
 # deletes the draft instead. Without an option, all three run here. --previous is optional: it
 # fetches and unpacks the previous release's AP of a model ahead of --model, which the workflow
 # does while the new AP is still building.
+#
+# The draft carries all --publish needs, so it can be made long before its tag: the workflow
+# builds every push to main into the draft candidate-<commit> (--begin removes older candidates),
+# and a tag on that commit only publishes it under its own name, "--publish <tag> <draft>", in
+# seconds. --candidate prints that draft when it is complete and was made against what is still
+# the latest release (its OTAs start there), and nothing otherwise.
 
 set -eo pipefail
 
 case "${1:-}" in
-    --begin|--publish|--previous) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
+    --begin|--previous) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
+    --publish) STEP=publish; [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || STEP="" ;;
     --model) STEP=model; [ "$#" -eq 3 ] || STEP="" ;;
+    --candidate) STEP=candidate; [ "$#" -eq 1 ] || STEP="" ;;
     -*) STEP="" ;;
     *) STEP=all; [ "$#" -ge 2 ] || STEP="" ;;
 esac
 if [ -z "$STEP" ]; then
-    sed -n '2,3s/^# //p' "$0" >&2
+    sed -n '2,4s/^# //p' "$0" >&2
     exit 1
 fi
 [ "$STEP" = all ] || shift
-# The tag, or for --previous the model.
-TAG="$1"
-shift
+# The tag or draft, or for --previous the model.
+TAG="${1:-}"
+[ "$#" -eq 0 ] || shift
 
 REPO="${ONIGIRI_REPO:-Kinue72/OnigiriDeX}"
 RELEASES="$OUT_DIR/releases"
-# What each model's step leaves for the publish step: its packages for update.json
-# (<model>.updates.json), its part of the release notes (<model>.notes.md) and the files it
-# uploaded (<model>.assets).
-STATE="$OUT_DIR/release/$TAG"
 # Phones download OTAs to /cache (779 MB, which recovery also needs for patching), so a bigger
 # update, like a new Samsung base, ships as the AP only.
 OTA_LIMIT=$((400 * 1024 * 1024))
@@ -75,6 +80,45 @@ OTA_NAME()
     if [ "$1" = SM-F731B ]; then echo "Onigiri_OTA_$2.zip"; else echo "Onigiri_OTA_${1}_$2.zip"; fi
 }
 
+# WORK_DIR_FOR_STEP: WORK, a scratch folder removed at exit, and in it STATE: what each model's
+# step leaves for the publish step, which travels in the draft as state-<model>.tar. Its packages
+# for update.json (<model>.updates.json), its part of the release notes (<model>.notes.md), the
+# files it uploaded (<model>.assets) and the release its OTA starts from (<model>.previous).
+WORK_DIR_FOR_STEP()
+{
+    mkdir -p "$RELEASES" "$OUT_DIR/tmp"
+    WORK="$(mktemp -d "$OUT_DIR/tmp/release.XXXXXX")"
+    trap '[ -z "${UPLOAD:-}" ] || kill "$UPLOAD" 2> /dev/null; rm -rf "$WORK"' EXIT
+    STATE="$WORK/state"
+    mkdir "$STATE"
+}
+
+# LOAD_STATE <draft>: the draft's files in $WORK/draft and every model's state in STATE.
+LOAD_STATE()
+{
+    local FILE
+    gh release view "$1" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/draft"
+    grep -q '^state-.*\.tar$' "$WORK/draft" || return 0
+    RETRY gh release download "$1" --repo "$REPO" --pattern 'state-*.tar' --clobber --dir "$WORK"
+    for FILE in "$WORK"/state-*.tar; do
+        tar -xf "$FILE" -C "$STATE"
+    done
+}
+
+# CANDIDATES: the drafts of release candidates.
+CANDIDATES()
+{
+    gh api "repos/$REPO/releases?per_page=100" \
+        --jq '.[] | select(.draft and (.tag_name | startswith("candidate-"))) | .tag_name'
+}
+
+# MODELS: every model, in firmware.json order.
+MODELS()
+{
+    python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["targets"])' \
+        "$SRC_DIR/onigiri/configs/firmware.json"
+}
+
 # The latest published release: PREVIOUS_TAG, its build (PREVIOUS), its asset names ($WORK/assets)
 # and its update.json (PREVIOUS_JSON). Only "no release yet" or a hand-made release without
 # version.txt may leave them empty; any other lookup error stops here instead of publishing
@@ -103,33 +147,32 @@ PREVIOUS_RELEASE()
     fi
 }
 
-# PREVIOUS_AP <model>: the previous release's AP of a model as KEPT, downloaded when it isn't
-# kept in out/releases. Fails when that release has none for the model (or is this very build).
+# PREVIOUS_AP <model>: the previous release's AP of a model as KEPT, with its images ready for
+# make_ota.sh. An AP that isn't kept in out/releases is unpacked straight from the download and
+# never lands on disk (KEPT then only names its images). Fails when that release has none for the
+# model (or is this very build).
 PREVIOUS_AP()
 {
+    local NAME
     # out/releases/<commit>.tar.md5 is the SM-F731B AP (from before other models were built).
     KEPT="$RELEASES/$PREVIOUS.tar.md5"
     [ "$1" = SM-F731B ] || KEPT="$RELEASES/${1}_$PREVIOUS.tar.md5"
     [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$ROM_VERSION" ] || return 1
-    [ ! -f "$KEPT" ] || return 0
-    grep -q "^Onigiri_AP_${1}_.*\.tar\.md5\.[0-9]$" "$WORK/assets" || return 1
-    echo "- Downloading the $PREVIOUS_TAG $1 AP"
+    [ ! -f "$KEPT" ] && [ ! -f "$OUT_DIR/images/$(basename "$KEPT")/package.md5" ] || return 0
+    NAME="$(sed -n "s/^\(Onigiri_AP_${1}_.*\.tar\.md5\)\.0$/\1/p" "$WORK/assets")"
+    [ -n "$NAME" ] || return 1
+    echo "- Downloading and unpacking the $PREVIOUS_TAG $1 AP"
     # Callers test this function, which turns "set -e" off inside it: stop by hand.
-    RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern "Onigiri_AP_${1}_*.tar.md5.*" --clobber --dir "$WORK/previous" || exit 1
-    cat "$WORK"/previous/*.tar.md5.[0-9]* > "$KEPT.part" || exit 1
-    mv "$KEPT.part" "$KEPT" || exit 1
-    rm -rf "$WORK/previous"
+    ONIGIRI_REPO="$REPO" python3 "$SRC_DIR/scripts/fetch_release.py" "$PREVIOUS_TAG" "$NAME" |
+        "$SRC_DIR/scripts/make_ota.sh" --unpack "$KEPT" || exit 1
 }
 
 # FETCH_PREVIOUS <model>
 FETCH_PREVIOUS()
 {
-    mkdir -p "$RELEASES" "$OUT_DIR/tmp"
-    WORK="$(mktemp -d "$OUT_DIR/tmp/release.XXXXXX")"
-    trap 'rm -rf "$WORK"' EXIT
+    WORK_DIR_FOR_STEP
     PREVIOUS_RELEASE
     if PREVIOUS_AP "$1"; then
-        echo "- Unpacking the $PREVIOUS_TAG $1 AP"
         "$SRC_DIR/scripts/make_ota.sh" --unpack "$KEPT"
     else
         echo "- No earlier $1 AP to update from"
@@ -139,7 +182,7 @@ FETCH_PREVIOUS()
 BEGIN()
 {
     CLEAN_TREE
-    local DRAFT
+    local DRAFT OLDER
     if DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2> /dev/null)"; then
         if [ "$DRAFT" != true ]; then
             echo "Release $TAG already exists." >&2
@@ -148,9 +191,32 @@ BEGIN()
         # A draft is what a run that failed left behind.
         gh release delete "$TAG" --repo "$REPO" --yes
     fi
-    rm -rf "$STATE"
     gh release create "$TAG" --repo "$REPO" --draft --target "$(git -C "$SRC_DIR" rev-parse HEAD)" \
         --title "Onigiri $TAG" --notes ""
+    # One candidate at a time: the newest commit's.
+    if [[ "$TAG" == candidate-* ]]; then
+        OLDER="$(CANDIDATES)"
+        for DRAFT in $OLDER; do
+            [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes
+        done
+    fi
+}
+
+# Prints the draft holding this commit's candidate, when a tag can simply become it.
+CANDIDATE()
+{
+    local DRAFT MODEL MODELS
+    DRAFT="candidate-$(git -C "$SRC_DIR" rev-parse HEAD)"
+    [ "$(gh release view "$DRAFT" --repo "$REPO" --json isDraft --jq .isDraft 2> /dev/null)" = true ] || return 0
+    WORK_DIR_FOR_STEP
+    PREVIOUS_RELEASE
+    LOAD_STATE "$DRAFT"
+    MODELS="$(MODELS)"
+    for MODEL in $MODELS; do
+        # A model's state is the last thing its step uploads.
+        [ -f "$STATE/$MODEL.previous" ] && [ "$(cat "$STATE/$MODEL.previous")" = "$PREVIOUS_TAG" ] || return 0
+    done
+    echo "$DRAFT"
 }
 
 # MODEL <AP>
@@ -167,18 +233,32 @@ MODEL()
         exit 1
     fi
     MODEL="$(sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p' <<< "$NAME")"
+    WORK_DIR_FOR_STEP
+    LOAD_STATE "$TAG"
     if [ -z "$MODEL" ] || [ -e "$STATE/$MODEL.assets" ]; then
         echo "$NAME: expected one Onigiri_AP_<model>_... per model." >&2
         exit 1
     fi
-
-    mkdir -p "$RELEASES" "$OUT_DIR/tmp" "$STATE"
-    WORK="$(mktemp -d "$OUT_DIR/tmp/release.XXXXXX")"
-    trap '[ -z "$UPLOAD" ] || kill "$UPLOAD" 2> /dev/null; rm -rf "$WORK"' EXIT
     PREVIOUS_RELEASE
 
     # The AP is most of the upload and nothing below changes it: send it while the OTAs are made.
-    split -b 1900M -d -a 1 "$AP" "$WORK/$NAME."
+    # Its parts share the AP's blocks where the filesystem can (XFS, Btrfs) instead of copying 8 GB.
+    python3 - "$AP" "$WORK/$NAME." << 'PY'
+import os
+import sys
+
+PART = 1900 << 20
+with open(sys.argv[1], "rb") as source:
+    size = os.fstat(source.fileno()).st_size
+    for index, offset in enumerate(range(0, size, PART)):
+        with open(sys.argv[2] + str(index), "wb") as part:
+            end = min(offset + PART, size)
+            while offset < end:
+                copied = os.copy_file_range(source.fileno(), part.fileno(), end - offset, offset)
+                if not copied:
+                    raise SystemExit("The AP changed while it was being split")
+                offset += copied
+PY
     PARTS=("$WORK/$NAME".[0-9])
     RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$AP.sha256" "${PARTS[@]}" > "$WORK/upload.log" 2>&1 &
     UPLOAD="$!"
@@ -241,6 +321,10 @@ EOF
     python3 "$SRC_DIR/scripts/ota_manifest.py" updates "$STATE/$MODEL.updates.json" "$MODEL" "${OTAS[@]}"
     printf '%s' "$NOTES" > "$STATE/$MODEL.notes.md"
     printf '%s\n' "$NAME.sha256" "${PARTS[@]##*/}" "${ASSETS[@]##*/}" > "$STATE/$MODEL.assets"
+    echo "$PREVIOUS_TAG" > "$STATE/$MODEL.previous"
+    # Last: with it in the draft, this model is complete.
+    tar -cf "$WORK/state-$MODEL.tar" -C "$STATE" "$MODEL.updates.json" "$MODEL.notes.md" "$MODEL.assets" "$MODEL.previous"
+    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-$MODEL.tar"
 
     KEPT="$RELEASES/$ROM_VERSION.tar.md5"
     [ "$MODEL" = SM-F731B ] || KEPT="$RELEASES/${MODEL}_$ROM_VERSION.tar.md5"
@@ -248,16 +332,17 @@ EOF
     echo "- $MODEL: uploaded to the $TAG draft"
 }
 
+# PUBLISH [<draft>]: the draft (the one named after the tag unless given) becomes release TAG.
 PUBLISH()
 {
-    local MODEL MODELS
+    local DRAFT="${1:-$TAG}"
+    local MODEL MODELS FILE OLDER
+    WORK_DIR_FOR_STEP
+    LOAD_STATE "$DRAFT"
     if ! ls "$STATE"/*.assets > /dev/null 2>&1; then
-        echo "No model has been released for $TAG yet (release --model)." >&2
+        echo "No model has been released for $DRAFT yet (release --model)." >&2
         exit 1
     fi
-    mkdir -p "$OUT_DIR/tmp"
-    WORK="$(mktemp -d "$OUT_DIR/tmp/release.XXXXXX")"
-    trap 'rm -rf "$WORK"' EXIT
     PREVIOUS_RELEASE
 
     # What's new, shown on the phone and under the install notes: the pull requests merged since
@@ -268,20 +353,22 @@ PUBLISH()
     python3 "$SRC_DIR/scripts/ota_manifest.py" manifest "$WORK/update.json" "$TAG" "$ROM_VERSION" "$WORK/notes.md" \
         "$PREVIOUS_JSON" "$STATE"/*.updates.json
     echo "$ROM_VERSION $TAG" > "$WORK/version.txt"
-    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/version.txt" "$WORK/update.json"
+    RETRY gh release upload "$DRAFT" --repo "$REPO" --clobber "$WORK/version.txt" "$WORK/update.json"
+    for FILE in "$WORK"/state-*.tar; do
+        gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
+    done
 
     # Phones follow update.json as soon as the release is public: every file must be there first.
-    gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' | sort > "$WORK/uploaded"
+    gh release view "$DRAFT" --repo "$REPO" --json assets --jq '.assets[].name' | sort > "$WORK/uploaded"
     { cat "$STATE"/*.assets; echo version.txt; echo update.json; } | sort > "$WORK/expected"
     if ! diff "$WORK/expected" "$WORK/uploaded" >&2; then
-        echo "The $TAG draft doesn't hold exactly the files that were made (< missing, > unexpected)." >&2
+        echo "The $DRAFT draft doesn't hold exactly the files that were made (< missing, > unexpected)." >&2
         exit 1
     fi
 
     # Each model's notes in firmware.json order (a glob would put the SM-F7310 before the B). The
     # list is read first: a failure inside "for ... in $(...)" wouldn't stop the script.
-    MODELS="$(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["targets"])' \
-        "$SRC_DIR/onigiri/configs/firmware.json")"
+    MODELS="$(MODELS)"
     for MODEL in $MODELS; do
         [ ! -f "$STATE/$MODEL.notes.md" ] || cat "$STATE/$MODEL.notes.md"
     done > "$WORK/body.md"
@@ -289,19 +376,25 @@ PUBLISH()
     if [ "${ONIGIRI_DRY_RUN:-}" = true ]; then
         echo "- Dry run: $TAG would be published with $(wc -l < "$WORK/uploaded") files and these notes:"
         cat "$WORK/body.md" "$WORK/update.json"
-        gh release delete "$TAG" --repo "$REPO" --yes
+        gh release delete "$DRAFT" --repo "$REPO" --yes
     else
-        gh release edit "$TAG" --repo "$REPO" --draft=false --latest --notes-file "$WORK/body.md"
+        gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
+            --notes-file "$WORK/body.md"
         echo "- Released $TAG ($ROM_VERSION: $(cd "$STATE" && ls -- *.assets | sed 's/\.assets$//' | xargs))"
+        # Candidates were made to update the release before this one.
+        OLDER="$(CANDIDATES)"
+        for DRAFT in $OLDER; do
+            gh release delete "$DRAFT" --repo "$REPO" --yes
+        done
     fi
-    rm -rf "$STATE"
 }
 
 case "$STEP" in
     begin) BEGIN ;;
     previous) FETCH_PREVIOUS "$TAG" ;;
     model) MODEL "$1" ;;
-    publish) PUBLISH ;;
+    publish) PUBLISH "$@" ;;
+    candidate) CANDIDATE ;;
     all)
         BEGIN
         for AP in "$@"; do
