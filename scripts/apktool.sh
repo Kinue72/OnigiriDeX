@@ -24,20 +24,25 @@ INPUT_FILE=""
 OUTPUT_PATH=""
 
 # CACHE_KEY <text> <file>...: a hash of the text and the files' contents. This script, apktool and
-# the framework it resolves resources against are always part of it.
+# the framework it resolves resources against are always part of it. The framework counts by what
+# is in it: apktool stamps the file with the time it was installed, so on a machine that installs
+# it again (every CI build) the file itself would never match.
 CACHE_KEY()
 {
     local TEXT="$1"
-    local INPUT
+    local INPUT FRAMEWORK
     shift
-    set -- "$@" "${BASH_SOURCE[0]}" "$TOOLS_DIR/bin/apktool.jar" "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk"
+    set -- "$@" "${BASH_SOURCE[0]}" "$TOOLS_DIR/bin/apktool.jar"
     for INPUT in "$@"; do
         if [ ! -f "$INPUT" ]; then
             LOGE "File not found: ${INPUT//$SRC_DIR\//}"
             return 1
         fi
     done
-    { echo "$TEXT"; sha256sum "$@" | cut -d " " -f 1; } | sha256sum | cut -c1-40
+    FRAMEWORK="$(python3 -c 'import sys, zipfile
+print(sorted((entry.filename, entry.CRC, entry.file_size) for entry in zipfile.ZipFile(sys.argv[1]).infolist()))' \
+        "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk")" || return 1
+    { echo "$TEXT"; echo "$FRAMEWORK"; sha256sum "$@" | cut -d " " -f 1; } | sha256sum | cut -c1-40
 }
 
 BUILD()
