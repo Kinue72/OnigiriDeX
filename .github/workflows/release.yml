@@ -55,29 +55,45 @@ jobs:
     timeout-minutes: 355
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
+      build: ${{ steps.mode.outputs.build }}
       models: ${{ steps.versions.outputs.models }}
       tools: ${{ steps.versions.outputs.tools }}
       kernel: ${{ steps.versions.outputs.kernel }}
       romdeps: ${{ steps.versions.outputs.romdeps }}
     steps:
-      # Everything a release needs, checked before hours of building.
+      # Everything a release needs, checked before hours of building. A push to main that can't
+      # be built into a candidate only says so: the tag is where it has to work.
       - name: Preflight
+        id: preflight
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
           KEYBOX: ${{ secrets.TEE_KEYBOX }}
         run: |
-          [ -n "$KEYS" ] || { echo "::error::Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."; exit 1; }
+          MISSING() {
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" != tag ]; then
+              echo "::warning::No release candidate for this commit: $1"
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::$1"
+            exit 1
+          }
+          [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
           # Without it the image keeps the expired keybox from the TEESimulator archive and every
-          # fresh install fails Play Integrity.
-          [ -n "$KEYBOX" ] || { echo "::error::Set the TEE_KEYBOX secret (docs/releasing.md)."; exit 1; }
-          echo "$KEYBOX" | base64 -d > "$RUNNER_TEMP/keybox.xml"
-          for MARK in '<AndroidAttestation' '</AndroidAttestation>' 'BEGIN CERTIFICATE' 'PRIVATE KEY'; do
-            grep -q "$MARK" "$RUNNER_TEMP/keybox.xml" ||
-              { echo "::error::TEE_KEYBOX does not decode to a keybox ($MARK missing)."; exit 1; }
-          done
-          # A shape check only: build_essential.py verifies every chain, the root and the keys.
+          # fresh install fails Play Integrity. A dry run publishes nothing, so it only says so.
+          if [ -n "$KEYBOX" ]; then
+            echo "$KEYBOX" | base64 -d > "$RUNNER_TEMP/keybox.xml"
+            for MARK in '<AndroidAttestation' '</AndroidAttestation>' 'BEGIN CERTIFICATE' 'PRIVATE KEY'; do
+              grep -q "$MARK" "$RUNNER_TEMP/keybox.xml" || MISSING "TEE_KEYBOX does not decode to a keybox ($MARK missing)."
+            done
+            # A shape check only: build_essential.py verifies every chain, the root and the keys.
+          elif [ "$ONIGIRI_DRY_RUN" = true ]; then
+            echo "::warning::TEE_KEYBOX is not set: a release would stop here (docs/releasing.md)."
+          else
+            MISSING "Set the TEE_KEYBOX secret (docs/releasing.md)."
+          fi
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
-          [ "$PARTS" -gt 0 ] || { echo "::error::The firmware draft release is missing (docs/releasing.md)."; exit 1; }
+          [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             echo "::error::Release $RELEASE_TAG already exists."
             exit 1
@@ -89,7 +105,9 @@ jobs:
       # tag came right after the merge) is waited for: it has a head start on building again.
       - name: Mode
         id: mode
+        if: steps.preflight.outputs.ready != 'false'
         run: |
+          BUILD=true
           case "$RELEASE_TAG" in
             candidate-*) MODE=candidate ;;
             dry-run-*) MODE=dry-run ;;
@@ -106,14 +124,15 @@ jobs:
             CANDIDATE="$(scripts/release.sh --candidate)"
             if [ -n "$CANDIDATE" ]; then
               onigiri release --publish "$RELEASE_TAG" "$CANDIDATE"
-              MODE=promoted
+              BUILD=false
             fi
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
       - name: Versions
         id: versions
-        if: steps.mode.outputs.mode != 'promoted'
+        if: steps.mode.outputs.build == 'true'
         run: |
           source ./buildenv.sh SM-F731B > /dev/null
           # The cached boot images are also repacked from the SM-F731B's stock ones by these scripts.
@@ -135,7 +154,7 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
       - name: Build environment
-        if: steps.mode.outputs.mode != 'promoted' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
+        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
         run: |
           docker build --progress=plain -t onigiri-build - < .github/build.Dockerfile
           echo "DEBIAN=docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO \
@@ -143,7 +162,7 @@ jobs:
 
       # Built when their sources changed, fetched when only the kernel build needs them.
       - name: Tools
-        if: steps.mode.outputs.mode != 'promoted' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
+        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
         env:
           CACHE: ${{ steps.versions.outputs.tools }}
           CACHED: ${{ steps.versions.outputs.tools_cached }}
@@ -160,7 +179,7 @@ jobs:
           fi
 
       - name: Kernel
-        if: steps.mode.outputs.mode != 'promoted' && steps.versions.outputs.kernel_cached != 'true'
+        if: steps.mode.outputs.build == 'true' && steps.versions.outputs.kernel_cached != 'true'
         env:
           CACHE: ${{ steps.versions.outputs.kernel }}
         run: |
@@ -177,7 +196,7 @@ jobs:
       # against and the pinned clang's compiler and linker (DeX compositor patch), 100 MB instead
       # of a kernel checkout and a 4 GB toolchain in every model job.
       - name: ROM build dependencies
-        if: steps.mode.outputs.mode != 'promoted' && steps.versions.outputs.romdeps_cached != 'true'
+        if: steps.mode.outputs.build == 'true' && steps.versions.outputs.romdeps_cached != 'true'
         env:
           CACHE: ${{ steps.versions.outputs.romdeps }}
         run: |
@@ -204,19 +223,19 @@ jobs:
 
       # Phones can't see a draft: the model jobs upload to it and the last job publishes it.
       - name: Draft release
-        if: steps.mode.outputs.mode != 'promoted'
+        if: steps.mode.outputs.build == 'true'
         run: source ./buildenv.sh SM-F731B > /dev/null && onigiri release --begin "$RELEASE_TAG"
 
   # A broken script or patch fails here in a minute; the model jobs don't wait for it, the
   # publish job does.
   check:
     needs: setup
-    if: needs.setup.outputs.mode != 'promoted'
+    if: needs.setup.outputs.build == 'true'
     uses: ./.github/workflows/check.yml
 
   build:
     needs: setup
-    if: needs.setup.outputs.mode != 'promoted'
+    if: needs.setup.outputs.build == 'true'
     strategy:
       matrix:
         model: ${{ fromJSON(needs.setup.outputs.models) }}
@@ -251,7 +270,8 @@ jobs:
           KEYBOX: ${{ secrets.TEE_KEYBOX }}
         run: |
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
-          echo "$KEYBOX" | base64 -d > onigiri/mods/essential/tee-keybox.xml
+          # Only a dry run gets here without one (the setup job's preflight).
+          [ -z "$KEYBOX" ] || echo "$KEYBOX" | base64 -d > onigiri/mods/essential/tee-keybox.xml
 
       # Samsung's servers won't serve the pinned firmware any more, so it comes pre-extracted from
       # a draft release, which only people with push access can see: one split archive per
@@ -333,7 +353,7 @@ jobs:
 
   publish:
     needs: [setup, check, build]
-    if: needs.setup.outputs.mode == 'release' || needs.setup.outputs.mode == 'dry-run'
+    if: needs.setup.outputs.build == 'true' && needs.setup.outputs.mode != 'candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
