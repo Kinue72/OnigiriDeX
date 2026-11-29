@@ -264,6 +264,20 @@ jobs:
           sudo chown "$(id -u):$(id -g)" out
           df -h / out
 
+      - name: Disk measurements (temporary)
+        if: matrix.model == 'SM-F731N'
+        run: |
+          lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,ROTA,MODEL || true
+          df -h; nproc; free -g; mount | grep -E " (/|/mnt) " || true
+          head -c 2G /dev/urandom > /dev/shm/rand
+          for TARGET in /bench /mnt/bench "$PWD/out/bench"; do
+            echo "== $TARGET direct"; sudo dd if=/dev/shm/rand of="$TARGET" bs=4M oflag=direct 2>&1 | tail -n 1 || true
+            echo "== $TARGET buffered + fsync"; sudo dd if=/dev/shm/rand of="$TARGET" bs=4M conv=fsync 2>&1 | tail -n 1 || true
+            echo "== $TARGET read"; sudo dd if="$TARGET" of=/dev/null bs=4M iflag=direct 2>&1 | tail -n 1 || true
+            sudo rm -f "$TARGET"
+          done
+          rm /dev/shm/rand
+
       - name: Signing keys and keybox
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
