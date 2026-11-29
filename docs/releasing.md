@@ -46,12 +46,21 @@ SM-F731B's stock boot images, whose base device trees match the other models'.
 ## Making a release
 
 Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
-`.github/workflows/release.yml` then runs, on GitHub's runners:
 
-1. the checks from `check.yml` (shell, Python, patch and config checks, which also run on every
-   pull request and push to main), and next to them a setup job: it checks that the signing key
-   secret and firmware draft are in place, builds the tools and the kernel if their sources
-   changed, and starts a draft release, which phones can't see;
+`.github/workflows/release.yml` builds releases on GitHub's runners, and it starts before the
+tag: every push to main is built into a **release candidate**, a draft release named
+`candidate-<commit>` that already holds everything a release of that commit would (phones can't
+see a draft). A tag on that commit only has to publish it: the candidate takes the tag's name,
+gets `update.json`, `version.txt` and its notes and goes public, in under a minute. Only the
+newest commit's candidate is kept, and one is only used while the release its OTAs start from is
+still the latest. A tag pushed while its candidate is still building waits for it; a tag without
+a candidate (another branch, a commit that only changed docs, a release published since) builds
+first, the same way:
+
+1. a setup job checks that the signing key secret, the keybox secret and the firmware draft are
+   in place, builds the tools and the kernel if their sources changed, and starts the draft. The
+   checks from `check.yml` (shell, Python, patch and config checks, which also run on every pull
+   request and push to main) run next to the build; publishing waits for them;
 2. one job per model, side by side. Each builds that model's AP, then runs
    `scripts/release.sh --model`, which
    - starts uploading the AP, split into parts under GitHub's 2 GiB asset limit, with its `.sha256`;
@@ -60,20 +69,38 @@ Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
      model's first release is AP only;
    - chains it after each of the previous release's OTAs of that model, signs those and uploads
      the OTAs;
-3. a last job that runs `scripts/release.sh --publish`: it writes `version.txt` and `update.json`
-   for all models, checks that the draft holds exactly the files the model jobs made and makes
-   it public. If a job fails, the draft is deleted and nothing is published.
+   - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
+     its notes, its files), which also marks the model complete in the draft;
+3. for a tag, a last job runs `scripts/release.sh --publish`: it writes `version.txt` and
+   `update.json` for all models, removes the state files, checks that the draft holds exactly
+   the files the model jobs made and makes it public. If a job fails, the draft is deleted and
+   nothing is published.
 
-Only tags publish. The kernel (30 to 50 minutes on GitHub's runners), the build tools and the few
-files the ROM build reads from the kernel tree are kept in the private `build-cache` draft release
-under a hash of their sources and rebuilt only when those change. With all three cached, a
-release takes about half an hour, since the models build side by side. Only the OTA from the previous release is diffed;
-older builds get chained packages, which take seconds to make.
+Only tags publish. A push to main without the secrets set builds no candidate and says so in a
+warning; the tag is where a missing secret stops the release.
+
+What keeps a build short:
+
+- The kernel (30 to 50 minutes on GitHub's runners), the build tools and the few files the ROM
+  build reads from the kernel tree are kept in the private `build-cache` draft release under a
+  hash of their sources and rebuilt only when those change.
+- So is what `scripts/apktool.sh` decoded and built, per model (`apktool-<model>.tar.zst`): the
+  next build only decodes files it hasn't seen and only rebuilds the APKs and JARs whose patches
+  changed. Local builds keep the same cache in `out/cache/apktool`.
+- Release files are fetched in parallel ranges (`scripts/fetch_release.py`), and the previous
+  release's AP is unpacked straight from the download.
+- `out/` sits on XFS, where a copy shares its blocks: the work dir, the sparse images the OTA
+  generator wants and the AP's upload parts cost no copying.
+- The AP is written once and read back once (`scripts/odin_package.py`).
+- Only the OTA from the previous release is diffed; older builds get chained packages, which
+  take seconds to make.
 
 **Dry run.** To try a change to the build or the workflow without releasing, run the workflow by
 hand: Actions > Release > Run workflow, on any branch (or `gh workflow run release.yml --ref
 <branch>`). It does everything above, uploads included, into a draft named `dry-run-<run id>`,
-prints the notes and `update.json` it would publish and deletes the draft.
+prints the notes and `update.json` it would publish and deletes the draft. It runs without the
+keybox secret too, with a warning. With **candidate** ticked (`-f candidate=true`) it keeps the
+result as that commit's candidate instead, for a tag to publish.
 
 Without GitHub, the same works on the build machine from a clean git checkout:
 `onigiri build_odin` after `source buildenv.sh <model>` for each model, then

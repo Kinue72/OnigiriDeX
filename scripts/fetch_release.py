@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -41,21 +42,22 @@ class Asset:
 
     def __init__(self, name, size, api_url, token):
         self.name, self.size, self.api_url, self.token = name, size, api_url, token
-        self.link, self.signed = None, 0.0
+        self.link, self.signed, self.lock = None, 0.0, threading.Lock()
 
     def url(self, renew=False):
-        if renew or time.monotonic() - self.signed > 120:
-            request = urllib.request.Request(self.api_url, headers={
-                "Accept": "application/octet-stream", "Authorization": "Bearer " + self.token})
-            try:
-                OPENER.open(request, timeout=60)
-                raise OSError(f"{self.name}: no download link")
-            except urllib.error.HTTPError as error:
-                if error.code not in (301, 302, 303, 307, 308):
-                    raise
-                # The token must not follow to the storage host, which rejects it.
-                self.link, self.signed = error.headers["Location"], time.monotonic()
-        return self.link
+        with self.lock:
+            if self.link is None or time.monotonic() - self.signed > (10 if renew else 120):
+                request = urllib.request.Request(self.api_url, headers={
+                    "Accept": "application/octet-stream", "Authorization": "Bearer " + self.token})
+                try:
+                    OPENER.open(request, timeout=60)
+                    raise OSError(f"{self.name}: no download link")
+                except urllib.error.HTTPError as error:
+                    if error.code not in (301, 302, 303, 307, 308):
+                        raise
+                    # The token must not follow to the storage host, which rejects it.
+                    self.link, self.signed = error.headers["Location"], time.monotonic()
+            return self.link
 
     def read(self, start, length):
         for attempt in range(TRIES):
