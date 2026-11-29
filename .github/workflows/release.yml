@@ -60,6 +60,7 @@ jobs:
       tools: ${{ steps.versions.outputs.tools }}
       kernel: ${{ steps.versions.outputs.kernel }}
       romdeps: ${{ steps.versions.outputs.romdeps }}
+      buildenv: ${{ steps.versions.outputs.buildenv }}
     steps:
       # Everything a release needs, checked before hours of building. A push to main that can't
       # be built into a candidate only says so: the tag is where it has to work.
@@ -146,17 +147,29 @@ jobs:
           gh release view build-cache --json assets --jq '.assets[].name' > "$RUNNER_TEMP/cached"
           # KERNEL_RELEASE names the kernel sources: the kernel repository's commit and our patches.
           for CACHE in "tools=tools-$TOOLS.tar.zst" "kernel=kernel-$KERNEL_RELEASE-$KERNEL.tar.zst" \
-              "romdeps=romdeps-$KERNEL_RELEASE.tar.zst"; do
+              "romdeps=romdeps-$KERNEL_RELEASE.tar.zst" \
+              "buildenv=buildenv-$(sha256sum .github/build.Dockerfile | cut -c1-12).tar.zst"; do
             echo "$CACHE" >> "$GITHUB_OUTPUT"
             grep -qxF "${CACHE#*=}" "$RUNNER_TEMP/cached" && echo "${CACHE%%=*}_cached=true" >> "$GITHUB_OUTPUT"
           done
           echo "models=$(jq -c '[.targets[].model]' onigiri/configs/firmware.json)" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+      # Installing the build environment (.github/build.Dockerfile) takes two minutes, so its image
+      # is kept too, for the model jobs and for the builds below.
       - name: Build environment
-        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
+        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.buildenv_cached != 'true' || steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
+        env:
+          CACHE: ${{ steps.versions.outputs.buildenv }}
+          CACHED: ${{ steps.versions.outputs.buildenv_cached }}
         run: |
-          docker build --progress=plain -t onigiri-build - < .github/build.Dockerfile
+          if [ "$CACHED" = true ]; then
+            python3 scripts/fetch_release.py build-cache "$CACHE" | zstd -dc | docker load
+          else
+            docker build --progress=plain -t onigiri-build - < .github/build.Dockerfile
+            docker save onigiri-build | zstd -T0 > "$RUNNER_TEMP/$CACHE"
+            gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber && rm "$RUNNER_TEMP/$CACHE"
+          fi
           echo "DEBIAN=docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO \
             -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-build bash -ec" >> "$GITHUB_ENV"
 
@@ -264,20 +277,6 @@ jobs:
           sudo chown "$(id -u):$(id -g)" out
           df -h / out
 
-      - name: Disk measurements (temporary)
-        if: matrix.model == 'SM-F731N'
-        run: |
-          lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,ROTA,MODEL || true
-          df -h; nproc; free -g; mount | grep -E " (/|/mnt) " || true
-          head -c 2G /dev/urandom > /dev/shm/rand
-          for TARGET in /bench /mnt/bench "$PWD/out/bench"; do
-            echo "== $TARGET direct"; sudo dd if=/dev/shm/rand of="$TARGET" bs=4M oflag=direct 2>&1 | tail -n 1 || true
-            echo "== $TARGET buffered + fsync"; sudo dd if=/dev/shm/rand of="$TARGET" bs=4M conv=fsync 2>&1 | tail -n 1 || true
-            echo "== $TARGET read"; sudo dd if="$TARGET" of=/dev/null bs=4M iflag=direct 2>&1 | tail -n 1 || true
-            sudo rm -f "$TARGET"
-          done
-          rm /dev/shm/rand
-
       - name: Signing keys and keybox
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
@@ -293,15 +292,16 @@ jobs:
       # archives and its own model's, without the other models' folders. With it come the build
       # tools, the kernel, the files the ROM build reads from the kernel tree and what the last
       # build of this model decoded and built with apktool (scripts/apktool.sh), all fetched side
-      # by side in ranges (scripts/fetch_release.py) while the build environment
-      # (.github/build.Dockerfile) is made.
+      # by side in ranges (scripts/fetch_release.py), like the image of the build environment
+      # (.github/build.Dockerfile).
       - name: Firmware, caches and build environment
         env:
           TOOLS: ${{ needs.setup.outputs.tools }}
           KERNEL: ${{ needs.setup.outputs.kernel }}
           ROMDEPS: ${{ needs.setup.outputs.romdeps }}
+          BUILDENV: ${{ needs.setup.outputs.buildenv }}
         run: |
-          docker build --progress=plain -t onigiri-build - < .github/build.Dockerfile > "$RUNNER_TEMP/docker.log" 2>&1 &
+          { python3 scripts/fetch_release.py build-cache "$BUILDENV" | zstd -dc | docker load; } > "$RUNNER_TEMP/docker.log" 2>&1 &
           DOCKER="$!"
           gh release view firmware --json assets --jq '.assets[].name' > "$RUNNER_TEMP/parts"
           OTHERS="$(jq -r --arg model "$MODEL" '.targets[] | select(.model != $model) | .model + "_" + .csc' onigiri/configs/firmware.json)"

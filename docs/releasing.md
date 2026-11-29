@@ -81,9 +81,10 @@ warning; the tag is where a missing secret stops the release.
 
 What keeps a build short:
 
-- The kernel (30 to 50 minutes on GitHub's runners), the build tools and the few files the ROM
-  build reads from the kernel tree are kept in the private `build-cache` draft release under a
-  hash of their sources and rebuilt only when those change.
+- The kernel (30 to 50 minutes on GitHub's runners), the build tools, the few files the ROM
+  build reads from the kernel tree and the image of the build environment are kept in the
+  private `build-cache` draft release under a hash of their sources and rebuilt only when those
+  change.
 - So is what `scripts/apktool.sh` decoded and built, per model (`apktool-<model>.tar.zst`): the
   next build only decodes files it hasn't seen and only rebuilds the APKs and JARs whose patches
   changed. Local builds keep the same cache in `out/cache/apktool`.
