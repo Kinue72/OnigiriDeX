@@ -88,7 +88,7 @@ jobs:
               grep -q "$MARK" "$RUNNER_TEMP/keybox.xml" || MISSING "TEE_KEYBOX does not decode to a keybox ($MARK missing)."
             done
             # A shape check only: build_essential.py verifies every chain, the root and the keys.
-          elif [ "$ONIGIRI_DRY_RUN" = true ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then  # TEMPORARY, for testing candidates
+          elif [ "$ONIGIRI_DRY_RUN" = true ]; then
             echo "::warning::TEE_KEYBOX is not set: a release would stop here (docs/releasing.md)."
           else
             MISSING "Set the TEE_KEYBOX secret (docs/releasing.md)."
@@ -342,6 +342,7 @@ jobs:
 
       - name: Build ROM
         run: |
+          touch "$RUNNER_TEMP/build-start"
           # The OTA is made from the previous release's AP: fetch and unpack it meanwhile.
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --previous "$MODEL"' \
             < /dev/null > "$RUNNER_TEMP/previous.log" 2>&1 &
@@ -352,12 +353,16 @@ jobs:
           ls -l out/Onigiri_AP_*
           df -h / out
 
-      # The next build of this model starts from what this one decoded and built. The cache is
-      # sent while the OTA is made; a build never depends on it, so a failed upload only warns.
+      # The next build of this model starts from what this one decoded and built: the entries it
+      # used or added (scripts/apktool.sh touches them), not the ones it fetched and passed over,
+      # or the archive would grow past the 2 GB a release file can be. The cache is sent while the
+      # OTA is made; a build never depends on it, so a failed upload only warns.
       - name: OTA and upload
         run: |
           (
-            tar -C out/cache/apktool -cf - . | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
+            cd out/cache/apktool
+            find . -type f -newer "$RUNNER_TEMP/build-start" -print0 | tar --null -T - -cf - |
+              zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
             gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
           ) > "$RUNNER_TEMP/cache.log" 2>&1 &
           CACHE="$!"
