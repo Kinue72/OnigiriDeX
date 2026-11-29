@@ -2,11 +2,12 @@
 """Usage: odin_package.py build <output .tar.md5> <stage folder> <kernel folder>
        odin_package.py unpack <folder> [<AP .tar.md5>]
 
-build makes the Odin AP for build_odin.sh from the stage folder's super.img (lpmake's sparse
-output) and the kernel folder's boot images, then checks the finished file against the stage
-folder's partition images. It writes the 8 GB once and reads it back once: super is reshaped
-(sparse_image.py) and compressed straight into its place in the tar, and one read of the result
-gives the Odin md5, the .sha256 file and the partitions as the phone will find them.
+build makes the Odin AP for build_odin.sh from the stage folder's partition images and
+super_empty.img (lpmake's metadata for them) and the kernel folder's boot images, then checks the
+finished file against those images. It reads the images once, writes the 8 GB once and reads it
+back once: super is put together (sparse_image.py) and compressed straight into its place in the
+tar, and one read of the result gives the Odin md5, the .sha256 file and the partitions as the
+phone will find them.
 
 unpack is the reverse, for make_ota.sh: every image of an AP (from standard input when no file is
 given, so a download never has to land on disk first) into a folder, raw, plus package.md5, the
@@ -24,10 +25,9 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sparse_image import sparse_fixed, unpack_super
+from sparse_image import sparse_super, unpack_super
 
 BOOT_IMAGES = ("boot", "init_boot", "vendor_boot", "dtbo", "vbmeta", "recovery")
-PARTITIONS = ("system", "product", "system_ext", "vendor", "odm", "vendor_dlkm", "system_dlkm")
 LZ4_MAGIC = b"\x04\x22\x4d\x18"
 # The partitions inside super are already lz4hc, so there is little left to gain: level 12 took
 # four times as long as level 2 for an AP 2% smaller (8.2 instead of 8.4 GB).
@@ -62,10 +62,11 @@ def tar_header(name, size, mtime):
 
 
 def pack(package, stage, kernel, mtime):
-    """The tar, without the md5 line Odin packages end with."""
+    """Writes the tar, without the md5 line Odin packages end with. Returns the size of the super
+    image in it and {partition: (size, sha256)} of the images it was made of."""
     with open(package, "w+b", buffering=0) as output:
         for image in BOOT_IMAGES:
-            data = subprocess.run(["lz4", "-B6", "--content-size", "-12", "-c", "-q", str(kernel / (image + ".img"))],
+            data = subprocess.run(["lz4", "-q", "-B6", "--content-size", "-12", "-c", str(kernel / (image + ".img"))],
                                   check=True, stdout=subprocess.PIPE).stdout
             output.write(tar_header(image + ".img.lz4", len(data), mtime) + data + bytes(-len(data) % 512))
 
@@ -75,8 +76,8 @@ def pack(package, stage, kernel, mtime):
         header = output.tell()
         start = header + 512
         os.lseek(output.fileno(), start + 8, os.SEEK_SET)
-        size, pieces = sparse_fixed(stage / "super.img")
-        lz4 = subprocess.Popen(["lz4", "-B6", SUPER_LEVEL, "-c", "-q"], stdin=subprocess.PIPE, stdout=output)
+        size, pieces, sums = sparse_super(stage / "super_empty.img", stage)
+        lz4 = subprocess.Popen(["lz4", "-q", "-B6", SUPER_LEVEL, "-c"], stdin=subprocess.PIPE, stdout=output)
         for piece in pieces:
             lz4.stdin.write(piece)
         lz4.stdin.close()
@@ -91,6 +92,7 @@ def pack(package, stage, kernel, mtime):
         os.pwrite(output.fileno(), tar_header("super.img.lz4", end - start, mtime), header)
         # The end of a tar: two empty blocks, in GNU tar's 10240-byte records.
         os.pwrite(output.fileno(), bytes(-end % 512 + 1024 + -(end + -end % 512 + 1024) % 10240), end)
+    return size, {name: (length, digest.hexdigest()) for name, (length, digest) in sums.items()}
 
 
 def checksums(package):
@@ -130,23 +132,23 @@ def read_images(archive):
             raise SystemExit("Corrupt lz4 image: " + entry.name)
 
 
-def verify(package, stage, kernel):
-    """Every image in the finished package against the file it was made from; the partitions are
-    read out of super the way the phone will, by its own metadata."""
+def verify(package, kernel, super_size, partitions):
+    """Every image in the finished package against what it was made from: the boot images' files
+    and the partitions as pack read them. The partitions are read out of super the way the phone
+    will, by its own metadata."""
     with concurrent.futures.ThreadPoolExecutor() as pool:
         expected = {image: pool.submit(file_sha256, kernel / (image + ".img")) for image in BOOT_IMAGES}
-        expected.update({name: pool.submit(file_sha256, stage / (name + ".img")) for name in PARTITIONS})
         sums = pool.submit(checksums, package)
         found = {}
         with tarfile.open(package) as archive:
             for image, declared, stream in read_images(archive):
                 if image == "super":
-                    if declared != sparse_fixed(stage / "super.img")[0]:
+                    if declared != super_size:
                         raise SystemExit("lz4 image size mismatch: super")
                     found.update(unpack_super(stream))
                 else:
                     found[image] = (declared, hashlib.file_digest(stream, "sha256").hexdigest())
-        if found != {image: result.result() for image, result in expected.items()}:
+        if found != {image: result.result() for image, result in expected.items()} | partitions:
             raise SystemExit("The AP's images don't match the files they were made from")
         return sums.result()
 
@@ -154,8 +156,8 @@ def verify(package, stage, kernel):
 def build(output, stage, kernel):
     output, stage, kernel = Path(output), Path(stage), Path(kernel)
     package = stage / output.name
-    pack(package, stage, kernel, int(os.environ.get("ROM_BUILD_TIMESTAMP", 0)))
-    md5, sha256 = verify(package, stage, kernel)
+    super_size, partitions = pack(package, stage, kernel, int(os.environ.get("ROM_BUILD_TIMESTAMP", 0)))
+    md5, sha256 = verify(package, kernel, super_size, partitions)
     trailer = f"{md5.hexdigest()}  {output.name.removesuffix('.md5')}\n".encode()
     with package.open("ab") as stream:
         stream.write(trailer)

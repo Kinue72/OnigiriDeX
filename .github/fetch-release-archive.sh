@@ -13,3 +13,4 @@ shift 3
 
 mkdir -p "$DIRECTORY"
 python3 "$(dirname "$0")/../scripts/fetch_release.py" "$RELEASE" "$ARCHIVE" | zstd -dc | tar -x -C "$DIRECTORY" "$@"
+echo "- $ARCHIVE: $SECONDS s"

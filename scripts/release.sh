@@ -354,12 +354,10 @@ PUBLISH()
         "$PREVIOUS_JSON" "$STATE"/*.updates.json
     echo "$ROM_VERSION $TAG" > "$WORK/version.txt"
     RETRY gh release upload "$DRAFT" --repo "$REPO" --clobber "$WORK/version.txt" "$WORK/update.json"
-    for FILE in "$WORK"/state-*.tar; do
-        gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
-    done
 
     # Phones follow update.json as soon as the release is public: every file must be there first.
-    gh release view "$DRAFT" --repo "$REPO" --json assets --jq '.assets[].name' | sort > "$WORK/uploaded"
+    gh release view "$DRAFT" --repo "$REPO" --json assets --jq '.assets[].name' |
+        grep -v '^state-.*\.tar$' | sort > "$WORK/uploaded"
     { cat "$STATE"/*.assets; echo version.txt; echo update.json; } | sort > "$WORK/expected"
     if ! diff "$WORK/expected" "$WORK/uploaded" >&2; then
         echo "The $DRAFT draft doesn't hold exactly the files that were made (< missing, > unexpected)." >&2
@@ -378,6 +376,10 @@ PUBLISH()
         cat "$WORK/body.md" "$WORK/update.json"
         gh release delete "$DRAFT" --repo "$REPO" --yes
     else
+        # The state has done its job; nothing but the release's own files goes public.
+        for FILE in "$WORK"/state-*.tar; do
+            gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
+        done
         gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
             --notes-file "$WORK/body.md"
         echo "- Released $TAG ($ROM_VERSION: $(cd "$STATE" && ls -- *.assets | sed 's/\.assets$//' | xargs))"

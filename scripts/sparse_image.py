@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Sparse super images for build_odin.sh and make_ota.sh: sparse_fixed shapes one the way odin4
-(Linux/macOS) flashes correctly, unpack_super reads the partitions back out of one.
+"""Sparse images for build_odin.sh and make_ota.sh: sparse_super makes the super image of an
+Odin AP the way odin4 (Linux/macOS) flashes correctly, unpack_super reads the partitions back out
+of one, sparse_wrap turns a raw image into a sparse one.
 
 - A super sparse image with FILL chunks was acknowledged by the bootloader but landed corrupted
   ("liblp: invalid geometry magic" at boot); Samsung's own super images only use RAW and
-  DONT_CARE, so FILL chunks are expanded to RAW.
+  DONT_CARE, and so does sparse_super (lpmake --sparse turns every block of one repeated word
+  into a FILL).
 - odin4 pads large images to a multiple of 512 bytes, and the padding breaks the next image
   (BOOTLOADER_FAIL code=11), so the largest DONT_CARE chunk is split until the sparse file size
-  is a multiple of 512 (and build_odin.sh puts super last).
+  is a multiple of 512 (and odin_package.py puts super last).
 """
 import hashlib
 import os
@@ -15,58 +17,83 @@ import struct
 
 SPARSE_MAGIC = 0xED26FF3A
 RAW, FILL, DONT_CARE = 0xCAC1, 0xCAC2, 0xCAC3
+BLOCK = 4096
+# The largest RAW chunk lpmake writes: 64 MiB.
+RAW_BLOCKS = 16384
+
+LP_SECTOR = 512
+LP_GEOMETRY_OFFSET = 4096
+LP_GEOMETRY_MAGIC = 0x616C4467
+LP_HEADER_MAGIC = 0x414C5030
 
 
-def sparse_fixed(path):
-    """Size and byte generator of the sparse image at path, FILL expanded and 512-aligned."""
-    src = open(path, "rb")
-    magic, major, minor, fhs, chs, blk, blocks, count, _ = struct.unpack("<IHHHHIIII", src.read(28))
-    if magic != SPARSE_MAGIC or fhs != 28 or chs != 12:
-        raise SystemExit(f"{path}: not an Android sparse image")
-    # (kind, blocks, output size with header, input data offset); a FILL becomes RAW chunks small
-    # enough for the 32-bit chunk size field.
-    chunks = []
-    for _ in range(count):
-        kind, _, cb, total = struct.unpack("<HHII", src.read(chs))
-        if kind == FILL:
-            for start in range(0, cb, (0xFFFFFFFF - chs) // blk):
-                n = min(cb - start, (0xFFFFFFFF - chs) // blk)
-                chunks.append((FILL, n, chs + n * blk, src.tell()))
-        else:
-            chunks.append((kind, cb, total, src.tell()))
-        src.seek(total - chs, 1)
-    size = 28 + sum(total for _, _, total, _ in chunks)
-    extra = next(x for x in range(512) if (size + chs * x) % 512 == 0)
-    holes = [i for i, c in enumerate(chunks) if c[0] == DONT_CARE]
-    big = max(holes, key=lambda i: chunks[i][1], default=None)
-    if extra and (big is None or chunks[big][1] <= extra):
-        raise SystemExit(f"{path}: no DONT_CARE chunk large enough to align the image")
+def sparse_super(metadata, directory):
+    """Size, byte generator and {partition: [size, sha256]} of the sparse super image for
+    lpmake's metadata (the file it writes when given no images: the geometry block, then the
+    header and tables) and the partitions' images, <directory>/<partition>.img. It holds what
+    lpmake --sparse puts in the file it builds from the same images, but that file (9 GB, written
+    only to be read once) never exists: the images go straight to whoever reads the generator,
+    and are hashed on the way, so the sums are final once the generator is spent."""
+    with open(metadata, "rb") as source:
+        geometry, tables = source.read(BLOCK), source.read()
+    magic, _, _, slot_size, slots, logical = struct.unpack_from("<II32sIII", geometry)
+    if magic != LP_GEOMETRY_MAGIC or logical != BLOCK or slot_size % BLOCK or not 0 < len(tables) <= slot_size:
+        raise SystemExit(f"{metadata}: not lpmake's metadata")
+    # A reserved block, the geometry twice, the metadata slots and then their backups.
+    head = bytes(LP_GEOMETRY_OFFSET) + geometry * 2 + tables.ljust(slot_size, b"\0") * slots * 2
+    device, partitions = _lp_layout(head)
+
+    # (blocks, what): the head's bytes, a partition's name or None for a hole (DONT_CARE).
+    layout = [(1, head[:BLOCK]), (len(head) // BLOCK - 1, head[BLOCK:])]
+    position = len(head)
+    sums = {}
+    for first, size, name in sorted((*runs[0], name) for name, runs in partitions if len(runs) == 1):
+        if first < position or first % BLOCK or size % BLOCK or os.path.getsize(f"{directory}/{name}.img") != size:
+            raise SystemExit(f"{metadata}: {name}.img doesn't fit its place in super")
+        if first > position:
+            layout.append(((first - position) // BLOCK, None))
+        layout += [(min(RAW_BLOCKS, size // BLOCK - start), name) for start in range(0, size // BLOCK, RAW_BLOCKS)]
+        position = first + size
+        sums[name] = [size, hashlib.sha256()]
+    if len(sums) != len(partitions) or device < position or device % BLOCK:
+        raise SystemExit(f"{metadata}: unexpected super layout")
+    if device > position:
+        layout.append(((device - position) // BLOCK, None))
+
+    size = 28 + sum(12 + (0 if what is None else blocks * BLOCK) for blocks, what in layout)
+    extra = next(x for x in range(512) if (size + 12 * x) % 512 == 0)
+    if extra:
+        big = max((i for i, (_, what) in enumerate(layout) if what is None), key=lambda i: layout[i][0], default=None)
+        if big is None or layout[big][0] <= extra:
+            raise SystemExit(f"{metadata}: no hole large enough to align the image")
+        pieces = [layout[big][0] // (extra + 1)] * extra
+        layout[big : big + 1] = [(piece, None) for piece in pieces + [layout[big][0] - sum(pieces)]]
 
     def generate():
-        yield struct.pack("<IHHHHIIII", magic, major, minor, fhs, chs, blk, blocks, len(chunks) + extra, 0)
-        for i, (kind, cb, total, offset) in enumerate(chunks):
-            src.seek(offset)
-            if kind == FILL:
-                block = src.read(4) * (blk // 4)
-                yield struct.pack("<HHII", RAW, 0, cb, total)
-                for _ in range(cb):
-                    yield block
-            elif i == big and extra:
-                pieces = [cb // (extra + 1)] * extra
-                for piece in pieces + [cb - sum(pieces)]:
-                    yield struct.pack("<HHII", DONT_CARE, 0, piece, chs)
-            else:
-                yield struct.pack("<HHII", kind, 0, cb, total)
-                left = total - chs
-                while left:
-                    data = src.read(min(left, 1 << 24))
-                    if not data:
-                        raise SystemExit(f"{path}: truncated chunk")
-                    yield data
-                    left -= len(data)
-        src.close()
+        yield struct.pack("<IHHHHIIII", SPARSE_MAGIC, 1, 0, 28, 12, BLOCK, device // BLOCK, len(layout), 0)
+        images = {}
+        for blocks, what in layout:
+            if what is None:
+                yield struct.pack("<HHII", DONT_CARE, 0, blocks, 12)
+                continue
+            yield struct.pack("<HHII", RAW, 0, blocks, 12 + blocks * BLOCK)
+            if isinstance(what, bytes):
+                yield what
+                continue
+            if what not in images:
+                images[what] = open(f"{directory}/{what}.img", "rb")
+            left = blocks * BLOCK
+            while left:
+                data = images[what].read(min(left, 1 << 23))
+                if not data:
+                    raise SystemExit(f"{what}.img: truncated")
+                sums[what][1].update(data)
+                yield data
+                left -= len(data)
+        for image in images.values():
+            image.close()
 
-    return size + chs * extra, generate()
+    return size + 12 * extra, generate(), sums
 
 
 def sparse_wrap(image, output):
@@ -74,7 +101,7 @@ def sparse_wrap(image, output):
     reads the block maps of sparse images. Empty DONT_CARE chunks pad the headers so the data
     starts on a block, which lets a filesystem that shares blocks (XFS, Btrfs) take it without
     copying; img2simg read and wrote every image again."""
-    block = 4096
+    block = BLOCK
     blocks, rest = divmod(os.path.getsize(image), block)
     if rest:
         raise SystemExit(f"{image}: not a whole number of blocks")
@@ -97,12 +124,6 @@ def sparse_wrap(image, output):
                     raise SystemExit(f"{image}: truncated")
                 os.lseek(target.fileno(), copied, os.SEEK_CUR)
                 offset, left = offset + copied, left - copied
-
-
-LP_SECTOR = 512
-LP_GEOMETRY_OFFSET = 4096
-LP_GEOMETRY_MAGIC = 0x616C4467
-LP_HEADER_MAGIC = 0x414C5030
 
 
 def _sparse_data(stream):
@@ -138,8 +159,9 @@ def _sparse_data(stream):
         offset += length
 
 
-def _lp_partitions(head):
-    """[(name, [(first byte, bytes)])] from the start of a super image (liblp's on-disk format)."""
+def _lp_layout(head):
+    """(size of super, [(partition, [(first byte, bytes)])]) from the start of a super image
+    (liblp's on-disk format)."""
     start = LP_GEOMETRY_OFFSET + 2 * 4096
     header = struct.unpack_from("<IHHI32sI32s" + "III" * 4, head, start)
     if struct.unpack_from("<I", head, LP_GEOMETRY_OFFSET)[0] != LP_GEOMETRY_MAGIC or header[0] != LP_HEADER_MAGIC:
@@ -149,6 +171,8 @@ def _lp_partitions(head):
     if hashlib.sha256(tables).digest() != tables_checksum:
         raise SystemExit("Super metadata checksum mismatch")
     (p_offset, p_count, p_size), (e_offset, e_count, e_size) = header[7:10], header[10:13]
+    d_offset, d_count, d_size = header[16:19]
+    device = sum(struct.unpack_from("<QIIQ", tables, d_offset + i * d_size)[3] for i in range(d_count))
     extents = [struct.unpack_from("<QIQI", tables, e_offset + i * e_size) for i in range(e_count)]
     partitions = []
     for i in range(p_count):
@@ -159,7 +183,7 @@ def _lp_partitions(head):
                 raise SystemExit("Unsupported super extent type")
             runs.append((sector * LP_SECTOR, sectors * LP_SECTOR))
         partitions.append((name.rstrip(b"\0").decode(), runs))
-    return partitions
+    return device, partitions
 
 
 def unpack_super(stream, directory=None):
@@ -208,7 +232,7 @@ def unpack_super(stream, directory=None):
             head += data
             continue
         runs = []
-        for name, extents in _lp_partitions(head):
+        for name, extents in _lp_layout(head)[1]:
             found[name] = [0, hashlib.sha256(), open(f"{directory}/{name}.img", "wb") if directory else None]
             runs += [(first, size, name) for first, size in extents]
         if runs != sorted(runs):

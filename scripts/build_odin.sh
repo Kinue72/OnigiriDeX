@@ -30,7 +30,7 @@ trap 'rm -rf "$STAGE"' EXIT
 SUPER_COMMAND=(lpmake --metadata-size 65536 --super-name super --metadata-slots 2
     --device "super:$TARGET_SUPER_PARTITION_SIZE"
     --group "$TARGET_SUPER_GROUP_NAME:$TARGET_SUPER_GROUP_SIZE"
-    --sparse --output "$STAGE/super.img")
+    --output "$STAGE/super_empty.img")
 OCCUPIED=0
 
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
@@ -46,8 +46,7 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
         \"$STAGE/$PARTITION.img\" \"$WORK_DIR/$PARTITION\""
     SIZE="$(stat -c '%s' "$STAGE/$PARTITION.img")"
     OCCUPIED=$((OCCUPIED + SIZE))
-    SUPER_COMMAND+=(--partition "$PARTITION:readonly:$SIZE:$TARGET_SUPER_GROUP_NAME"
-        --image "$PARTITION=$STAGE/$PARTITION.img")
+    SUPER_COMMAND+=(--partition "$PARTITION:readonly:$SIZE:$TARGET_SUPER_GROUP_NAME")
 done
 
 if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
@@ -55,15 +54,13 @@ if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
     exit 1
 fi
 
-LOG "- Building Flip5 super image"
-"${SUPER_COMMAND[@]}"
-
-# Super is reshaped for odin4 and compressed straight into the package, which is then read back
-# once: for the Odin md5 and the .sha256 file, and to check every image in it, the partitions as
-# the phone will find them in super, against the files here (scripts/odin_package.py).
+# lpmake only lays super out (given no images it writes just the metadata): the images are put
+# in place and compressed straight into the package, which is then read back once, for the Odin
+# md5 and the .sha256 file, and to check every image in it, the partitions as the phone will find
+# them in super, against the files here (scripts/odin_package.py).
 LOG "- Creating and verifying Odin AP archive"
+"${SUPER_COMMAND[@]}"
 python3 "$SRC_DIR/scripts/odin_package.py" build "$OUTPUT" "$STAGE" "$WORK_DIR/kernel"
-rm "$STAGE/super.img"
 
 # The package was just checked against these images, so make_ota.sh can take them for this AP
 # (matched by the checksum at its end) instead of unpacking 9 GB again. Only the model's last

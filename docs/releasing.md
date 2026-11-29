@@ -91,7 +91,8 @@ What keeps a build short:
   release's AP is unpacked straight from the download.
 - `out/` sits on XFS, where a copy shares its blocks: the work dir, the sparse images the OTA
   generator wants and the AP's upload parts cost no copying.
-- The AP is written once and read back once (`scripts/odin_package.py`).
+- The AP is written once and read back once: the partition images are compressed straight into
+  it, with no super image file in between (`scripts/odin_package.py`).
 - Only the OTA from the previous release is diffed; older builds get chained packages, which
   take seconds to make.
 
