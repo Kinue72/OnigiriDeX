@@ -360,9 +360,8 @@ jobs:
       - name: OTA and upload
         run: |
           (
-            cd out/cache/apktool
-            find . -type f -newer "$RUNNER_TEMP/build-start" -print0 | tar --null -T - -cf - |
-              zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
+            find out/cache/apktool -type f -newer "$RUNNER_TEMP/build-start" -printf '%P\0' |
+              tar -C out/cache/apktool --null -T - -cf - | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
             gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
           ) > "$RUNNER_TEMP/cache.log" 2>&1 &
           CACHE="$!"

@@ -22,10 +22,11 @@ PARTITIONS=(system vendor product system_ext odm vendor_dlkm system_dlkm)
 # Recovery is only ever flashed with Odin.
 BOOT_IMAGES=(boot init_boot vendor_boot dtbo vbmeta)
 
-# PACKAGE_MD5 <AP>: the checksum line Odin packages end with.
+# PACKAGE_MD5 <AP>: the checksum line Odin packages end with. A tar ends with at least 1024 zero
+# bytes, so nothing else is in the last 1024 (further back there can be image data).
 PACKAGE_MD5()
 {
-    tail -c 4096 "$1" | tr -d '\0' | tail -n 1
+    tail -c 1024 "$1" | tr -d '\0'
 }
 
 # UNPACK <AP or its name>: its images in out/images/<name>, unless they are there already.
