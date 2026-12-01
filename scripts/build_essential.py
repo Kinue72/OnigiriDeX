@@ -14,8 +14,9 @@ import zipfile
 R8_SHA256 = 'f24d7ae8332eecd5329906656aa687022c111b1e31992c04a154f649377be3f2'
 # The upstream TEESimulator archive carries an AOSP software attestation keybox whose
 # intermediate expired in January 2026, which fails every verdict on a fresh install. A
-# third-party keybox is not published in this repository; keep it at
-# onigiri/mods/essential/tee-keybox.xml (git-ignored). It has to last until a boot with network:
+# third-party keybox is not published in this repository: a release writes the newest one the
+# mirror has with scripts/fetch_keybox.py to onigiri/mods/essential/tee-keybox.xml (git-ignored),
+# and a local build uses that file when it is there. It has to last until a boot with network:
 # a connected device replaces it, and an offline one keeps running whatever the image carried.
 TEE_KEYBOX_REFRESH_WINDOW = timedelta(days=14)
 
@@ -46,7 +47,8 @@ def supplied_keybox(module):
     path = module / 'tee-keybox.xml'
     if not path.is_file():
         print('warning: no tee-keybox.xml; keeping the archive keybox, so fresh installs fail '
-              'integrity checks', file=sys.stderr)
+              'integrity checks (scripts/fetch_keybox.py fetches the mirror\'s newest)',
+              file=sys.stderr)
         return None
     expiry = keybox_expiry(path)
     if expiry is not None:

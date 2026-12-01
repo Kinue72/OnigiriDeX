@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Focused host tests. Android loading, Binder hooks and device SELinux still need hardware."""
 from pathlib import Path
+import base64
 import hashlib
 import os
+import sys
 import time
 import re
 import shutil
@@ -417,6 +419,62 @@ esac
             self.assertEqual(result.returncode, 41)
             # Init can now turn checking into error when this service stops.
             self.assertEqual(self.prop('sys.onigiri.hma.update'), 'checking')
+
+
+class FetchKeyboxTest(unittest.TestCase):
+    """The release step that replaced the hand-set secret."""
+
+    KEYBOX = (b'<?xml version="1.0"?><AndroidAttestation><Keybox DeviceID="test">'
+              b'<Key algorithm="ecdsa"><PrivateKey>-----BEGIN PRIVATE KEY-----</PrivateKey>'
+              b'<Certificate>-----BEGIN CERTIFICATE-----</Certificate></Key></Keybox>'
+              b'</AndroidAttestation>')
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='keybox-fetch-test-')
+        self.root = Path(self.temp.name)
+        self.target = self.root / 'onigiri/mods/essential/tee-keybox.xml'
+        self.mirror = self.root / 'mirror'
+        self.mirror.write_bytes(base64.b64encode(self.KEYBOX) + b'\n')
+        self.env = {**os.environ, 'KEYBOX_URL': self.mirror.as_uri()}
+        self.env.pop('TEE_KEYBOX', None)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def fetch(self, env=None):
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/fetch_keybox.py'), str(self.target)],
+                              env=self.env if env is None else env, capture_output=True, text=True)
+
+    def test_writes_the_key_the_mirror_serves(self):
+        result = self.fetch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.target.read_bytes(), self.KEYBOX)
+        self.assertIn(str(self.mirror), result.stdout)
+
+    def test_the_secret_wins_over_the_mirror(self):
+        pinned = self.KEYBOX.replace(b'ecdsa', b'rsa')
+        env = {**self.env, 'KEYBOX_URL': (self.root / 'unreachable').as_uri(),
+               'TEE_KEYBOX': base64.b64encode(pinned).decode()}
+        result = self.fetch(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.target.read_bytes(), pinned)
+        self.assertIn('TEE_KEYBOX', result.stdout)
+
+    def test_a_failed_fetch_keeps_the_previous_file(self):
+        self.target.parent.mkdir(parents=True)
+        self.target.write_bytes(b'previous')
+        self.mirror.write_bytes(b'<AndroidAttestation> is not base64')
+        result = self.fetch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('not base64', result.stderr)
+        self.assertEqual(self.target.read_bytes(), b'previous')
+
+    def test_something_that_is_not_a_keybox_is_refused(self):
+        self.mirror.write_bytes(base64.b64encode(b'<AndroidAttestation></AndroidAttestation>'))
+        result = self.fetch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('missing', result.stderr)
+        self.assertFalse(self.target.exists())
 
 
 if __name__ == '__main__':
