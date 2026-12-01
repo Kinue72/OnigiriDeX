@@ -5,10 +5,10 @@
 #
 # - A push to main builds that commit's release candidate: the draft candidate-<commit>, kept
 #   until a newer one replaces it or a release is published.
-# - A pushed tag publishes. When its commit's candidate is there (and was made against what is
-#   still the latest release), the candidate becomes the release in under a minute. Otherwise the
-#   tag builds first: the checks in check.yml and the model jobs, then update.json and
-#   version.txt, and the draft goes public.
+# - A pushed tag publishes. When its commit's candidate is ready (and was made against what is
+#   still the latest release, with the secrets set now), the candidate becomes the release in
+#   under a minute. Otherwise the tag builds first: the checks in check.yml and the model jobs,
+#   then update.json and version.txt, and the draft goes public.
 # - Run by hand (Actions > Release > Run workflow, on any branch) it is a dry run: the same jobs
 #   and uploads, into a draft named dry-run-<run id> that is deleted at the end instead of
 #   published. With "candidate" ticked it leaves that commit's candidate instead.

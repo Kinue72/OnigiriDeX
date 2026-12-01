@@ -14,6 +14,7 @@ given, so a download never has to land on disk first) into a folder, raw, plus p
 checksum line the AP ends with.
 """
 import concurrent.futures
+import contextlib
 import hashlib
 import os
 import shutil
@@ -122,9 +123,12 @@ def read_images(archive):
             try:
                 lz4.stdin.write(head)
                 shutil.copyfileobj(member, lz4.stdin, 1 << 23)
-                lz4.stdin.close()
             except BrokenPipeError:
                 pass
+            finally:
+                # Also when the AP ends early: lz4 then sees the end and fails instead of waiting.
+                with contextlib.suppress(BrokenPipeError):
+                    lz4.stdin.close()
 
         # A daemon: when the reader gives up on an image, nothing is left waiting on this one.
         feeder = threading.Thread(target=feed, daemon=True)
