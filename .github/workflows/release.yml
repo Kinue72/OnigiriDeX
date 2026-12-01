@@ -435,6 +435,6 @@ jobs:
         run: |
           # Not a candidate marked ready: that one is finished, whatever stopped the run after it,
           # and only REMOVE_DRAFT in scripts/release.sh deletes those.
-          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft,tagName,assets --jq '.isDraft and ((.tagName | startswith("candidate-") | not) or (any(.assets[]; .name == "state-ready.tar") | not))' 2> /dev/null)" = true ]; then
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft,tagName,assets --jq '.isDraft and ((.tagName | startswith("candidate-") | not) or (any(.assets[]; .name == "state-ready.tar" and .state == "uploaded") | not))' 2> /dev/null)" = true ]; then
             gh release delete "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --yes
           fi

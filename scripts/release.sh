@@ -107,11 +107,14 @@ LOAD_STATE()
     done
 }
 
+# What marks a draft ready, for jq: the whole file, not what an upload that failed left behind.
+READY_MARK='any(.assets[]; .name == "state-ready.tar" and .state == "uploaded")'
+
 # CANDIDATES [ready]: the drafts of release candidates, or only those marked ready.
 CANDIDATES()
 {
     local MARKED=true
-    [ -z "${1:-}" ] || MARKED='any(.assets[]; .name == "state-ready.tar")'
+    [ -z "${1:-}" ] || MARKED="$READY_MARK"
     gh api "repos/$REPO/releases?per_page=100" \
         --jq ".[] | select(.draft and (.tag_name | startswith(\"candidate-\")) and $MARKED) | .tag_name"
 }
@@ -123,7 +126,7 @@ CANDIDATES()
 REMOVE_DRAFT()
 {
     local MARKED
-    MARKED="$(gh release view "$1" --repo "$REPO" --json assets --jq 'any(.assets[]; .name == "state-ready.tar")')" || return 1
+    MARKED="$(gh release view "$1" --repo "$REPO" --json assets --jq "$READY_MARK")" || return 1
     if [ "$MARKED" = true ]; then
         gh release delete-asset "$1" state-ready.tar --repo "$REPO" --yes || return 1
     fi
@@ -238,7 +241,7 @@ CANDIDATE()
 {
     local DRAFT MODEL MODELS
     DRAFT="candidate-$(git -C "$SRC_DIR" rev-parse HEAD)"
-    [ "$(gh release view "$DRAFT" --repo "$REPO" --json isDraft --jq .isDraft 2> /dev/null)" = true ] || return 0
+    [ "$(gh release view "$DRAFT" --repo "$REPO" --json isDraft,assets --jq ".isDraft and $READY_MARK" 2> /dev/null)" = true ] || return 0
     WORK_DIR_FOR_STEP
     PREVIOUS_RELEASE
     LOAD_STATE "$DRAFT"
