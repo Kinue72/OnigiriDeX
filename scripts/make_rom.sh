@@ -134,7 +134,7 @@ if $BUILD_ROM; then
     done | sort -u)
     # The first one also installs apktool's framework when it is missing: it goes alone. The
     # rest go one per core: each is a JVM of up to 1 GB, and all of them at once is more than a
-    # 16 GB machine has.
+    # 16 GB machine has. (A file decoded before comes out of apktool.sh's cache instead.)
     # shellcheck disable=SC2086
     "$SRC_DIR/scripts/apktool.sh" d ${DECODE[0]} || exit 1
     printf '%s\n' "${DECODE[@]:1}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
@@ -162,6 +162,9 @@ if $BUILD_ROM; then
         sed 's|^system/|system system/|; t; s|/| |' |
         xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
     rm -rf "$APKTOOL_DIR-tmp"
+    # What apktool.sh keeps of decoded and built files is touched when used: drop what no build
+    # has needed for two weeks.
+    find "$OUT_DIR/cache/apktool" -type f -mtime +14 -delete
     LOG_STEP_OUT
 
     echo -n "$(GET_WORK_DIR_HASH)" > "$WORK_DIR/.completed"

@@ -9,17 +9,26 @@ which the generator turns into a move. What's left (new and changed data) it sti
 
 The names have no leading "/": the generator would look those up as files in the target-files.
 """
-import hashlib
+import concurrent.futures
 import mmap
+import os
 import sys
+from pathlib import Path
 
-BLOCK = 4096
-ZERO = hashlib.blake2b(bytes(BLOCK), digest_size=16).digest()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sparse_image import BLOCK, block_hashes
+
+ZERO = block_hashes(bytes(BLOCK))
 
 
-def block_hashes(path):
+def image_hashes(path):
+    """The hash of every block of an image, joined (one string crosses back from a worker process
+    fast): from <image>.blocks when whoever wrote the image left them (sparse_image.py)."""
+    kept = path + ".blocks"
+    if os.path.exists(kept) and os.path.getsize(kept) == 16 * -(-os.path.getsize(path) // BLOCK):
+        return Path(kept).read_bytes()
     with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        return [hashlib.blake2b(data[i : i + BLOCK], digest_size=16).digest() for i in range(0, len(data), BLOCK)]
+        return block_hashes(data)
 
 
 def match(src, tgt):
@@ -48,7 +57,11 @@ def match(src, tgt):
 
 
 def main(source, target, source_map, target_map):
-    runs = match(block_hashes(source), block_hashes(target))
+    # Reading and hashing the two images is nearly all the work: one process each.
+    with concurrent.futures.ProcessPoolExecutor(2) as pool:
+        src, tgt = ([joined[i : i + 16] for i in range(0, len(joined), 16)]
+                    for joined in pool.map(image_hashes, (source, target)))
+    runs = match(src, tgt)
     with open(source_map, "w") as src_f, open(target_map, "w") as tgt_f:
         for i, (t, s, n) in enumerate(runs):
             # Samsung's generator splits name and blocks at "|" (AOSP's at a space); blocks are an

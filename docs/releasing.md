@@ -45,13 +45,26 @@ SM-F731B's stock boot images, whose base device trees match the other models'.
 
 ## Making a release
 
-Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
-`.github/workflows/release.yml` then runs, on GitHub's runners:
+Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`. Any name works except
+`candidate-*`, `dry-run-*`, `firmware` and `build-cache`: the workflow's own drafts have those, and
+it does not run for them.
 
-1. the checks from `check.yml` (shell, Python, patch and config checks, which also run on every
-   pull request and push to main), and next to them a setup job: it checks that the signing key
-   secret and firmware draft are in place, builds the tools and the kernel if their sources
-   changed, and starts a draft release, which phones can't see;
+`.github/workflows/release.yml` builds releases on GitHub's runners, and it starts before the
+tag: every push to main is built into a **release candidate**, a draft release named
+`candidate-<commit>` that already holds everything a release of that commit would (phones can't
+see a draft). A tag on that commit only has to publish it: the candidate takes the tag's name,
+gets `update.json`, `version.txt` and its notes and goes public, in under a minute. A candidate
+is ready once the checks and every model have passed; the last one to get ready replaces the
+others, and one is only used while the release its OTAs start from is still the latest and the
+signing keys and the keybox are the ones it was built with. A tag pushed while the push to main
+is still building its candidate waits for it; a tag without a candidate (another branch, a commit
+that only changed docs, a release published or a newer keybox at the mirror since) builds first,
+the same way:
+
+1. a setup job checks that the signing key secret and the firmware draft are in place, fetches
+   the keybox, builds the tools and the kernel if their sources changed, and starts the draft. The
+   checks from `check.yml` (shell, Python, patch and config checks, which also run on every pull
+   request and push to main) run next to the build; publishing waits for them;
 2. one job per model, side by side. Each builds that model's AP, then runs
    `scripts/release.sh --model`, which
    - starts uploading the AP, split into parts under GitHub's 2 GiB asset limit, with its `.sha256`;
@@ -60,20 +73,44 @@ Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
      model's first release is AP only;
    - chains it after each of the previous release's OTAs of that model, signs those and uploads
      the OTAs;
-3. a last job that runs `scripts/release.sh --publish`: it writes `version.txt` and `update.json`
-   for all models, checks that the draft holds exactly the files the model jobs made and makes
-   it public. If a job fails, the draft is deleted and nothing is published.
+   - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
+     its notes, its files), which also marks the model complete in the draft;
+3. a last job, after the checks and every model: for a tag it runs `scripts/release.sh
+   --publish`, which writes `version.txt` and `update.json` for all models, checks that the
+   draft holds exactly the files the model jobs made, removes the state files and makes it
+   public; for a candidate it runs `--ready`, which marks the draft as one a tag can take. If a
+   job fails, the draft is deleted and nothing is published.
 
-Only tags publish. The kernel (30 to 50 minutes on GitHub's runners), the build tools and the few
-files the ROM build reads from the kernel tree are kept in the private `build-cache` draft release
-under a hash of their sources and rebuilt only when those change. With all three cached, a
-release takes about half an hour, since the models build side by side. Only the OTA from the previous release is diffed;
-older builds get chained packages, which take seconds to make.
+Only tags publish. A push to main without the signing key secret builds no candidate and says so
+in a warning; the tag is where a missing secret stops the release. (A push to main while the
+keybox mirror is down fails in setup, like any other run.)
+
+What keeps a build short:
+
+- The kernel (30 to 50 minutes on GitHub's runners), the build tools, the few files the ROM
+  build reads from the kernel tree and the image of the build environment are kept in the
+  private `build-cache` draft release under a hash of their sources and rebuilt only when those
+  change.
+- So is what `scripts/apktool.sh` decoded and built, per model (`apktool-<model>.tar.zst`): the
+  next build only decodes files it hasn't seen and only rebuilds the APKs and JARs whose patches
+  changed. Local builds keep the same cache in `out/cache/apktool`.
+- Release files are fetched in parallel ranges (`scripts/fetch_release.py`), and the previous
+  release's AP is unpacked straight from the download.
+- `out/` sits on XFS, where a copy shares its blocks: the work dir, the sparse images the OTA
+  generator wants and the AP's upload parts cost no copying.
+- The AP is written once and read back once: the partition images are compressed straight into
+  it, with no super image file in between (`scripts/odin_package.py`). On that pass, and when
+  the previous AP is unpacked, every block's hash is noted, so matching the two builds for the
+  OTA doesn't read 17 GB of images again.
+- Only the OTA from the previous release is diffed; older builds get chained packages, which
+  take seconds to make.
 
 **Dry run.** To try a change to the build or the workflow without releasing, run the workflow by
 hand: Actions > Release > Run workflow, on any branch (or `gh workflow run release.yml --ref
 <branch>`). It does everything above, uploads included, into a draft named `dry-run-<run id>`,
-prints the notes and `update.json` it would publish and deletes the draft.
+prints the notes and `update.json` it would publish and deletes the draft. It uses the apktool
+cache without saving to it. With **candidate** ticked (`-f candidate=true`) it keeps the result
+as that commit's candidate instead, for a tag to publish; that replaces main's candidate.
 
 Without GitHub, the same works on the build machine from a clean git checkout:
 `onigiri build_odin` after `source buildenv.sh <model>` for each model, then
@@ -113,7 +150,11 @@ Odin before it can update again. Without the secret a release stops before build
 not track one: a key committed to git is a key anyone can copy, which gets it revoked and breaks
 the feature for every install. A shared key also dies within days, so a release does not wait for
 a secret to be refreshed by hand. Each build fetches the newest key the mirror publishes
-(`scripts/fetch_keybox.py`) and ships that; there is nothing to set up before a release.
+(`scripts/fetch_keybox.py`) and ships that; there is nothing to set up before a release. A
+candidate holds the key that was newest when it was built, so a tag takes it only while the
+mirror still publishes that key, and builds with the newer one otherwise. A run stops when the
+mirror replaces the key while it is building, so every model of a release ships the same one:
+re-run all its jobs (the failed ones alone would compare with the old key again).
 
 The fetched file has to pass the verification a device would apply: every key's chain, a pinned
 Google root and a private key that signs for its certificate. `scripts/build_essential.py`
@@ -123,7 +164,9 @@ inside 14 days or once it has expired.
 
 Set the `TEE_KEYBOX` secret to pin a release to one key, for example while the mirror is down or
 to ship exactly what was tested. It is the base64 of the file and takes precedence over the
-mirror; delete it to go back to fetching:
+mirror; delete it to go back to fetching. While the mirror is down a run stops in setup, a tag
+with a ready candidate included; a pin lets that tag take the candidate only when it is the key
+the candidate was built with, and the tag builds otherwise:
 
 ```sh
 base64 -w0 onigiri/mods/essential/tee-keybox.xml | gh secret set TEE_KEYBOX --repo Kinue72/OnigiriDeX
