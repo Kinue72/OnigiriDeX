@@ -54,9 +54,9 @@ see a draft). A tag on that commit only has to publish it: the candidate takes t
 gets `update.json`, `version.txt` and its notes and goes public, in under a minute. A candidate
 is ready once the checks and every model have passed; the last one to get ready replaces the
 others, and one is only used while the release its OTAs start from is still the latest and the
-secrets are the ones it was built with. A tag pushed while its candidate is still building waits
-for it; a tag without a candidate (another branch, a commit that only changed docs, a release
-published or a secret changed since) builds first, the same way:
+secrets are the ones it was built with. A tag pushed while the push to main is still building
+its candidate waits for it; a tag without a candidate (another branch, a commit that only changed
+docs, a release published or a secret changed since) builds first, the same way:
 
 1. a setup job checks that the signing key secret, the keybox secret and the firmware draft are
    in place, builds the tools and the kernel if their sources changed, and starts the draft. The
