@@ -15,9 +15,10 @@ current status, component-specific controls, and a PIF-style version/update row.
 The build verifies the original archives against `prebuilts/rootmods/manifest.json`
 and `bundled.properties`. It never executes their installers. The HMA manager keeps
 its upstream signing certificate. PIF's existing certificate handling remains
-in place. TEESimulator's expired bundled keybox is replaced by the keybox supplied in
+in place. TEESimulator's expired bundled keybox is replaced by the keybox at
 `onigiri/mods/essential/tee-keybox.xml`, which is deliberately not in this
-repository (see [releasing.md](releasing.md); without it the build warns and keeps the
+repository and which a release fills from the same mirror before building (see
+[releasing.md](releasing.md); without it, a local build warns and keeps the
 archive's expired key). A supplied key must pass the same chain, root and private-key
 checks a device applies before it may enter an image; only its dates are advisory, since
 it has to last until a boot that has network, and an offline install keeps using
