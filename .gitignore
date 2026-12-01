@@ -12,5 +12,6 @@ __pycache__/
 .superpowers/
 /security/.signing.*/
 
-# Third-party attestation keybox. Not published: see docs/releasing.md.
-onigiri/mods/essential/tee-keybox.xml
+# Third-party attestation keybox, with the staging files the fetcher leaves on a crash. Not
+# published: see docs/releasing.md.
+onigiri/mods/essential/*keybox*
