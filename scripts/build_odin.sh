@@ -63,8 +63,8 @@ LOG "- Creating and verifying Odin AP archive"
 python3 "$SRC_DIR/scripts/odin_package.py" build "$OUTPUT" "$STAGE" "$WORK_DIR/kernel"
 
 # The package was just checked against these images, so make_ota.sh can take them for this AP
-# (matched by the checksum at its end), with their block hashes, instead of unpacking 9 GB again. Only the model's last
-# build keeps them.
+# (matched by the checksum at its end), with their block hashes, instead of unpacking 9 GB again.
+# Only the model's last build keeps them.
 rm -rf "$OUT_DIR/images/Onigiri_AP_${TARGET_MODEL}_"*
 IMAGES="$OUT_DIR/images/$(basename "$OUTPUT")"
 mkdir -p "$IMAGES"

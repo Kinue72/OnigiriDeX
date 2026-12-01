@@ -51,11 +51,11 @@ Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
 tag: every push to main is built into a **release candidate**, a draft release named
 `candidate-<commit>` that already holds everything a release of that commit would (phones can't
 see a draft). A tag on that commit only has to publish it: the candidate takes the tag's name,
-gets `update.json`, `version.txt` and its notes and goes public, in under a minute. Only the
-newest commit's candidate is kept, and one is only used while the release its OTAs start from is
-still the latest. A tag pushed while its candidate is still building waits for it; a tag without
-a candidate (another branch, a commit that only changed docs, a release published since) builds
-first, the same way:
+gets `update.json`, `version.txt` and its notes and goes public, in under a minute. A candidate
+is ready once the checks and every model have passed; the newest ready one replaces the others,
+and one is only used while the release its OTAs start from is still the latest. A tag pushed
+while its candidate is still building waits for it; a tag without a candidate (another branch, a
+commit that only changed docs, a release published since) builds first, the same way:
 
 1. a setup job checks that the signing key secret, the keybox secret and the firmware draft are
    in place, builds the tools and the kernel if their sources changed, and starts the draft. The
@@ -71,10 +71,11 @@ first, the same way:
      the OTAs;
    - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
      its notes, its files), which also marks the model complete in the draft;
-3. for a tag, a last job runs `scripts/release.sh --publish`: it writes `version.txt` and
-   `update.json` for all models, removes the state files, checks that the draft holds exactly
-   the files the model jobs made and makes it public. If a job fails, the draft is deleted and
-   nothing is published.
+3. a last job, after the checks and every model: for a tag it runs `scripts/release.sh
+   --publish`, which writes `version.txt` and `update.json` for all models, checks that the
+   draft holds exactly the files the model jobs made, removes the state files and makes it
+   public; for a candidate it runs `--ready`, which marks the draft as one a tag can take. If a
+   job fails, the draft is deleted and nothing is published.
 
 Only tags publish. A push to main without the secrets set builds no candidate and says so in a
 warning; the tag is where a missing secret stops the release.
@@ -103,8 +104,9 @@ What keeps a build short:
 hand: Actions > Release > Run workflow, on any branch (or `gh workflow run release.yml --ref
 <branch>`). It does everything above, uploads included, into a draft named `dry-run-<run id>`,
 prints the notes and `update.json` it would publish and deletes the draft. It runs without the
-keybox secret too, with a warning. With **candidate** ticked (`-f candidate=true`) it keeps the
-result as that commit's candidate instead, for a tag to publish.
+keybox secret too, with a warning, and it uses the apktool cache without saving to it. With
+**candidate** ticked (`-f candidate=true`) it keeps the result as that commit's candidate
+instead, for a tag to publish.
 
 Without GitHub, the same works on the build machine from a clean git checkout:
 `onigiri build_odin` after `source buildenv.sh <model>` for each model, then

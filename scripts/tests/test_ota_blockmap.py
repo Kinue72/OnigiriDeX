@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ota_blockmap import BLOCK, main  # noqa: E402
+from ota_blockmap import BLOCK, block_hashes, image_hashes, main  # noqa: E402
 
 
 def image(path, blocks):
@@ -25,5 +25,12 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(tgt_map) as f:
         # Block 0 always ships whole; the second copy of 2 has no unused source block left.
         assert f.read() == "unchanged-0|2-3\nunchanged-1|6-8\n", "target runs"
+
+    # Hashes kept next to an image are taken as they are; ones of another size are not its own.
+    kept = bytes(range(16)) * 8
+    Path(src + ".blocks").write_bytes(kept)
+    assert image_hashes(src) == kept, "kept hashes"
+    Path(src + ".blocks").write_bytes(kept[16:])
+    assert image_hashes(src) == block_hashes(Path(src).read_bytes()), "hashes of another image"
 
 print("ota_blockmap: ok")

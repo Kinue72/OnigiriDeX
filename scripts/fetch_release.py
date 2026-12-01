@@ -11,6 +11,7 @@ repository in ONIGIRI_REPO when it isn't the checkout's own.
 """
 import collections
 import concurrent.futures
+import http.client
 import json
 import os
 import subprocess
@@ -69,8 +70,8 @@ class Asset:
                 if len(data) == length:
                     return data
                 problem = f"{len(data)} of {length} bytes"
-            except OSError as error:
-                problem = str(error)
+            except (OSError, http.client.HTTPException) as error:
+                problem = str(error) or type(error).__name__
             if attempt + 1 < TRIES:
                 print(f"- {self.name} at {start}: {problem}, trying again", file=sys.stderr)
                 time.sleep(2 ** attempt)

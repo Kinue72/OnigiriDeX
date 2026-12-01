@@ -61,11 +61,12 @@ BUILD()
     if [ -f "$CACHED" ]; then
         LOG "- Building ${INPUT_FILE//$WORK_DIR/} (unchanged, from the cache)"
         touch "$CACHED"
-        cp --reflink=auto "$CACHED" "$INPUT_FILE"
+        cp --reflink=auto "$CACHED" "$INPUT_FILE" || exit 1
     else
         BUILD_FILE "$FILE_NAME"
-        cp --reflink=auto "$OUTPUT_PATH/dist/$FILE_NAME" "$CACHED.$$" && mv -f "$CACHED.$$" "$CACHED"
-        mv -f "$OUTPUT_PATH/dist/$FILE_NAME" "$INPUT_FILE"
+        { cp --reflink=auto "$OUTPUT_PATH/dist/$FILE_NAME" "$CACHED.$$" && mv -f "$CACHED.$$" "$CACHED"; } ||
+            rm -f "$CACHED.$$"
+        mv -f "$OUTPUT_PATH/dist/$FILE_NAME" "$INPUT_FILE" || exit 1
         rm -rf "$OUTPUT_PATH/build" && rm -rf "$OUTPUT_PATH/dist"
     fi
 
@@ -143,13 +144,14 @@ DECODE()
         exit 1
     fi
 
+    # apktool writes the framework's tag and the file's name into apktool.yml, for the build.
     local CACHED
-    CACHED="$CACHE_DIR/decoded-$(CACHE_KEY "" "$INPUT_FILE").tar.zst" || exit 1
+    CACHED="$CACHE_DIR/decoded-$(CACHE_KEY "$FRAMEWORK_TAG $(basename "$INPUT_FILE")" "$INPUT_FILE").tar.zst" || exit 1
     if [ -f "$CACHED" ]; then
         LOG "- Decoding ${INPUT_FILE//$WORK_DIR/} (from the cache)"
         touch "$CACHED"
         mkdir -p "$OUTPUT_PATH"
-        EVAL "zstd -dc \"$CACHED\" | tar -x -C \"$OUTPUT_PATH\"" || exit 1
+        EVAL "set -o pipefail; zstd -dc \"$CACHED\" | tar -x -C \"$OUTPUT_PATH\"" || exit 1
         return 0
     fi
 
@@ -163,7 +165,7 @@ DECODE()
         fi
     fi
 
-    EVAL "tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" || exit 1
+    EVAL "set -o pipefail; tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" || exit 1
 }
 
 PREPARE_SCRIPT()

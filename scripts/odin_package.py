@@ -30,7 +30,7 @@ from sparse_image import sparse_super, unpack_super
 BOOT_IMAGES = ("boot", "init_boot", "vendor_boot", "dtbo", "vbmeta", "recovery")
 LZ4_MAGIC = b"\x04\x22\x4d\x18"
 # The partitions inside super are already lz4hc, so there is little left to gain: level 12 took
-# four times as long as level 2 for an AP 2% smaller (8.2 instead of 8.4 GB).
+# four times as long as level 2 for an AP 2% smaller (8.3 instead of 8.5 GB).
 SUPER_LEVEL = "-2"
 
 
@@ -84,6 +84,9 @@ def pack(package, stage, kernel, mtime):
         if lz4.wait():
             raise SystemExit("lz4 failed on the super image")
         end = os.lseek(output.fileno(), 0, os.SEEK_END)
+        # From 8 GiB a tar header holds the size in another form, which no Odin has been tried on.
+        if end - start >= 8 << 30:
+            raise SystemExit("super.img.lz4 is over 8 GiB: raise SUPER_LEVEL or test such an AP with Odin first")
         flags, block = os.pread(output.fileno(), 7, start + 8)[4:6]
         if os.pread(output.fileno(), 4, start + 8) != LZ4_MAGIC or flags != 0x64 or block != 0x60:
             raise SystemExit("Unexpected lz4 frame header")

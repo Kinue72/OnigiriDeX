@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: release <tag> <AP .tar.md5 built from this commit>...
 #        release --begin <draft> | --previous <model> | --model <draft> <AP .tar.md5>
-#        release --publish <tag> [<draft>] | --candidate
+#        release --publish <tag> [<draft>] | --ready <draft> | --candidate
 #
 # Publishes a GitHub release with one Odin AP per Flip5 model (named Onigiri_AP_<model>_..., split
 # into parts under GitHub's 2 GiB asset limit), per model OTAs, update.json and version.txt, which
@@ -22,15 +22,16 @@
 # does while the new AP is still building.
 #
 # The draft carries all --publish needs, so it can be made long before its tag: the workflow
-# builds every push to main into the draft candidate-<commit> (--begin removes older candidates),
-# and a tag on that commit only publishes it under its own name, "--publish <tag> <draft>", in
-# seconds. --candidate prints that draft when it is complete and was made against what is still
-# the latest release (its OTAs start there), and nothing otherwise.
+# builds every push to main into the draft candidate-<commit> and, once the checks and every
+# model have passed, marks it with --ready (which removes older candidates). A tag on that commit
+# only publishes it under its own name, "--publish <tag> <draft>", in seconds. --candidate prints
+# that draft when it is ready and was made against what is still the latest release (its OTAs
+# start there), and nothing otherwise.
 
 set -eo pipefail
 
 case "${1:-}" in
-    --begin|--previous) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
+    --begin|--previous|--ready) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
     --publish) STEP=publish; [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || STEP="" ;;
     --model) STEP=model; [ "$#" -eq 3 ] || STEP="" ;;
     --candidate) STEP=candidate; [ "$#" -eq 1 ] || STEP="" ;;
@@ -182,7 +183,7 @@ FETCH_PREVIOUS()
 BEGIN()
 {
     CLEAN_TREE
-    local DRAFT OLDER
+    local DRAFT
     if DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2> /dev/null)"; then
         if [ "$DRAFT" != true ]; then
             echo "Release $TAG already exists." >&2
@@ -193,13 +194,22 @@ BEGIN()
     fi
     gh release create "$TAG" --repo "$REPO" --draft --target "$(git -C "$SRC_DIR" rev-parse HEAD)" \
         --title "Onigiri $TAG" --notes ""
-    # One candidate at a time: the newest commit's.
-    if [[ "$TAG" == candidate-* ]]; then
-        OLDER="$(CANDIDATES)"
-        for DRAFT in $OLDER; do
-            [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes
-        done
-    fi
+}
+
+# Marks the draft as a candidate a tag can become: state-ready.tar, which travels and goes like
+# the models' state. Older candidates go only now, so the last good one stays usable while its
+# successor builds.
+READY()
+{
+    local DRAFT OLDER
+    WORK_DIR_FOR_STEP
+    touch "$STATE/ready"
+    tar -cf "$WORK/state-ready.tar" -C "$STATE" ready
+    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-ready.tar"
+    OLDER="$(CANDIDATES)"
+    for DRAFT in $OLDER; do
+        [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes
+    done
 }
 
 # Prints the draft holding this commit's candidate, when a tag can simply become it.
@@ -211,6 +221,7 @@ CANDIDATE()
     WORK_DIR_FOR_STEP
     PREVIOUS_RELEASE
     LOAD_STATE "$DRAFT"
+    [ -f "$STATE/ready" ] || return 0
     MODELS="$(MODELS)"
     for MODEL in $MODELS; do
         # A model's state is the last thing its step uploads.
@@ -380,7 +391,7 @@ PUBLISH()
         for FILE in "$WORK"/state-*.tar; do
             gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
         done
-        gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
+        RETRY gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
             --notes-file "$WORK/body.md"
         echo "- Released $TAG ($ROM_VERSION: $(cd "$STATE" && ls -- *.assets | sed 's/\.assets$//' | xargs))"
         # Candidates were made to update the release before this one.
@@ -396,6 +407,7 @@ case "$STEP" in
     previous) FETCH_PREVIOUS "$TAG" ;;
     model) MODEL "$1" ;;
     publish) PUBLISH "$@" ;;
+    ready) READY ;;
     candidate) CANDIDATE ;;
     all)
         BEGIN

@@ -31,9 +31,10 @@ permissions:
   contents: write
   actions: read
 
-# One release at a time, and one candidate: a newer push to main replaces the build of an older.
+# One release at a time, and one candidate (pushed or started by hand): a newer push to main
+# replaces the build of an older.
 concurrency:
-  group: ${{ github.event_name != 'push' && format('release-dry-run-{0}', github.ref) || github.ref_type == 'tag' && 'release' || 'release-candidate' }}
+  group: ${{ (github.event_name == 'push' && github.ref_type == 'tag') && 'release' || (github.event_name == 'push' || inputs.candidate) && 'release-candidate' || format('release-dry-run-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
 
 env:
@@ -116,11 +117,14 @@ jobs:
           esac
           if [ "$MODE" = release ]; then
             source ./buildenv.sh SM-F731B > /dev/null
-            RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
+            RUN="$(gh run list --workflow release.yml --branch main --commit "$GITHUB_SHA" \
               --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
             if [ -n "$RUN" ]; then
               echo "Waiting for the candidate build of this commit (run $RUN)"
-              gh run watch "$RUN" --interval 20 > /dev/null || true
+              # Not "gh run watch": it also reads check annotations, which this token may not.
+              while [ "$(gh run view "$RUN" --json status --jq .status)" != completed ]; do
+                sleep 20
+              done
             fi
             CANDIDATE="$(scripts/release.sh --candidate)"
             if [ -n "$CANDIDATE" ]; then
@@ -323,14 +327,19 @@ jobs:
           PIDS+=("$!")
           .github/fetch-release-archive.sh build-cache "$ROMDEPS" external/kernel &
           PIDS+=("$!")
-          # Not there before this model's first build.
+          # Not there before this model's first build, and gone for a moment while another run
+          # replaces it: the build only gets slower without it. Half of it would be worse than none.
           if gh release view build-cache --json assets --jq '.assets[].name' | grep -qxF "apktool-$MODEL.tar.zst"; then
             .github/fetch-release-archive.sh build-cache "apktool-$MODEL.tar.zst" out/cache/apktool &
-            PIDS+=("$!")
+            APKTOOL="$!"
           fi
           for PID in "${PIDS[@]}"; do
             wait "$PID"
           done
+          if [ -n "${APKTOOL:-}" ] && ! wait "$APKTOOL"; then
+            echo "::warning::The apktool cache could not be fetched: building without it."
+            rm -rf out/cache/apktool
+          fi
           jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc' onigiri/configs/firmware.json |
             while read -r FIRMWARE; do
               python3 scripts/verify_fw.py "$FIRMWARE" "out/fw/${FIRMWARE/\//_}"
@@ -356,29 +365,37 @@ jobs:
       # The next build of this model starts from what this one decoded and built: the entries it
       # used or added (scripts/apktool.sh touches them), not the ones it fetched and passed over,
       # or the archive would grow past the 2 GB a release file can be. The cache is sent while the
-      # OTA is made; a build never depends on it, so a failed upload only warns.
+      # OTA is made; a build never depends on it, so a failed upload only warns. A dry run, mostly
+      # of a branch, leaves the cache as the last candidate or release made it.
       - name: OTA and upload
         run: |
-          (
-            find out/cache/apktool -type f -newer "$RUNNER_TEMP/build-start" -printf '%P\0' |
-              tar -C out/cache/apktool --null -T - -cf - | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
-            gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
-          ) > "$RUNNER_TEMP/cache.log" 2>&1 &
-          CACHE="$!"
+          if [ "$ONIGIRI_DRY_RUN" != true ]; then
+            (
+              find out/cache/apktool -type f -newer "$RUNNER_TEMP/build-start" -printf '%P\0' |
+                tar -C out/cache/apktool --null -T - -cf - | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
+              gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
+            ) > "$RUNNER_TEMP/cache.log" 2>&1 &
+            CACHE="$!"
+          fi
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5'
-          wait "$CACHE" || echo "::warning::The apktool cache was not saved: $(tail -n 3 "$RUNNER_TEMP/cache.log")"
+          [ -z "${CACHE:-}" ] || wait "$CACHE" ||
+            echo "::warning::The apktool cache was not saved: $(tail -n 3 "$RUNNER_TEMP/cache.log")"
           df -h / out
 
+  # The checks and every model passed: a tag's release goes public, and a candidate becomes one a
+  # tag can take.
   publish:
     needs: [setup, check, build]
-    if: needs.setup.outputs.build == 'true' && needs.setup.outputs.mode != 'candidate'
+    if: needs.setup.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      STEP: ${{ needs.setup.outputs.mode == 'candidate' && '--ready' || '--publish' }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Publish release
-        run: source ./buildenv.sh SM-F731B > /dev/null && onigiri release --publish "$RELEASE_TAG"
+      - name: Publish the release or mark the candidate ready
+        run: source ./buildenv.sh SM-F731B > /dev/null && onigiri release "$STEP" "$RELEASE_TAG"
 
   # A run that failed or was cancelled leaves its draft behind: remove it, never a published release.
   cleanup:
