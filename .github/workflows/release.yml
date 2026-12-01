@@ -102,8 +102,10 @@ jobs:
             --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
           if [ -n "$RUN" ]; then
             echo "Waiting for the candidate build of this commit (run $RUN)"
-            # Not "gh run watch": it also reads check annotations, which this token may not.
-            while [ "$(gh run view "$RUN" --json status --jq .status)" != completed ]; do
+            # Not "gh run watch": it also reads check annotations, which this token may not. A
+            # status that can't be read ends the wait: the tag then builds unless the candidate
+            # is ready.
+            while STATUS="$(gh run view "$RUN" --json status --jq .status)" && [ "$STATUS" != completed ]; do
               sleep 20
             done
           fi
@@ -394,6 +396,7 @@ jobs:
         run: |
           if [ "$ONIGIRI_DRY_RUN" != true ]; then
             (
+              set -o pipefail
               find out/cache/apktool -type f -newer "$RUNNER_TEMP/build-start" -printf '%P\0' |
                 tar -C out/cache/apktool --null -T - -cf - | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
               gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
@@ -429,8 +432,8 @@ jobs:
     steps:
       - name: Delete the draft
         run: |
-          # Not one marked ready: that is a finished candidate, whatever stopped the run after it,
+          # Not a candidate marked ready: that one is finished, whatever stopped the run after it,
           # and only REMOVE_DRAFT in scripts/release.sh deletes those.
-          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft,assets --jq '.isDraft and (any(.assets[]; .name == "state-ready.tar") | not)' 2> /dev/null)" = true ]; then
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft,tagName,assets --jq '.isDraft and ((.tagName | startswith("candidate-") | not) or (any(.assets[]; .name == "state-ready.tar") | not))' 2> /dev/null)" = true ]; then
             gh release delete "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --yes
           fi

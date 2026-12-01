@@ -226,7 +226,8 @@ READY()
     echo "${ONIGIRI_SECRETS:-}" > "$STATE/ready"
     tar -cf "$WORK/state-ready.tar" -C "$STATE" ready
     RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-ready.tar"
-    OLDER="$(CANDIDATES)"
+    # The candidate is ready: a failure tidying up is no reason to fail its run.
+    OLDER="$(CANDIDATES)" || OLDER=""
     for DRAFT in $OLDER; do
         [ "$DRAFT" = "$TAG" ] || REMOVE_DRAFT "$DRAFT" || true
     done
