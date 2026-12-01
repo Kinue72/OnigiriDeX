@@ -62,6 +62,7 @@ jobs:
       kernel: ${{ steps.versions.outputs.kernel }}
       romdeps: ${{ steps.versions.outputs.romdeps }}
       buildenv: ${{ steps.versions.outputs.buildenv }}
+      secrets: ${{ steps.preflight.outputs.secrets }}
     steps:
       # Everything a release needs, checked before hours of building. A push to main that can't
       # be built into a candidate only says so: the tag is where it has to work.
@@ -80,6 +81,8 @@ jobs:
             echo "::error::$1"
             exit 1
           }
+          # Which secrets this run builds with: a candidate made with others is not for its tag.
+          echo "secrets=$(echo "$KEYS $KEYBOX" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
           # Without it the image keeps the expired keybox from the TEESimulator archive and every
           # fresh install fails Play Integrity. A dry run publishes nothing, so it only says so.
@@ -108,6 +111,8 @@ jobs:
       - name: Mode
         id: mode
         if: steps.preflight.outputs.ready != 'false'
+        env:
+          ONIGIRI_SECRETS: ${{ steps.preflight.outputs.secrets }}
         run: |
           BUILD=true
           case "$RELEASE_TAG" in
@@ -117,7 +122,7 @@ jobs:
           esac
           if [ "$MODE" = release ]; then
             source ./buildenv.sh SM-F731B > /dev/null
-            RUN="$(gh run list --workflow release.yml --branch main --commit "$GITHUB_SHA" \
+            RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
               --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
             if [ -n "$RUN" ]; then
               echo "Waiting for the candidate build of this commit (run $RUN)"
@@ -172,7 +177,8 @@ jobs:
           else
             docker build --progress=plain -t onigiri-build - < .github/build.Dockerfile
             docker save onigiri-build | zstd -T0 > "$RUNNER_TEMP/$CACHE"
-            gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber && rm "$RUNNER_TEMP/$CACHE"
+            gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber
+            rm "$RUNNER_TEMP/$CACHE"
           fi
           echo "DEBIAN=docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO \
             -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-build bash -ec" >> "$GITHUB_ENV"
@@ -391,6 +397,7 @@ jobs:
     timeout-minutes: 30
     env:
       STEP: ${{ needs.setup.outputs.mode == 'candidate' && '--ready' || '--publish' }}
+      ONIGIRI_SECRETS: ${{ needs.setup.outputs.secrets }}
     steps:
       - uses: actions/checkout@v7
 

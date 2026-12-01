@@ -25,8 +25,9 @@
 # builds every push to main into the draft candidate-<commit> and, once the checks and every
 # model have passed, marks it with --ready (which removes older candidates). A tag on that commit
 # only publishes it under its own name, "--publish <tag> <draft>", in seconds. --candidate prints
-# that draft when it is ready and was made against what is still the latest release (its OTAs
-# start there), and nothing otherwise.
+# that draft when it is ready, was made against what is still the latest release (its OTAs start
+# there) and with the secrets the workflow has now (ONIGIRI_SECRETS, a hash of them: a keybox
+# changed since is not in the candidate), and nothing otherwise.
 
 set -eo pipefail
 
@@ -197,18 +198,19 @@ BEGIN()
 }
 
 # Marks the draft as a candidate a tag can become: state-ready.tar, which travels and goes like
-# the models' state. Older candidates go only now, so the last good one stays usable while its
-# successor builds.
+# the models' state and says which secrets the build had. Older candidates go only now, so the
+# last good one stays usable while its successor builds; one already gone (its tag took it, its
+# run was cancelled) is no reason to fail.
 READY()
 {
     local DRAFT OLDER
     WORK_DIR_FOR_STEP
-    touch "$STATE/ready"
+    echo "${ONIGIRI_SECRETS:-}" > "$STATE/ready"
     tar -cf "$WORK/state-ready.tar" -C "$STATE" ready
     RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-ready.tar"
     OLDER="$(CANDIDATES)"
     for DRAFT in $OLDER; do
-        [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes
+        [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes || true
     done
 }
 
@@ -221,7 +223,7 @@ CANDIDATE()
     WORK_DIR_FOR_STEP
     PREVIOUS_RELEASE
     LOAD_STATE "$DRAFT"
-    [ -f "$STATE/ready" ] || return 0
+    [ -f "$STATE/ready" ] && [ "$(cat "$STATE/ready")" = "${ONIGIRI_SECRETS:-}" ] || return 0
     MODELS="$(MODELS)"
     for MODEL in $MODELS; do
         # A model's state is the last thing its step uploads.
@@ -394,10 +396,11 @@ PUBLISH()
         RETRY gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
             --notes-file "$WORK/body.md"
         echo "- Released $TAG ($ROM_VERSION: $(cd "$STATE" && ls -- *.assets | sed 's/\.assets$//' | xargs))"
-        # Candidates were made to update the release before this one.
+        # Candidates were made to update the release before this one. The release is out: one
+        # that won't go is only left behind, and never taken (its OTAs start too early).
         OLDER="$(CANDIDATES)"
         for DRAFT in $OLDER; do
-            gh release delete "$DRAFT" --repo "$REPO" --yes
+            gh release delete "$DRAFT" --repo "$REPO" --yes || true
         done
     fi
 }

@@ -165,7 +165,8 @@ DECODE()
         fi
     fi
 
-    EVAL "set -o pipefail; tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" || exit 1
+    EVAL "set -o pipefail; tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" ||
+        rm -f "$CACHED.$$"
 }
 
 PREPARE_SCRIPT()

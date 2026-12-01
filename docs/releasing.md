@@ -52,10 +52,11 @@ tag: every push to main is built into a **release candidate**, a draft release n
 `candidate-<commit>` that already holds everything a release of that commit would (phones can't
 see a draft). A tag on that commit only has to publish it: the candidate takes the tag's name,
 gets `update.json`, `version.txt` and its notes and goes public, in under a minute. A candidate
-is ready once the checks and every model have passed; the newest ready one replaces the others,
-and one is only used while the release its OTAs start from is still the latest. A tag pushed
-while its candidate is still building waits for it; a tag without a candidate (another branch, a
-commit that only changed docs, a release published since) builds first, the same way:
+is ready once the checks and every model have passed; the last one to get ready replaces the
+others, and one is only used while the release its OTAs start from is still the latest and the
+secrets are the ones it was built with. A tag pushed while its candidate is still building waits
+for it; a tag without a candidate (another branch, a commit that only changed docs, a release
+published or a secret changed since) builds first, the same way:
 
 1. a setup job checks that the signing key secret, the keybox secret and the firmware draft are
    in place, builds the tools and the kernel if their sources changed, and starts the draft. The
@@ -106,7 +107,7 @@ hand: Actions > Release > Run workflow, on any branch (or `gh workflow run relea
 prints the notes and `update.json` it would publish and deletes the draft. It runs without the
 keybox secret too, with a warning, and it uses the apktool cache without saving to it. With
 **candidate** ticked (`-f candidate=true`) it keeps the result as that commit's candidate
-instead, for a tag to publish.
+instead, for a tag to publish; that replaces main's candidate.
 
 Without GitHub, the same works on the build machine from a clean git checkout:
 `onigiri build_odin` after `source buildenv.sh <model>` for each model, then

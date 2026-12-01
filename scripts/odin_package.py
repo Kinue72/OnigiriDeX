@@ -126,7 +126,8 @@ def read_images(archive):
             except BrokenPipeError:
                 pass
 
-        feeder = threading.Thread(target=feed)
+        # A daemon: when the reader gives up on an image, nothing is left waiting on this one.
+        feeder = threading.Thread(target=feed, daemon=True)
         feeder.start()
         yield entry.name.removesuffix(".img.lz4"), int.from_bytes(head[6:14], "little"), lz4.stdout
         lz4.stdout.read()
