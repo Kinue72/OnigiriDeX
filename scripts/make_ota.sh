@@ -29,11 +29,12 @@ PACKAGE_MD5()
     tail -c 1024 "$1" | tr -d '\0'
 }
 
-# UNPACK <AP or its name>: its images in out/images/<name>, unless they are there already.
+# UNPACK <AP or its name>: its images in out/images/<name>, unless they are there already (with
+# the boot images: what an older make_ota.sh left there has the partitions only).
 UNPACK()
 {
     local IMAGES="$OUT_DIR/images/$(basename "$1")"
-    if [ -f "$IMAGES/package.md5" ] && { [ ! -f "$1" ] || [ "$(PACKAGE_MD5 "$1")" = "$(cat "$IMAGES/package.md5")" ]; }; then
+    if [ -f "$IMAGES/package.md5" ] && [ -f "$IMAGES/boot.img" ] && { [ ! -f "$1" ] || [ "$(PACKAGE_MD5 "$1")" = "$(cat "$IMAGES/package.md5")" ]; }; then
         return 0
     fi
     rm -rf "$IMAGES"

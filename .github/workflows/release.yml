@@ -81,6 +81,10 @@ jobs:
             echo "::error::$1"
             exit 1
           }
+          # The drafts of candidates and dry runs have these names, and are found and removed by them.
+          case "$GITHUB_EVENT_NAME $GITHUB_REF_TYPE $GITHUB_REF_NAME" in
+            "push tag candidate-"* | "push tag dry-run-"*) echo "::error::A tag can't be named candidate-* or dry-run-*."; exit 1 ;;
+          esac
           [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
           [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
@@ -90,6 +94,22 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+
+      # A candidate still being built (the tag came right after the merge) is waited for: it has a
+      # head start on building again. Before the keybox is fetched, so the tag compares the key a
+      # build would get when the wait is over.
+      - name: Wait for the candidate
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
+            --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
+          if [ -n "$RUN" ]; then
+            echo "Waiting for the candidate build of this commit (run $RUN)"
+            # Not "gh run watch": it also reads check annotations, which this token may not.
+            while [ "$(gh run view "$RUN" --json status --jq .status)" != completed ]; do
+              sleep 20
+            done
+          fi
 
       # The one step that talks to a third party. It runs here so a mirror outage stops the
       # release before the caches are built, not after; the file is thrown away with the runner.
@@ -107,8 +127,7 @@ jobs:
           SECRETS="$( (echo "$KEYS"; cat "$RUNNER_TEMP/keybox.xml") | sha256sum | cut -c1-16)"
           echo "secrets=$SECRETS" >> "$GITHUB_OUTPUT"
 
-      # A tag takes its commit's candidate when there is one. A candidate still being built (the
-      # tag came right after the merge) is waited for: it has a head start on building again.
+      # A tag takes its commit's candidate when there is one.
       - name: Mode
         id: mode
         if: steps.preflight.outputs.ready != 'false'
@@ -123,15 +142,6 @@ jobs:
           esac
           if [ "$MODE" = release ]; then
             source ./buildenv.sh SM-F731B > /dev/null
-            RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
-              --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
-            if [ -n "$RUN" ]; then
-              echo "Waiting for the candidate build of this commit (run $RUN)"
-              # Not "gh run watch": it also reads check annotations, which this token may not.
-              while [ "$(gh run view "$RUN" --json status --jq .status)" != completed ]; do
-                sleep 20
-              done
-            fi
             CANDIDATE="$(scripts/release.sh --candidate)"
             if [ -n "$CANDIDATE" ]; then
               onigiri release --publish "$RELEASE_TAG" "$CANDIDATE"
@@ -173,6 +183,8 @@ jobs:
           CACHE: ${{ steps.versions.outputs.buildenv }}
           CACHED: ${{ steps.versions.outputs.buildenv_cached }}
         run: |
+          # A "docker save" that failed must not leave a broken image in the cache.
+          set -o pipefail
           if [ "$CACHED" = true ]; then
             python3 scripts/fetch_release.py build-cache "$CACHE" | zstd -dc | docker load
           else

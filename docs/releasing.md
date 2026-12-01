@@ -45,7 +45,8 @@ SM-F731B's stock boot images, whose base device trees match the other models'.
 
 ## Making a release
 
-Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`.
+Push a tag, for example `git tag 2026.10.21 && git push origin 2026.10.21`. Any name works except
+`candidate-*` and `dry-run-*`, which the workflow's own drafts have.
 
 `.github/workflows/release.yml` builds releases on GitHub's runners, and it starts before the
 tag: every push to main is built into a **release candidate**, a draft release named
