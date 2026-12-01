@@ -58,6 +58,13 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      # The one step that talks to a third party. It runs here so a mirror outage stops the
+      # release before the caches are built, not after; the file is thrown away with the runner.
+      - name: Keybox
+        env:
+          TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
+        run: python3 scripts/fetch_keybox.py "$RUNNER_TEMP/keybox.xml"
+
       - name: Versions
         id: versions
         run: |

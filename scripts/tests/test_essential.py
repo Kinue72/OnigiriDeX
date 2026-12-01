@@ -460,6 +460,13 @@ class FetchKeyboxTest(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), pinned)
         self.assertIn('TEE_KEYBOX', result.stdout)
 
+    def test_a_blank_secret_falls_through_to_the_mirror(self):
+        env = {**self.env, 'TEE_KEYBOX': '  \n'}
+        result = self.fetch(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.target.read_bytes(), self.KEYBOX)
+        self.assertIn(str(self.mirror), result.stdout)
+
     def test_a_failed_fetch_keeps_the_previous_file(self):
         self.target.parent.mkdir(parents=True)
         self.target.write_bytes(b'previous')
@@ -470,11 +477,13 @@ class FetchKeyboxTest(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b'previous')
 
     def test_something_that_is_not_a_keybox_is_refused(self):
+        self.target.parent.mkdir(parents=True)
+        self.target.write_bytes(b'previous')
         self.mirror.write_bytes(base64.b64encode(b'<AndroidAttestation></AndroidAttestation>'))
         result = self.fetch()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('missing', result.stderr)
-        self.assertFalse(self.target.exists())
+        self.assertEqual(self.target.read_bytes(), b'previous')
 
 
 if __name__ == '__main__':

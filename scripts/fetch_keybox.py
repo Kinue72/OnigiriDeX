@@ -11,10 +11,13 @@ fetch at another mirror, which is what the tests use.
 """
 import base64
 import binascii
+import http.client
 import os
 import re
 import sys
+import tempfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -36,22 +39,31 @@ def decode(raw):
 
 
 def fetch(url):
-    """The body at url, retried the way the device's own fetch is, or SystemExit."""
+    """The body at url, or SystemExit: three attempts, then give up."""
+    named = urllib.parse.urlsplit(url)
     for wait in (*RETRIES, None):
         try:
             with urllib.request.urlopen(
                     urllib.request.Request(url, headers={'User-Agent': USER_AGENT}),
                     timeout=30) as response:
+                # The device trusts this host only, so a redirect somewhere else, or a downgrade
+                # to plain http, is not the mirror answering.
+                answered = urllib.parse.urlsplit(response.geturl())
+                if (answered.scheme, answered.hostname) != (named.scheme, named.hostname):
+                    raise SystemExit(f'{url} answered from {response.geturl()}, which is not '
+                                     'where it was asked')
                 body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise SystemExit(f'{url} returned more than {MAX_BYTES} bytes')
             return body
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             if wait is None:
                 raise SystemExit(f'fetching the keybox from {url} failed: {error}') from None
             print(f'warning: fetching the keybox failed ({error}); trying again in {wait} s',
                   file=sys.stderr)
             time.sleep(wait)
+        except ValueError as error:
+            raise SystemExit(f'{url} is not a fetchable URL ({error})') from None
 
 
 def main(argv):
@@ -66,9 +78,15 @@ def main(argv):
     if missing:
         raise SystemExit(f'{source} did not yield a keybox ({", ".join(missing)} missing)')
     target.parent.mkdir(parents=True, exist_ok=True)
-    staged = target.with_name(target.name + '.tmp')
-    staged.write_bytes(xml)
-    os.replace(staged, target)
+    # 0600 under a name git ignores: the staging file holds a private key if this is interrupted.
+    handle, staged = tempfile.mkstemp(dir=target.parent, prefix=f'.{target.name}.', suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'wb') as file:
+            file.write(xml)
+        os.replace(staged, target)
+    finally:
+        if os.path.exists(staged):
+            os.unlink(staged)
     print(f'keybox from {source} ({len(xml)} bytes)')
     return 0
 
