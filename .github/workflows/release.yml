@@ -99,7 +99,7 @@ jobs:
         if: github.event_name == 'push' && github.ref_type == 'tag'
         run: |
           RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
-            --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
+            --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')" || RUN=""
           if [ -n "$RUN" ]; then
             echo "Waiting for the candidate build of this commit (run $RUN)"
             # Not "gh run watch": it also reads check annotations, which this token may not. A
@@ -163,7 +163,8 @@ jobs:
             external/patches/android-tools external/patches/apktool; } | sha256sum | cut -c1-16)"
           gh release view build-cache > /dev/null 2>&1 || gh release create build-cache --draft \
             --title "Build cache for CI (never publish)" --notes "Built tools and kernels, reused by release.yml."
-          gh release view build-cache --json assets --jq '.assets[].name' > "$RUNNER_TEMP/cached"
+          # Whole uploads only: one that failed can leave an empty asset of that name behind.
+          gh release view build-cache --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/cached"
           # KERNEL_RELEASE names the kernel sources: the kernel repository's commit and our patches.
           for CACHE in "tools=tools-$TOOLS.tar.zst" "kernel=kernel-$KERNEL_RELEASE-$KERNEL.tar.zst" \
               "romdeps=romdeps-$KERNEL_RELEASE.tar.zst" \
