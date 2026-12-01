@@ -54,12 +54,13 @@ see a draft). A tag on that commit only has to publish it: the candidate takes t
 gets `update.json`, `version.txt` and its notes and goes public, in under a minute. A candidate
 is ready once the checks and every model have passed; the last one to get ready replaces the
 others, and one is only used while the release its OTAs start from is still the latest and the
-secrets are the ones it was built with. A tag pushed while the push to main is still building
-its candidate waits for it; a tag without a candidate (another branch, a commit that only changed
-docs, a release published or a secret changed since) builds first, the same way:
+signing keys and the keybox are the ones it was built with. A tag pushed while the push to main
+is still building its candidate waits for it; a tag without a candidate (another branch, a commit
+that only changed docs, a release published or a newer keybox at the mirror since) builds first,
+the same way:
 
-1. a setup job checks that the signing key secret, the keybox secret and the firmware draft are
-   in place, builds the tools and the kernel if their sources changed, and starts the draft. The
+1. a setup job checks that the signing key secret and the firmware draft are in place, fetches
+   the keybox, builds the tools and the kernel if their sources changed, and starts the draft. The
    checks from `check.yml` (shell, Python, patch and config checks, which also run on every pull
    request and push to main) run next to the build; publishing waits for them;
 2. one job per model, side by side. Each builds that model's AP, then runs
@@ -78,8 +79,8 @@ docs, a release published or a secret changed since) builds first, the same way:
    public; for a candidate it runs `--ready`, which marks the draft as one a tag can take. If a
    job fails, the draft is deleted and nothing is published.
 
-Only tags publish. A push to main without the secrets set builds no candidate and says so in a
-warning; the tag is where a missing secret stops the release.
+Only tags publish. A push to main without the signing key secret builds no candidate and says so
+in a warning; the tag is where a missing secret stops the release.
 
 What keeps a build short:
 
@@ -104,10 +105,9 @@ What keeps a build short:
 **Dry run.** To try a change to the build or the workflow without releasing, run the workflow by
 hand: Actions > Release > Run workflow, on any branch (or `gh workflow run release.yml --ref
 <branch>`). It does everything above, uploads included, into a draft named `dry-run-<run id>`,
-prints the notes and `update.json` it would publish and deletes the draft. It runs without the
-keybox secret too, with a warning, and it uses the apktool cache without saving to it. With
-**candidate** ticked (`-f candidate=true`) it keeps the result as that commit's candidate
-instead, for a tag to publish; that replaces main's candidate.
+prints the notes and `update.json` it would publish and deletes the draft. It uses the apktool
+cache without saving to it. With **candidate** ticked (`-f candidate=true`) it keeps the result
+as that commit's candidate instead, for a tag to publish; that replaces main's candidate.
 
 Without GitHub, the same works on the build machine from a clean git checkout:
 `onigiri build_odin` after `source buildenv.sh <model>` for each model, then
@@ -145,24 +145,35 @@ Odin before it can update again. Without the secret a release stops before build
 
 **Keybox.** TEESimulator needs a key-attestation keybox, and this repository deliberately does
 not track one: a key committed to git is a key anyone can copy, which gets it revoked and breaks
-the feature for every install. Keep it at `onigiri/mods/essential/tee-keybox.xml` (git-ignored)
-and set the same file as a secret, so release builds use it:
+the feature for every install. A shared key also dies within days, so a release does not wait for
+a secret to be refreshed by hand. Each build fetches the newest key the mirror publishes
+(`scripts/fetch_keybox.py`) and ships that; there is nothing to set up before a release. A
+candidate holds the key that was newest when it was built, so a tag takes it only while the
+mirror still publishes that key, and builds with the newer one otherwise.
+
+The fetched file has to pass the verification a device would apply: every key's chain, a pinned
+Google root and a private key that signs for its certificate. `scripts/build_essential.py`
+refuses the build otherwise, so a bad mirror response stops the release instead of reaching an
+image. Only the dates are advisory: the same script reads the leaf through `openssl` and warns
+inside 14 days or once it has expired.
+
+Set the `TEE_KEYBOX` secret to pin a release to one key, for example while the mirror is down or
+to ship exactly what was tested. It is the base64 of the file and takes precedence over the
+mirror; delete it to go back to fetching:
 
 ```sh
 base64 -w0 onigiri/mods/essential/tee-keybox.xml | gh secret set TEE_KEYBOX --repo Kinue72/OnigiriDeX
+gh secret delete TEE_KEYBOX --repo Kinue72/OnigiriDeX
 ```
 
-The secret keeps the key out of this repository's history and PRs, not out of the image: a
-released ROM contains it, so anyone who unpacks one has it, the same as any module that ships a
-keybox. Passing Play Integrity on a fresh install requires that. Rotate the key if it stops
-working.
+Either way the key stays out of this repository's history and PRs (the file at
+`onigiri/mods/essential/tee-keybox.xml` is git-ignored), but not out of the image: a released ROM
+contains it, so anyone who unpacks one has it, the same as any module that ships a keybox.
+Passing Play Integrity on a fresh install requires that. Rotate the key if it stops working.
 
-A local build uses the file when it is present. Without it, the build warns and keeps the
-expired keybox from the TEESimulator archive, so a fresh install fails Play Integrity. A supplied
-file has to pass the verification a device would apply: every key's chain, a pinned Google root
-and a private key that signs for its certificate. `scripts/build_essential.py` refuses the build
-otherwise, so a bad secret cannot reach an image. Only the dates are advisory: the same script
-reads the leaf through `openssl` and warns inside 14 days or once it has expired.
+A local build uses the file when it is present; `python3 scripts/fetch_keybox.py` writes it from
+the mirror. Without it, the build warns and keeps the expired keybox from the TEESimulator
+archive, so a fresh install fails Play Integrity.
 
 The shipped file only seeds a fresh install. Once TEE is active, the ROM replaces it from
 `https://evoker.qzz.io/key` (see

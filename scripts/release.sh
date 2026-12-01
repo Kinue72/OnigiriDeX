@@ -26,8 +26,8 @@
 # model have passed, marks it with --ready (which removes older candidates). A tag on that commit
 # only publishes it under its own name, "--publish <tag> <draft>", in seconds. --candidate prints
 # that draft when it is ready, was made against what is still the latest release (its OTAs start
-# there) and with the secrets the workflow has now (ONIGIRI_SECRETS, a hash of them: a keybox
-# changed since is not in the candidate), and nothing otherwise.
+# there) and with the signing keys and keybox a build gets now (ONIGIRI_SECRETS, a hash of them:
+# a keybox the mirror replaced since is not in the candidate), and nothing otherwise.
 
 set -eo pipefail
 
@@ -198,7 +198,7 @@ BEGIN()
 }
 
 # Marks the draft as a candidate a tag can become: state-ready.tar, which travels and goes like
-# the models' state and says which secrets the build had. Older candidates go only now, so the
+# the models' state and says which signing keys and keybox the build had. Older candidates go only now, so the
 # last good one stays usable while its successor builds; one already gone (its tag took it, its
 # run was cancelled) is no reason to fail.
 READY()

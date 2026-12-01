@@ -6,9 +6,9 @@
 # - A push to main builds that commit's release candidate: the draft candidate-<commit>, kept
 #   until a newer one replaces it or a release is published.
 # - A pushed tag publishes. When its commit's candidate is ready (and was made against what is
-#   still the latest release, with the secrets set now), the candidate becomes the release in
-#   under a minute. Otherwise the tag builds first: the checks in check.yml and the model jobs,
-#   then update.json and version.txt, and the draft goes public.
+#   still the latest release, with the signing keys and keybox a build would get now), the
+#   candidate becomes the release in under a minute. Otherwise the tag builds first: the checks
+#   in check.yml and the model jobs, then update.json and version.txt, and the draft goes public.
 # - Run by hand (Actions > Release > Run workflow, on any branch) it is a dry run: the same jobs
 #   and uploads, into a draft named dry-run-<run id> that is deleted at the end instead of
 #   published. With "candidate" ticked it leaves that commit's candidate instead.
@@ -62,7 +62,7 @@ jobs:
       kernel: ${{ steps.versions.outputs.kernel }}
       romdeps: ${{ steps.versions.outputs.romdeps }}
       buildenv: ${{ steps.versions.outputs.buildenv }}
-      secrets: ${{ steps.preflight.outputs.secrets }}
+      secrets: ${{ steps.keybox.outputs.secrets }}
     steps:
       # Everything a release needs, checked before hours of building. A push to main that can't
       # be built into a candidate only says so: the tag is where it has to work.
@@ -70,7 +70,6 @@ jobs:
         id: preflight
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
-          KEYBOX: ${{ secrets.TEE_KEYBOX }}
         run: |
           MISSING() {
             if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" != tag ]; then
@@ -81,22 +80,7 @@ jobs:
             echo "::error::$1"
             exit 1
           }
-          # Which secrets this run builds with: a candidate made with others is not for its tag.
-          echo "secrets=$(echo "$KEYS $KEYBOX" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
-          # Without it the image keeps the expired keybox from the TEESimulator archive and every
-          # fresh install fails Play Integrity. A dry run publishes nothing, so it only says so.
-          if [ -n "$KEYBOX" ]; then
-            echo "$KEYBOX" | base64 -d > "$RUNNER_TEMP/keybox.xml"
-            for MARK in '<AndroidAttestation' '</AndroidAttestation>' 'BEGIN CERTIFICATE' 'PRIVATE KEY'; do
-              grep -q "$MARK" "$RUNNER_TEMP/keybox.xml" || MISSING "TEE_KEYBOX does not decode to a keybox ($MARK missing)."
-            done
-            # A shape check only: build_essential.py verifies every chain, the root and the keys.
-          elif [ "$ONIGIRI_DRY_RUN" = true ]; then
-            echo "::warning::TEE_KEYBOX is not set: a release would stop here (docs/releasing.md)."
-          else
-            MISSING "Set the TEE_KEYBOX secret (docs/releasing.md)."
-          fi
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
           [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
@@ -106,13 +90,28 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      # The one step that talks to a third party. It runs here so a mirror outage stops the
+      # release before the caches are built, not after; the file is thrown away with the runner.
+      - name: Keybox
+        id: keybox
+        if: steps.preflight.outputs.ready != 'false'
+        env:
+          KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
+          TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
+        run: |
+          python3 scripts/fetch_keybox.py "$RUNNER_TEMP/keybox.xml"
+          # Which signing keys and keybox this run builds with: a candidate made with others is
+          # not for its tag. (The model jobs fetch the keybox again; a key the mirror replaced in
+          # between only costs the candidate: its tag sees another hash and builds.)
+          echo "secrets=$( (echo "$KEYS"; cat "$RUNNER_TEMP/keybox.xml") | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       # A tag takes its commit's candidate when there is one. A candidate still being built (the
       # tag came right after the merge) is waited for: it has a head start on building again.
       - name: Mode
         id: mode
         if: steps.preflight.outputs.ready != 'false'
         env:
-          ONIGIRI_SECRETS: ${{ steps.preflight.outputs.secrets }}
+          ONIGIRI_SECRETS: ${{ steps.keybox.outputs.secrets }}
         run: |
           BUILD=true
           case "$RELEASE_TAG" in
@@ -290,11 +289,12 @@ jobs:
       - name: Signing keys and keybox
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
-          KEYBOX: ${{ secrets.TEE_KEYBOX }}
+          TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
         run: |
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
-          # Only a dry run gets here without one (the setup job's preflight).
-          [ -z "$KEYBOX" ] || echo "$KEYBOX" | base64 -d > onigiri/mods/essential/tee-keybox.xml
+          # The newest key the mirror has, unless TEE_KEYBOX pins one. Both are verified by
+          # build_essential.py with the rules the device applies before either enters an image.
+          python3 scripts/fetch_keybox.py onigiri/mods/essential/tee-keybox.xml
 
       # Samsung's servers won't serve the pinned firmware any more, so it comes pre-extracted from
       # a draft release, which only people with push access can see: one split archive per
