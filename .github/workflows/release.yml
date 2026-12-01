@@ -16,7 +16,8 @@ name: Release
 
 on:
   push:
-    tags: ["*"]
+    # Not the names this workflow's own drafts have.
+    tags: ["*", "!candidate-*", "!dry-run-*"]
     branches: [main]
     # Tags build whatever changed; a candidate is only worth it when the ROM did.
     paths-ignore: ["docs/**", "**.md"]
@@ -81,10 +82,6 @@ jobs:
             echo "::error::$1"
             exit 1
           }
-          # The drafts of candidates and dry runs have these names, and are found and removed by them.
-          case "$GITHUB_EVENT_NAME $GITHUB_REF_TYPE $GITHUB_REF_NAME" in
-            "push tag candidate-"* | "push tag dry-run-"*) echo "::error::A tag can't be named candidate-* or dry-run-*."; exit 1 ;;
-          esac
           [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
           [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
@@ -432,6 +429,8 @@ jobs:
     steps:
       - name: Delete the draft
         run: |
-          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then
+          # Not one marked ready: that is a finished candidate, whatever stopped the run after it,
+          # and only REMOVE_DRAFT in scripts/release.sh deletes those.
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft,assets --jq '.isDraft and (any(.assets[]; .name == "state-ready.tar") | not)' 2> /dev/null)" = true ]; then
             gh release delete "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --yes
           fi

@@ -121,11 +121,13 @@ MATCH()
     echo "- Matching $1: $MATCHED"
 }
 mkdir "$WORK/sparse"
+MATCHING=()
 for PARTITION in "${PARTITIONS[@]}"; do
     MATCH "$PARTITION" &
+    MATCHING+=("$!")
 done
-for PARTITION in "${PARTITIONS[@]}"; do
-    wait -n
+for PID in "${MATCHING[@]}"; do
+    wait "$PID"
 done
 # The generator takes target-files as zips and unpacks them again: the images go in as links,
 # not 9 GB four times over.

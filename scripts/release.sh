@@ -116,6 +116,20 @@ CANDIDATES()
         --jq ".[] | select(.draft and (.tag_name | startswith(\"candidate-\")) and $MARKED) | .tag_name"
 }
 
+# REMOVE_DRAFT <draft>: deletes a draft. One marked ready is unmarked first, and fails here when
+# that can't be done. Removing the mark is what only one run can do: a tag taking the candidate
+# removes it too before it publishes, so whichever comes second stops, and no run removes a
+# release that another has made public.
+REMOVE_DRAFT()
+{
+    local MARKED
+    MARKED="$(gh release view "$1" --repo "$REPO" --json assets --jq 'any(.assets[]; .name == "state-ready.tar")')" || return 1
+    if [ "$MARKED" = true ]; then
+        gh release delete-asset "$1" state-ready.tar --repo "$REPO" --yes || return 1
+    fi
+    gh release delete "$1" --repo "$REPO" --yes
+}
+
 # MODELS: every model, in firmware.json order.
 MODELS()
 {
@@ -157,12 +171,14 @@ PREVIOUS_RELEASE()
 # model (or is this very build).
 PREVIOUS_AP()
 {
-    local NAME
+    local NAME IMAGES
     # out/releases/<commit>.tar.md5 is the SM-F731B AP (from before other models were built).
     KEPT="$RELEASES/$PREVIOUS.tar.md5"
     [ "$1" = SM-F731B ] || KEPT="$RELEASES/${1}_$PREVIOUS.tar.md5"
     [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$ROM_VERSION" ] || return 1
-    [ ! -f "$KEPT" ] && [ ! -f "$OUT_DIR/images/$(basename "$KEPT")/package.md5" ] || return 0
+    # With the AP or its images (what make_ota.sh's UNPACK takes for them) nothing is fetched.
+    IMAGES="$OUT_DIR/images/$(basename "$KEPT")"
+    [ ! -f "$KEPT" ] && { [ ! -f "$IMAGES/package.md5" ] || [ ! -f "$IMAGES/boot.img" ]; } || return 0
     NAME="$(sed -n "s/^\(Onigiri_AP_${1}_.*\.tar\.md5\)\.0$/\1/p" "$WORK/assets")"
     [ -n "$NAME" ] || return 1
     echo "- Downloading and unpacking the $PREVIOUS_TAG $1 AP"
@@ -192,8 +208,8 @@ BEGIN()
             echo "Release $TAG already exists." >&2
             exit 1
         fi
-        # A draft is what a run that failed left behind.
-        gh release delete "$TAG" --repo "$REPO" --yes
+        # A draft is what a run that failed left behind, or the candidate this one replaces.
+        REMOVE_DRAFT "$TAG"
     fi
     gh release create "$TAG" --repo "$REPO" --draft --target "$(git -C "$SRC_DIR" rev-parse HEAD)" \
         --title "Onigiri $TAG" --notes ""
@@ -212,7 +228,7 @@ READY()
     RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-ready.tar"
     OLDER="$(CANDIDATES)"
     for DRAFT in $OLDER; do
-        [ "$DRAFT" = "$TAG" ] || gh release delete "$DRAFT" --repo "$REPO" --yes || true
+        [ "$DRAFT" = "$TAG" ] || REMOVE_DRAFT "$DRAFT" || true
     done
 }
 
@@ -391,12 +407,15 @@ PUBLISH()
         cat "$WORK/body.md" "$WORK/update.json"
         gh release delete "$DRAFT" --repo "$REPO" --yes
     else
-        # A candidate takes the tag's name first, still a draft. A run that removes candidates (a
-        # newer one getting ready, a cancelled run's cleanup) then no longer finds it, and one
-        # that had found it just before makes the steps below fail instead of removing a release
-        # that is already public.
-        [ "$DRAFT" = "$TAG" ] || RETRY gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG"
-        DRAFT="$TAG"
+        # A candidate takes the tag's name, still a draft, so no run finds it as a candidate any
+        # more. Then its ready mark has to go, and this stops if it is gone: another run removed
+        # it to delete the candidate (REMOVE_DRAFT).
+        if [ "$DRAFT" != "$TAG" ]; then
+            RETRY gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG"
+            DRAFT="$TAG"
+            gh release delete-asset "$DRAFT" state-ready.tar --repo "$REPO" --yes
+            rm -f "$WORK/state-ready.tar"
+        fi
         # The state has done its job; nothing but the release's own files goes public.
         for FILE in "$WORK"/state-*.tar; do
             gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
@@ -408,9 +427,10 @@ PUBLISH()
         # one that won't go is only left behind, and never taken (its OTAs start too early). A
         # candidate still building is left to its run: a model it has not started updates from
         # this release, and it is only taken when all of them do.
-        OLDER="$(CANDIDATES ready)"
+        # The release is public: nothing here may fail the run any more.
+        OLDER="$(CANDIDATES ready)" || OLDER=""
         for DRAFT in $OLDER; do
-            gh release delete "$DRAFT" --repo "$REPO" --yes || true
+            REMOVE_DRAFT "$DRAFT" || true
         done
     fi
 }
