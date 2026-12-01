@@ -223,7 +223,7 @@ CANDIDATE()
     WORK_DIR_FOR_STEP
     PREVIOUS_RELEASE
     LOAD_STATE "$DRAFT"
-    [ -f "$STATE/ready" ] && [ "$(cat "$STATE/ready")" = "${ONIGIRI_SECRETS:-}" ] || return 0
+    [ -n "${ONIGIRI_SECRETS:-}" ] && [ -f "$STATE/ready" ] && [ "$(cat "$STATE/ready")" = "$ONIGIRI_SECRETS" ] || return 0
     MODELS="$(MODELS)"
     for MODEL in $MODELS; do
         # A model's state is the last thing its step uploads.

@@ -80,7 +80,8 @@ the same way:
    job fails, the draft is deleted and nothing is published.
 
 Only tags publish. A push to main without the signing key secret builds no candidate and says so
-in a warning; the tag is where a missing secret stops the release.
+in a warning; the tag is where a missing secret stops the release. (A push to main while the
+keybox mirror is down fails in setup, like any other run.)
 
 What keeps a build short:
 
@@ -149,7 +150,9 @@ the feature for every install. A shared key also dies within days, so a release 
 a secret to be refreshed by hand. Each build fetches the newest key the mirror publishes
 (`scripts/fetch_keybox.py`) and ships that; there is nothing to set up before a release. A
 candidate holds the key that was newest when it was built, so a tag takes it only while the
-mirror still publishes that key, and builds with the newer one otherwise.
+mirror still publishes that key, and builds with the newer one otherwise. A run stops when the
+mirror replaces the key while it is building, so every model of a release ships the same one:
+run it again.
 
 The fetched file has to pass the verification a device would apply: every key's chain, a pinned
 Google root and a private key that signs for its certificate. `scripts/build_essential.py`
@@ -159,7 +162,9 @@ inside 14 days or once it has expired.
 
 Set the `TEE_KEYBOX` secret to pin a release to one key, for example while the mirror is down or
 to ship exactly what was tested. It is the base64 of the file and takes precedence over the
-mirror; delete it to go back to fetching:
+mirror; delete it to go back to fetching. While the mirror is down a run stops in setup, a tag
+with a ready candidate included; a pin lets that tag take the candidate only when it is the key
+the candidate was built with, and the tag builds otherwise:
 
 ```sh
 base64 -w0 onigiri/mods/essential/tee-keybox.xml | gh secret set TEE_KEYBOX --repo Kinue72/OnigiriDeX

@@ -64,8 +64,9 @@ jobs:
       buildenv: ${{ steps.versions.outputs.buildenv }}
       secrets: ${{ steps.keybox.outputs.secrets }}
     steps:
-      # Everything a release needs, checked before hours of building. A push to main that can't
-      # be built into a candidate only says so: the tag is where it has to work.
+      # Everything a release needs, checked before hours of building. A push to main without the
+      # secret or the firmware only says so and builds no candidate: the tag is where it has to
+      # work.
       - name: Preflight
         id: preflight
         env:
@@ -99,11 +100,12 @@ jobs:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
           TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
         run: |
+          set -o pipefail
           python3 scripts/fetch_keybox.py "$RUNNER_TEMP/keybox.xml"
           # Which signing keys and keybox this run builds with: a candidate made with others is
-          # not for its tag. (The model jobs fetch the keybox again; a key the mirror replaced in
-          # between only costs the candidate: its tag sees another hash and builds.)
-          echo "secrets=$( (echo "$KEYS"; cat "$RUNNER_TEMP/keybox.xml") | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          # not for its tag. The model jobs fetch the keybox again and stop unless it is this one.
+          SECRETS="$( (echo "$KEYS"; cat "$RUNNER_TEMP/keybox.xml") | sha256sum | cut -c1-16)"
+          echo "secrets=$SECRETS" >> "$GITHUB_OUTPUT"
 
       # A tag takes its commit's candidate when there is one. A candidate still being built (the
       # tag came right after the merge) is waited for: it has a head start on building again.
@@ -290,11 +292,17 @@ jobs:
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
           TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
+          SECRETS: ${{ needs.setup.outputs.secrets }}
         run: |
+          set -o pipefail
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
           # The newest key the mirror has, unless TEE_KEYBOX pins one. Both are verified by
           # build_essential.py with the rules the device applies before either enters an image.
           python3 scripts/fetch_keybox.py onigiri/mods/essential/tee-keybox.xml
+          # Every model ships the key the setup job saw: it is the one a candidate's ready mark
+          # names, so a key the mirror replaced since then must not get into any of them.
+          HASH="$( (echo "$KEYS"; cat onigiri/mods/essential/tee-keybox.xml) | sha256sum | cut -c1-16)"
+          [ "$HASH" = "$SECRETS" ] || { echo "::error::The mirror replaced the keybox during this run: run it again."; exit 1; }
 
       # Samsung's servers won't serve the pinned firmware any more, so it comes pre-extracted from
       # a draft release, which only people with push access can see: one split archive per
