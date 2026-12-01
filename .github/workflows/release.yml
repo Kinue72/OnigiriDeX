@@ -16,8 +16,8 @@ name: Release
 
 on:
   push:
-    # Not the names this workflow's own drafts have.
-    tags: ["*", "!candidate-*", "!dry-run-*"]
+    # Not the names of the drafts this workflow keeps: a run would take one for its own.
+    tags: ["*", "!candidate-*", "!dry-run-*", "!firmware", "!build-cache"]
     branches: [main]
     # Tags build whatever changed; a candidate is only worth it when the ROM did.
     paths-ignore: ["docs/**", "**.md"]
