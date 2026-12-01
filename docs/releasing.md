@@ -152,7 +152,7 @@ a secret to be refreshed by hand. Each build fetches the newest key the mirror p
 candidate holds the key that was newest when it was built, so a tag takes it only while the
 mirror still publishes that key, and builds with the newer one otherwise. A run stops when the
 mirror replaces the key while it is building, so every model of a release ships the same one:
-run it again.
+re-run all its jobs (the failed ones alone would compare with the old key again).
 
 The fetched file has to pass the verification a device would apply: every key's chain, a pinned
 Google root and a private key that signs for its certificate. `scripts/build_essential.py`

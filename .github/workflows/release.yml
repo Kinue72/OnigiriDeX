@@ -302,7 +302,7 @@ jobs:
           # Every model ships the key the setup job saw: it is the one a candidate's ready mark
           # names, so a key the mirror replaced since then must not get into any of them.
           HASH="$( (echo "$KEYS"; cat onigiri/mods/essential/tee-keybox.xml) | sha256sum | cut -c1-16)"
-          [ "$HASH" = "$SECRETS" ] || { echo "::error::The mirror replaced the keybox during this run: run it again."; exit 1; }
+          [ "$HASH" = "$SECRETS" ] || { echo "::error::The mirror replaced the keybox during this run: re-run all jobs."; exit 1; }
 
       # Samsung's servers won't serve the pinned firmware any more, so it comes pre-extracted from
       # a draft release, which only people with push access can see: one split archive per
