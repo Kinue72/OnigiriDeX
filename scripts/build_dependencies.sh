@@ -101,8 +101,7 @@ ANDROID_TOOLS=true
 APKTOOL=true
 EROFS_UTILS=true
 SIGNAPK=true
-MAGISK_TOOLS=true
-R8=true
+DOWNLOADS=true
 
 ANDROID_TOOLS_EXEC=(
     "adb" "append2simg" "avbtool" "e2fsdroid"
@@ -124,15 +123,14 @@ SIGNAPK_EXEC=(
     "signapk" "signapk.jar"
 )
 CHECK_TOOLS "${SIGNAPK_EXEC[@]}" && SIGNAPK=false
-CHECK_TOOLS magiskboot busybox && MAGISK_TOOLS=false
-CHECK_TOOLS r8.jar && R8=false
+CHECK_TOOLS magiskboot busybox r8.jar android.jar && DOWNLOADS=false
 
 if [[ "$1" == "--check-tools" ]]; then
     if ! $ANDROID_TOOLS && \
             ! $APKTOOL && \
             ! $EROFS_UTILS && \
             ! $SIGNAPK && \
-            ! $MAGISK_TOOLS && ! $R8; then
+            ! $DOWNLOADS; then
         exit 0
     else
         exit 1
@@ -143,27 +141,8 @@ elif [ "$1" ]; then
     exit 1
 fi
 
-if $R8; then
-    python3 - "$TOOLS_DIR/bin/r8.jar" <<'PY'
-import hashlib
-from pathlib import Path
-import sys
-import urllib.request
-
-url = 'https://storage.googleapis.com/r8-releases/raw/9.4.24/r8.jar'
-data = urllib.request.urlopen(url, timeout=60).read()
-if hashlib.sha256(data).hexdigest() != 'f24d7ae8332eecd5329906656aa687022c111b1e31992c04a154f649377be3f2':
-    raise ValueError('R8 compiler checksum mismatch')
-dest = Path(sys.argv[1])
-temp = dest.with_suffix('.jar.new')
-temp.write_bytes(data)
-temp.replace(dest)
-PY
-    [ "$?" = 0 ] || exit 1
-fi
-
-if $MAGISK_TOOLS; then
-    python3 - "$TOOLS_DIR" <<'PY'
+if $DOWNLOADS; then
+    python3 - "$TOOLS_DIR/bin" <<'PY' || exit 1
 import hashlib
 import io
 import sys
@@ -171,17 +150,30 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-root = Path(sys.argv[1])
-url = "https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk"
-data = urllib.request.urlopen(url, timeout=60).read()
-assert hashlib.sha256(data).hexdigest() == "e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5"
-with zipfile.ZipFile(io.BytesIO(data)) as archive:
-    for name in ("magiskboot", "busybox"):
-        path = root / "bin" / name
-        path.write_bytes(archive.read("lib/x86_64/lib" + name + ".so"))
-        path.chmod(0o755)
+# (URL, SHA-256, {file in out/tools/bin: its path in the downloaded ZIP, or None for the download itself})
+DOWNLOADS = (
+    ("https://storage.googleapis.com/r8-releases/raw/9.4.24/r8.jar",
+     "f24d7ae8332eecd5329906656aa687022c111b1e31992c04a154f649377be3f2", {"r8.jar": None}),
+    ("https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk",
+     "e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5",
+     {"magiskboot": "lib/x86_64/libmagiskboot.so", "busybox": "lib/x86_64/libbusybox.so"}),
+    # The SDK that the modules' Java is compiled against (BUILD_JAVA in utils/module_utils.sh).
+    ("https://dl.google.com/android/repository/platform-35_r02.zip",
+     "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0", {"android.jar": "android-35/android.jar"}),
+)
+tools = Path(sys.argv[1])
+for url, checksum, files in DOWNLOADS:
+    if all((tools / name).is_file() for name in files):
+        continue
+    data = urllib.request.urlopen(url, timeout=60).read()
+    if hashlib.sha256(data).hexdigest() != checksum:
+        raise SystemExit("Checksum mismatch: " + url)
+    for name, member in files.items():
+        temp = tools / (name + ".new")
+        temp.write_bytes(data if member is None else zipfile.ZipFile(io.BytesIO(data)).read(member))
+        temp.chmod(0o644 if name.endswith(".jar") else 0o755)
+        temp.replace(tools / name)
 PY
-    [ "$?" = 0 ] || exit 1
 fi
 
 if $ANDROID_TOOLS; then

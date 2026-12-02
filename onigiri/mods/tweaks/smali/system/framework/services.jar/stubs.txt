@@ -1,0 +1,8 @@
+# Disable Mocca loading and binder registration
+com/android/server/sensors/mocca/MoccaLoader
+    getMoccaService(Landroid/content/Context;)Landroid/os/IBinder;
+    systemReady(Landroid/content/Context;Landroid/os/IBinder;)V
+
+# Disable all callers of file cache reclamation through its shared scheduler
+com/android/server/am/CachedAppOptimizer
+    sendMsgForFileCacheReclamation(ILjava/lang/String;)V

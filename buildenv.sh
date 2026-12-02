@@ -40,12 +40,7 @@ set -o allexport
 source "$OUT_DIR/config.sh"
 set +o allexport
 
-croot()
-{
-    cd -- "$SRC_DIR${1:+/$1}"
-}
-
-run_cmd()
+onigiri()
 {
     local CMD="${1:-}"
     if [ -n "$CMD" ] && [ -x "$SRC_DIR/scripts/$CMD.sh" ]; then
@@ -56,14 +51,9 @@ run_cmd()
             "$SRC_DIR/scripts/$CMD.sh" "$@" |& tee "$OUT_DIR/target/b5q/$CMD-$(date +%Y%m%d_%H%M%S).log"
         )
     else
-        echo "Commands: extract_fw, build_dependencies, build_kernel, make_rom, build_odin, make_ota, release, apktool, cleanup" >&2
+        echo "Commands: extract_fw, build_dependencies, build_kernel, make_rom, build_odin, make_ota, release, apktool" >&2
         return 1
     fi
-}
-
-onigiri()
-{
-    run_cmd "$@"
 }
 
 cat "$OUT_DIR/config.sh"

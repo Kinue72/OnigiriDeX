@@ -15,7 +15,7 @@ import android.os.SystemProperties;
  * their bounds when given the work area grown by the outline and gap(outline).
  *
  * SystemUI (the drag guide) and system_server (launches, shortcuts, tiled neighbours) each carry
- * a copy of this class: build.sh builds it a second time as com.android.server.wm.
+ * a copy of this class: the build compiles it a second time as com.android.server.wm.
  */
 final class OnigiriZones {
     static final String LAYOUT_PROP = "persist.sys.onigiri.dex_zones";

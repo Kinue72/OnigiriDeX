@@ -71,13 +71,13 @@ BUILD()
     fi
 
     if [ -d "${INPUT_FILE%/*}/oat" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat"
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat" || exit 1
     fi
     if [ -f "${INPUT_FILE%/*}/$FILE_NAME.prof" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.prof"
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.prof" || exit 1
     fi
     if [ -f "${INPUT_FILE%/*}/$FILE_NAME.bprof" ]; then
-        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.bprof"
+        DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.bprof" || exit 1
     fi
 }
 

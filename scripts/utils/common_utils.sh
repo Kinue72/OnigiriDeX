@@ -147,6 +147,52 @@ _HANDLE_SPECIAL_CHARS()
     echo "$STRING"
 }
 
+# _ADD_METADATA <partition> <source> <entry> <is a folder: true|false> [<user> <group> <mode> [<label>]]
+#
+# Gives a work dir entry its fs_config and file_context lines, unless it has them: from the given
+# values, else the source's own lines, else defaults (root, 644 or 755, the label of its path).
+# Every step is checked here: the callers test the result, which turns set -e off inside.
+_ADD_METADATA()
+{
+    local PARTITION="$1" SOURCE="$2" ENTRY="$3" IS_DIR="$4" USER="$5" GROUP="$6" MODE="$7" LABEL="$8"
+    local FS_CONFIG="$WORK_DIR/configs/fs_config-$PARTITION"
+    local FILE_CONTEXT="$WORK_DIR/configs/file_context-$PARTITION"
+    local PATTERN
+
+    if ! grep -q -F "$ENTRY " "$FS_CONFIG" 2> /dev/null; then
+        if [ "$USER" ] && [ "$GROUP" ] && [ "$MODE" ]; then
+            echo "$ENTRY $USER $GROUP $MODE capabilities=0x0" >> "$FS_CONFIG" || return 1
+        elif grep -q -F "$ENTRY " "$SOURCE/fs_config-$PARTITION" 2> /dev/null; then
+            grep -F "$ENTRY " "$SOURCE/fs_config-$PARTITION" >> "$FS_CONFIG" || return 1
+        else
+            LOGW "No fs_config entry found for \"$ENTRY\" in \"${SOURCE//$SRC_DIR\//}\". Using default values"
+
+            GROUP=0
+            MODE=644
+            if $IS_DIR; then
+                [[ "$PARTITION" == "vendor" ]] && GROUP=2000
+                MODE=755
+            fi
+
+            echo "$ENTRY 0 $GROUP $MODE capabilities=0x0" >> "$FS_CONFIG" || return 1
+        fi
+    fi
+
+    PATTERN="/$(_HANDLE_SPECIAL_CHARS "$ENTRY") " || return 1
+    if ! grep -q -F "$PATTERN" "$FILE_CONTEXT" 2> /dev/null; then
+        if [ "$LABEL" ]; then
+            echo "$PATTERN$LABEL" >> "$FILE_CONTEXT" || return 1
+        elif grep -q -F "$PATTERN" "$SOURCE/file_context-$PARTITION" 2> /dev/null; then
+            grep -F "$PATTERN" "$SOURCE/file_context-$PARTITION" >> "$FILE_CONTEXT" || return 1
+        else
+            LOGW "No file_context entry found for \"$ENTRY\" in \"${SOURCE//$SRC_DIR\//}\". Using default value"
+
+            LABEL="$(_GET_SELINUX_LABEL "$PARTITION" "/$ENTRY")" || return 1
+            echo "$PATTERN$LABEL" >> "$FILE_CONTEXT" || return 1
+        fi
+    fi
+}
+
 ADD_TO_WORK_DIR()
 {
     _CHECK_NON_EMPTY_PARAM "SOURCE" "$1" || return 1
@@ -221,80 +267,27 @@ ADD_TO_WORK_DIR()
     [[ "$PARTITION" == "system" ]] && ENTRY="${ENTRY//system\/system\//system/}"
     ENTRY="${ENTRY%/.}"
 
-    if ! grep -q -F "$ENTRY " "$WORK_DIR/configs/fs_config-$PARTITION" 2> /dev/null; then
-        if [ "$USER" ] && [ "$GROUP" ] && [ "$MODE" ]; then
-            echo "$ENTRY $USER $GROUP $MODE capabilities=0x0" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-        elif grep -q -F "$ENTRY " "$SOURCE/fs_config-$PARTITION" 2> /dev/null; then
-            grep -F "$ENTRY " "$SOURCE/fs_config-$PARTITION" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-        else
-            LOGW "No fs_config entry found for \"$ENTRY\" in \"${SOURCE//$SRC_DIR\//}\". Using default values"
+    local IS_DIR=false
+    [ -d "$TARGET_FILE" ] && IS_DIR=true
+    _ADD_METADATA "$PARTITION" "$SOURCE" "$ENTRY" "$IS_DIR" "$USER" "$GROUP" "$MODE" "$LABEL" || return 1
 
-            USER=0
-            GROUP=0
-            MODE=644
-            if [ -d "$TARGET_FILE" ]; then
-                [[ "$PARTITION" == "vendor" ]] && GROUP=2000
-                MODE=755
-            fi
-
-            echo "$ENTRY $USER $GROUP $MODE capabilities=0x0" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-        fi
-    fi
-
-    if ! grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$ENTRY") " "$WORK_DIR/configs/file_context-$PARTITION" 2> /dev/null; then
-        if [ "$LABEL" ]; then
-            echo "/$(_HANDLE_SPECIAL_CHARS "$ENTRY") $LABEL" >> "$WORK_DIR/configs/file_context-$PARTITION"
-        elif grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$ENTRY") " "$SOURCE/file_context-$PARTITION" 2> /dev/null; then
-            grep -F "/$(_HANDLE_SPECIAL_CHARS "$ENTRY") " "$SOURCE/file_context-$PARTITION" >> "$WORK_DIR/configs/file_context-$PARTITION"
-        else
-            LOGW "No file_context entry found for \"$ENTRY\" in \"${SOURCE//$SRC_DIR\//}\". Using default value"
-
-            LABEL="$(_GET_SELINUX_LABEL "$PARTITION" "/$ENTRY")"
-
-            echo "/$(_HANDLE_SPECIAL_CHARS "$ENTRY") $LABEL" >> "$WORK_DIR/configs/file_context-$PARTITION"
-        fi
-    fi
-
-    if [ -d "$TARGET_FILE" ]; then
+    if $IS_DIR; then
+        # Everything in the folder. Sorted: the lines land in the same order in every build, on
+        # any machine.
         local FILES
-        FILES="$(find "${SOURCE_FILE%/.}")"
+        FILES="$(set -o pipefail; find "${SOURCE_FILE%/.}" | LC_ALL=C sort)" || return 1
         FILES="${FILES//$SOURCE\//}"
         [[ "$PARTITION" == "system" ]] && FILES="${FILES//system\/system\//system/}"
 
         while IFS= read -r f; do
             IS_VALID_PARTITION_NAME "$f" && continue
 
-            if ! grep -q -F "$f " "$WORK_DIR/configs/fs_config-$PARTITION" 2> /dev/null; then
-                if grep -q -F "$f " "$SOURCE/fs_config-$PARTITION" 2> /dev/null; then
-                    grep -F "$f " "$SOURCE/fs_config-$PARTITION" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-                else
-                    LOGW "No fs_config entry found for \"$f\" in \"${SOURCE//$SRC_DIR\//}\". Using default values"
-
-                    USER=0
-                    GROUP=0
-                    MODE=644
-                    if [ -d "$SOURCE/$f" ] || [ -d "$SOURCE/system/$f" ] || [ -d "$SOURCE/${f//system\//}" ]; then
-                        [[ "$PARTITION" == "vendor" ]] && GROUP=2000
-                        MODE=755
-                    fi
-
-                    echo "$f $USER $GROUP $MODE capabilities=0x0" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-                fi
-            fi
-
-            if ! grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$f") " "$WORK_DIR/configs/file_context-$PARTITION" 2> /dev/null; then
-                if grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$f") " "$SOURCE/file_context-$PARTITION" 2> /dev/null; then
-                    grep -F "/$(_HANDLE_SPECIAL_CHARS "$f") " "$SOURCE/file_context-$PARTITION" >> "$WORK_DIR/configs/file_context-$PARTITION"
-                else
-                    LOGW "No file_context entry found for \"$f\" in \"${SOURCE//$SRC_DIR\//}\". Using default value"
-
-                    LABEL="$(_GET_SELINUX_LABEL "$PARTITION" "/$f")"
-
-                    echo "/$(_HANDLE_SPECIAL_CHARS "$f") $LABEL" >> "$WORK_DIR/configs/file_context-$PARTITION"
-                fi
-            fi
+            IS_DIR=false
+            { [ -d "$SOURCE/$f" ] || [ -d "$SOURCE/system/$f" ] || [ -d "$SOURCE/${f//system\//}" ]; } && IS_DIR=true
+            _ADD_METADATA "$PARTITION" "$SOURCE" "$f" "$IS_DIR" || return 1
         done <<< "$FILES"
     else
+        # The folders above the file.
         local TMP="${TARGET_FILE%/.}"
         TMP="$(dirname "${TMP//$WORK_DIR\//}")"
         [[ "$PARTITION" == "system" ]] && TMP="${TMP//system\/system\//system/}"
@@ -302,33 +295,7 @@ ADD_TO_WORK_DIR()
         while [[ "$TMP" != "." ]]; do
             IS_VALID_PARTITION_NAME "$TMP" && break
 
-            if ! grep -q -F "$TMP " "$WORK_DIR/configs/fs_config-$PARTITION" 2> /dev/null; then
-                if grep -q -F "$TMP " "$SOURCE/fs_config-$PARTITION" 2> /dev/null; then
-                    grep -F "$TMP " "$SOURCE/fs_config-$PARTITION" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-                else
-                    LOGW "No fs_config entry found for \"$TMP\" in \"${SOURCE//$SRC_DIR\//}\". Using default values"
-
-                    USER=0
-                    GROUP=0
-                    MODE=755
-                    [[ "$PARTITION" == "vendor" ]] && GROUP=2000
-
-                    echo "$TMP $USER $GROUP $MODE capabilities=0x0" >> "$WORK_DIR/configs/fs_config-$PARTITION"
-                fi
-            fi
-
-            if ! grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$TMP") " "$WORK_DIR/configs/file_context-$PARTITION" 2> /dev/null; then
-                if grep -q -F "/$(_HANDLE_SPECIAL_CHARS "$TMP") " "$SOURCE/file_context-$PARTITION" 2> /dev/null; then
-                    grep -F "/$(_HANDLE_SPECIAL_CHARS "$TMP") " "$SOURCE/file_context-$PARTITION" >> "$WORK_DIR/configs/file_context-$PARTITION"
-                else
-                    LOGW "No file_context entry found for \"$TMP\" in \"${SOURCE//$SRC_DIR\//}\". Using default value"
-
-                    LABEL="$(_GET_SELINUX_LABEL "$PARTITION" "/$TMP")"
-
-                    echo "/$(_HANDLE_SPECIAL_CHARS "$TMP") $LABEL" >> "$WORK_DIR/configs/file_context-$PARTITION"
-                fi
-            fi
-
+            _ADD_METADATA "$PARTITION" "$SOURCE" "$TMP" true || return 1
             TMP="$(dirname "$TMP")"
         done
     fi
@@ -364,27 +331,33 @@ DELETE_FROM_WORK_DIR()
     [ -d "$FILE_PATH" ] && IS_DIR=true
 
     LOG "- Deleting ${FILE_PATH//$WORK_DIR/}"
-    rm -rf "$FILE_PATH"
+    rm -rf "$FILE_PATH" || return 1
 
-    local PATTERN="${FILE//\//\\/}"
-    [ "$PARTITION" != "system" ] && PATTERN="$PARTITION\/$PATTERN"
-    sed -i "/^$PATTERN /d" "$WORK_DIR/configs/fs_config-$PARTITION"
-    if $IS_DIR; then
-        sed -i "/^$PATTERN\//d" "$WORK_DIR/configs/fs_config-$PARTITION"
-    fi
+    # One at a time: make_rom.sh builds the APKs in parallel and each deletes its .prof here, and
+    # sed -i writes the list back as it read it, undoing a deletion made in between.
+    (
+        flock 9 || exit 1
 
-    PATTERN="$(_HANDLE_SPECIAL_CHARS "$FILE")"
-    PATTERN="${PATTERN//\\/\\\\}"
-    PATTERN="${PATTERN//\//\\/}"
-    [ "$PARTITION" != "system" ] && PATTERN="$PARTITION\/$PATTERN"
-    sed -i "/^\/$PATTERN /d" "$WORK_DIR/configs/file_context-$PARTITION"
-    if $IS_DIR; then
-        sed -i "/^\/$PATTERN\//d" "$WORK_DIR/configs/file_context-$PARTITION"
-    fi
+        PATTERN="${FILE//\//\\/}"
+        [ "$PARTITION" != "system" ] && PATTERN="$PARTITION\/$PATTERN"
+        sed -i "/^$PATTERN /d" "$WORK_DIR/configs/fs_config-$PARTITION" || exit 1
+        if $IS_DIR; then
+            sed -i "/^$PATTERN\//d" "$WORK_DIR/configs/fs_config-$PARTITION" || exit 1
+        fi
+
+        PATTERN="$(_HANDLE_SPECIAL_CHARS "$FILE")" || exit 1
+        PATTERN="${PATTERN//\\/\\\\}"
+        PATTERN="${PATTERN//\//\\/}"
+        [ "$PARTITION" != "system" ] && PATTERN="$PARTITION\/$PATTERN"
+        sed -i "/^\/$PATTERN /d" "$WORK_DIR/configs/file_context-$PARTITION" || exit 1
+        if $IS_DIR; then
+            sed -i "/^\/$PATTERN\//d" "$WORK_DIR/configs/file_context-$PARTITION" || exit 1
+        fi
+    ) 9< "$WORK_DIR/configs" || return 1
 
     if [[ "$FILE" == *".so" ]]; then
         while IFS= read -r f; do
-            sed -i "/$(basename "$FILE")/d" "$f"
+            sed -i "/$(basename "$FILE")/d" "$f" || return 1
         done < <(grep -l "$(basename "$FILE")" "$WORK_DIR/system/system/etc/public.libraries"*.txt)
     fi
 

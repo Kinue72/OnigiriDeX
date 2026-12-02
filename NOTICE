@@ -9,7 +9,6 @@ scripts/apktool.sh: Copyright (C) 2025 Salvo Giangreco
 scripts/make_rom.sh: Copyright (C) 2025 Salvo Giangreco
 scripts/build_odin.sh (the mkfs.erofs call, from build_fs_image.sh): Copyright (C) 2025 Salvo Giangreco
 scripts/extract_fw.sh: Copyright (C) 2025 Salvo Giangreco
-scripts/cleanup.sh: Copyright (C) 2023 Salvo Giangreco
 scripts/utils/build_utils.sh: Copyright (C) 2025 Salvo Giangreco
 scripts/utils/firmware_utils.sh: Copyright (C) 2025 Salvo Giangreco
 scripts/utils/module_utils.sh: Copyright (C) 2025 Salvo Giangreco

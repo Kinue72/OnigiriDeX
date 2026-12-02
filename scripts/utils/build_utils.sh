@@ -44,7 +44,7 @@ CHECK_BUILD_DEPENDENCIES()
     local DEPENDENCIES=(
         "awk" "basename" "brotli" "cat" "clang" "cmake"
         "cp" "curl" "cut" "dd" "debugfs" "dirname" "du"
-        "file" "fmt" "git" "grep" "head" "java" "ln"
+        "file" "flock" "fmt" "git" "grep" "head" "java" "javac" "ln"
         "lz4" "make" "md5sum" "mkdir" "mv" "pcre2test"
         "perl" "protoc" "python3" "rm" "sed" "sha1sum" "sort"
         "stat" "tail" "tar" "touch" "tr" "truncate"

@@ -1,0 +1,3 @@
+# Bypass ICD verification
+com/samsung/android/security/keystore/AttestParameterSpec
+    isVerifiableIntegrity()Z=true

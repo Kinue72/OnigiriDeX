@@ -63,10 +63,14 @@ APPLY_SMALI_PATCHES()
         return 1
     fi
 
-    while IFS= read -r p; do
-        local FILE="$TARGET"
-        [[ "$PARTITION" != "system" ]] && FILE="$(cut -d "/" -f 2- -s <<< "$FILE")"
+    local FILE="$TARGET"
+    [[ "$PARTITION" != "system" ]] && FILE="$(cut -d "/" -f 2- -s <<< "$FILE")"
 
+    if [ -f "$PATCHES_PATH/$TARGET/stubs.txt" ]; then
+        STUB_METHODS "$PARTITION" "$FILE" "$PATCHES_PATH/$TARGET/stubs.txt"
+    fi
+
+    while IFS= read -r p; do
         APPLY_PATCH "$PARTITION" "$FILE" "$p"
     done < <(find "$PATCHES_PATH/$TARGET" -type f -name "*.patch" | sort -n)
 
