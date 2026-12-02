@@ -30,3 +30,17 @@ fi
 python3 "$MODPATH/native/patch_surfaceflinger.py" \
     "$WORK_DIR/system/system/bin/surfaceflinger" \
     "$SRC_DIR/external/kernel/kernel_platform/prebuilts/clang/host/linux-x86/clang-r614150/bin" || ABORT "Cannot patch the DeX compositor"
+
+# Onigiri zones. OnigiriZones and OnigiriZoneOverlay are built twice: as written for SystemUI, and
+# as com.android.server.wm for system_server, next to OnigiriZoneController. (make_rom.sh removes
+# the folder of the second copies with the other temporary files.)
+ZONES="$MODPATH/java/zones"
+mkdir -p "$APKTOOL_DIR-tmp"
+ZONES_SERVER="$(mktemp -d "$APKTOOL_DIR-tmp/zones.XXXXXX")"
+for CLASS in OnigiriZones OnigiriZoneOverlay; do
+    sed 's/^package com\.android\.wm\.shell\.freeform;$/package com.android.server.wm;/' \
+        "$ZONES/src/com/android/wm/shell/freeform/$CLASS.java" > "$ZONES_SERVER/$CLASS.java"
+done
+{ BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes3" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
+    BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER"; } || \
+    ABORT "Cannot build Onigiri zones"

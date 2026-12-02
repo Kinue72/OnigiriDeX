@@ -4,7 +4,7 @@ Subject: [PATCH] Allow unlocked-device policy while retaining certificate valida
 diff --git a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali b/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
 --- a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
 +++ b/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
-@@ -63,103 +63,45 @@
+@@ -63,44 +63,11 @@
  .end method
  
  .method private static checkIntegrityStatus(Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/IntegrityStatus;)Z
@@ -20,28 +20,8 @@ diff --git a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/F
 -
 -    goto :goto_0
 +    .locals 0
-+
-+    const/4 p0, 0x1
-+
-+    return p0
-+.end method
-+
-+.method private static checkKeyOrigin(I)Z
-+    .locals 1
-+
-+    if-eqz p0, :cond_0
-+
-+    sget-object p0, Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil;->TAG:Ljava/lang/String;
-+
-+    const-string v0, "The key was not generated in hardware-backed keystore"
-+
-+    invoke-static {p0, v0}, Lcom/samsung/android/kmxservice/fabrickeystore/util/ELog;->e(Ljava/lang/String;Ljava/lang/String;)V
-+
-+    const/4 p0, 0x0
-+
-+    return p0
  
-     :cond_0
+-    :cond_0
      const/4 p0, 0x1
  
      return p0
@@ -64,45 +44,16 @@ diff --git a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/F
 -
 -    invoke-static {v0, p0}, Lcom/samsung/android/kmxservice/fabrickeystore/util/ELog;->e(Ljava/lang/String;Ljava/lang/String;)V
 -
-+.end method
-+
-+.method private static checkRootOfTrust(Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/RootOfTrust;)Z
-+    .locals 0
-+
-+    if-eqz p0, :onigiri_root_missing
-+
-+    const/4 p0, 0x1
-+
-+    return p0
-+
-+    :onigiri_root_missing
-     const/4 p0, 0x0
--
--    return p0
--.end method
--
--.method private static checkKeyOrigin(I)Z
--    .locals 1
--
--    if-eqz p0, :cond_0
--
--    sget-object p0, Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil;->TAG:Ljava/lang/String;
--
--    const-string v0, "The key was not generated in hardware-backed keystore"
--
--    invoke-static {p0, v0}, Lcom/samsung/android/kmxservice/fabrickeystore/util/ELog;->e(Ljava/lang/String;Ljava/lang/String;)V
--
 -    const/4 p0, 0x0
 -
 -    return p0
--
--    :cond_0
--    const/4 p0, 0x1
--
--    return p0
--.end method
--
--.method private static checkRootOfTrust(Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/RootOfTrust;)Z
+ .end method
+ 
+ .method private static checkKeyOrigin(I)Z
+@@ -125,41 +92,16 @@
+ .end method
+ 
+ .method private static checkRootOfTrust(Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/RootOfTrust;)Z
 -    .locals 2
 -
 -    invoke-virtual {p0}, Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/RootOfTrust;->getVerifiedBootState()I
@@ -129,15 +80,21 @@ diff --git a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/F
 -    if-nez p0, :cond_1
 -
 -    sget-object p0, Lcom/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil;->TAG:Ljava/lang/String;
--
++    .locals 0
+ 
 -    const-string v0, "ROT : Device is unlocked"
--
++    if-eqz p0, :onigiri_root_missing
+ 
 -    invoke-static {p0, v0}, Lcom/samsung/android/kmxservice/fabrickeystore/util/ELog;->e(Ljava/lang/String;Ljava/lang/String;)V
--
++    const/4 p0, 0x1
+ 
 -    return v1
--
++    return p0
+ 
 -    :cond_1
 -    const/4 p0, 0x1
++    :onigiri_root_missing
++    const/4 p0, 0x0
  
      return p0
  .end method

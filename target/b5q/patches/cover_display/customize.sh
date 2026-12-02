@@ -19,3 +19,7 @@ for PATCH in "$MODPATH"/product_overlay/*.patch; do
     APPLY_PATCH "product" "overlay/framework-res__${TARGET_PRODUCT_NAME}__auto_generated_rro_product.apk" "$PATCH" || \
         ABORT "Cannot patch the cover resource overlay"
 done
+
+# The cover Home grid steppers, next to ScreenGridPanel.
+BUILD_JAVA "system" "system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk" "smali_classes3" "$MODPATH/java/grid" || \
+    ABORT "Cannot build the cover Home grid controls"

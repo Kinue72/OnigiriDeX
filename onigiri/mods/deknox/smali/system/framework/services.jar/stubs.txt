@@ -1,0 +1,10 @@
+# Disable DualDAR activation while preserving ordinary credential and enterprise services
+com/android/server/devicepolicy/DualDarProvisioningHelper
+    isDualDARConfigured(Landroid/content/Context;Landroid/os/PersistableBundle;)Z
+    isDualDARIntentProvisioned(Landroid/os/PersistableBundle;)Z
+    isDualDARNativeCrypto(Landroid/content/Context;Landroid/os/PersistableBundle;)Z
+com/android/server/pm/UserManagerService$LocalService
+    setDualDarInfo(II)Z
+com/android/server/knox/dar/EnterprisePartitionManager
+    setDualDARPolicyDir(IILjava/lang/String;)Z
+    setDualDARPolicyDirRecursively(IILjava/lang/String;)Z

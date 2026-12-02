@@ -131,7 +131,7 @@ yourself installs from **Install from storage** on the same page.
 <details>
 <summary><b>Building it yourself</b></summary>
 
-You need a Linux computer with Bash, Python 3 and Java 17.
+You need a Linux computer with Bash, Python 3 and JDK 21.
 
 **1. Get the code and tools**
 

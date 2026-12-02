@@ -1,0 +1,5 @@
+# Disable synthetic touch boost scheduling and forced drawing
+android/view/Choreographer$FrameDisplayEventReceiver
+    isSTBNeeded()Z
+android/graphics/HardwareRenderer
+    forceDrawIfSTBFrame()V

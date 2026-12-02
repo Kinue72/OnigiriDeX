@@ -1,0 +1,4 @@
+# Preserve Knox key availability on the unlocked device
+com/android/server/knox/dar/DarManagerService
+    checkDeviceIntegrity([Ljava/security/cert/Certificate;)Z=true
+    isKnoxKeyInstallable()Z=true

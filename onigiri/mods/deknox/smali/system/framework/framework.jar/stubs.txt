@@ -1,0 +1,9 @@
+# Disable DualDAR activation while preserving ordinary credential and enterprise services
+com/samsung/android/knox/SemPersonaManager
+    isDarDualEncrypted(I)Z
+    isDarDualEncryptionEnabled(I)Z
+    isDualDARCustomCrypto(I)Z
+    isDualDARNativeCrypto(I)Z
+com/samsung/android/knox/dar/ddar/DualDarManager
+    isOnDeviceOwner(I)Z
+    isOnDeviceOwnerEnabled()Z

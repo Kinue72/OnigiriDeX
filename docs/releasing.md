@@ -4,8 +4,9 @@ Phones on a released build update from **Settings > Onigiri Software > Software 
 page reads `update.json` from the latest GitHub release (twice a day in the background too, with
 one notification per release), shows what's new, and when that release carries the update from
 its build, asks, downloads it to `/cache`, checks its sha256 and reboots to recovery, which
-installs it. Settings (`moe.foss.onigiri.update` in the SecSettings patch 0029) does the checks
-and the page; `onigiri-update.sh` downloads and installs as root. **Install from storage** takes a
+installs it. Settings (`moe.foss.onigiri.update`, Java in `onigiri/mods/settings/java/SecSettings`
+that the SecSettings patch 0029 wires in) does the checks and the page; `onigiri-update.sh`
+downloads and installs as root. **Install from storage** takes a
 package file instead: Settings copies it into its own files and hands the path over; recovery
 installs it only if it fits the installed build (a wrong one aborts before writing and the phone
 starts again unchanged, in about 80 s). Builds from before 0029 read

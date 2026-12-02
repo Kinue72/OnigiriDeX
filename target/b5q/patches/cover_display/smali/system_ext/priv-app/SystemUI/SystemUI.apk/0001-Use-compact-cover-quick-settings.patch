@@ -8,7 +8,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSGuideDialog.smali b/smali_
      move-result-object p1
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -16,8 +17,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSGuideDialog.smali b/smali_
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      iput p1, p0, Lcom/android/systemui/qs/QSGuideDialog;->currentOrientation:I
@@ -30,7 +29,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSPanelHost.smali b/smali_cl
  
      :cond_0
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v1
 -
 -    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -38,8 +38,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSPanelHost.smali b/smali_cl
 -    move-result-object v1
 -
 -    iget v1, v1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v1
  
      :goto_0
@@ -49,7 +47,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSPanelHost.smali b/smali_cl
      invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v3
 -
 -    invoke-virtual {v3}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -57,8 +56,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/QSPanelHost.smali b/smali_cl
 -    move-result-object v3
 -
 -    iget v3, v3, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v3
  
      invoke-static {v3}, Lcom/android/systemui/qs/QSPanelHost;->orientationConvertToString(I)Ljava/lang/String;
@@ -92,7 +89,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelController.smali b
      move-result-object v1
  
 -    invoke-virtual {v1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v1
 -
 -    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -100,8 +98,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelController.smali b
 -    move-result-object v1
 -
 -    iget v1, v1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v1
  
      const/4 v2, 0x2
@@ -115,12 +111,11 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelController.smali b
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/SecQSPanelController;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -132,14 +127,13 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelController.smali b
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
 -
 -    move-result-object v0
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iput v0, p0, Lcom/android/systemui/qs/SecQSPanelController;->mOrientation:I
@@ -152,7 +146,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelControllerBase.sma
      move-result-object v0
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -160,8 +155,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelControllerBase.sma
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/SecQSPanelControllerBase;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -178,12 +171,11 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQSPanelResourcePicker.sma
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      invoke-virtual {p0, v0, p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceFoldPicker;->getPanelStartEndPadding(ILandroid/content/Context;)I
@@ -217,7 +209,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQuickQSPanelController.sm
      move-result-object v0
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -225,8 +218,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQuickQSPanelController.sm
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/SecQuickQSPanelController;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -242,10 +233,9 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQuickQSPanelController.sm
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object v0
--
--    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
 +    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
+ 
+-    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
 +    move-result v0
  
      iput v0, p0, Lcom/android/systemui/qs/SecQuickQSPanelController;->mOrientation:I
@@ -255,7 +245,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQuickQSPanelController.sm
      invoke-virtual {v4, v2, v3, v2, v5}, Landroid/widget/LinearLayout;->setPadding(IIII)V
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v2
 -
 -    invoke-virtual {v2}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -263,8 +254,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/SecQuickQSPanelController.sm
 -    move-result-object v2
 -
 -    iget v2, v2, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v2
  
      invoke-virtual {v1, v2, v0}, Lcom/android/systemui/qs/SecQSPanelResourcePicker;->getQQSPanelStartEndPadding(ILandroid/content/Context;)I
@@ -283,10 +272,9 @@ diff --git a/smali_classes2/com/android/systemui/qs/animator/PanelAffordanceAnim
 -    invoke-virtual {p2}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object p2
--
--    iget p2, p2, Landroid/content/res/Configuration;->orientation:I
 +    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
+ 
+-    iget p2, p2, Landroid/content/res/Configuration;->orientation:I
 +    move-result p2
  
      iput p2, p0, Lcom/android/systemui/qs/animator/PanelAffordanceAnimator;->lastOrientation:I
@@ -299,7 +287,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/animator/PanelSplitOpenAnima
      iget-object p0, p0, Lcom/android/systemui/qs/animator/PanelSplitOpenAnimator;->context:Landroid/content/Context;
  
 -    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -307,8 +296,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/animator/PanelSplitOpenAnima
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 v0, 0x2
@@ -321,7 +308,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/animator/QsExpandAnimator.sm
      move-result v15
  
 -    invoke-virtual {v7}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v7}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v7
 -
 -    invoke-virtual {v7}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -329,8 +317,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/animator/QsExpandAnimator.sm
 -    move-result-object v7
 -
 -    iget v7, v7, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v7}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v7
  
      if-ne v7, v3, :cond_6
@@ -343,7 +329,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BarItemImpl.smali b/smal
      iget-object p1, p0, Lcom/android/systemui/qs/bar/BarController;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -351,8 +338,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BarItemImpl.smali b/smal
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      const/4 v0, 0x2
@@ -365,7 +350,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessMediaDevicesBa
      iget-object v0, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -373,8 +359,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessMediaDevicesBa
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/bar/BrightnessMediaDevicesBar;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -387,7 +371,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessVolumeBar.smal
      if-nez p0, :cond_0
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -395,8 +380,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessVolumeBar.smal
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 p1, 0x2
@@ -406,7 +389,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessVolumeBar.smal
      iget-object v0, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -414,8 +398,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/BrightnessVolumeBar.smal
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/bar/BrightnessVolumeBar;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -428,7 +410,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/LargeTileBar.smali b/sma
      iget-object v0, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -436,8 +419,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/LargeTileBar.smali b/sma
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/bar/LargeTileBar;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -454,12 +435,11 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/MediaDevicesBar.smali b/
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/bar/MediaDevicesBar;->mLastConfigurationState:Lcom/android/systemui/util/ConfigurationState;
@@ -472,7 +452,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QSMediaPlayerBar.smali b
      iget-object p1, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -480,8 +461,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QSMediaPlayerBar.smali b
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      iput p1, p0, Lcom/android/systemui/qs/bar/QSMediaPlayerBar;->mCurrentOrientation:I
@@ -491,7 +470,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QSMediaPlayerBar.smali b
      if-nez p0, :cond_0
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -499,8 +479,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QSMediaPlayerBar.smali b
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 p1, 0x2
@@ -513,7 +491,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QuickControlBar.smali b/
      iput-object p1, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -521,8 +500,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QuickControlBar.smali b/
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      iput p1, p0, Lcom/android/systemui/qs/bar/QuickControlBar;->mCurrentOrientation:I
@@ -532,7 +509,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QuickControlBar.smali b/
      if-nez p0, :cond_0
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -540,8 +518,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/QuickControlBar.smali b/
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 p1, 0x2
@@ -554,7 +530,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/SmartViewLargeTileBar.sm
      if-nez p0, :cond_0
  
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -562,8 +539,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/SmartViewLargeTileBar.sm
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 p1, 0x2
@@ -577,12 +552,11 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/SmartViewLargeTileBar.sm
 -    move-result-object v5
 -
 -    invoke-virtual {v5}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
--
++    invoke-static {v5}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v5
 -
 -    iget v5, v5, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v5}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v5
  
      if-ne v5, v3, :cond_2
@@ -596,12 +570,11 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/SmartViewLargeTileBar.sm
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      if-ne v0, v3, :cond_4
@@ -614,7 +587,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/VideoCallMicModeBar.smal
      iget-object v0, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v0
 -
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -622,8 +596,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/VideoCallMicModeBar.smal
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      iget-object v1, p0, Lcom/android/systemui/qs/bar/BarItemImpl;->mContext:Landroid/content/Context;
@@ -636,7 +608,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/domain/interactor/BarOrd
  
      :cond_0
 -    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -644,8 +617,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/bar/domain/interactor/BarOrd
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p1}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      const/4 p2, 0x2
@@ -658,7 +629,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/buttons/QSButtonsContainer.s
      iget-object p0, p0, Landroid/widget/LinearLayout;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -666,8 +638,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/buttons/QSButtonsContainer.s
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 v0, 0x2
@@ -677,7 +647,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/buttons/QSButtonsContainer.s
      iget-object v2, p0, Landroid/widget/LinearLayout;->mContext:Landroid/content/Context;
  
 -    invoke-virtual {v2}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v2
 -
 -    invoke-virtual {v2}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -685,8 +656,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/buttons/QSButtonsContainer.s
 -    move-result-object v2
 -
 -    iget v2, v2, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v2
  
      const/4 v4, 0x1
@@ -699,7 +668,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/SecQSSettingEditRe
      iget-object p0, p0, Lcom/android/systemui/qs/customize/SecQSSettingEditResources;->context:Landroid/content/Context;
  
 -    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -707,8 +677,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/SecQSSettingEditRe
 -    move-result-object p0
 -
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p0
  
      const/4 v0, 0x2
@@ -721,7 +689,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
      iput-object p1, p0, Lcom/android/systemui/qs/customize/viewcontroller/QSCMainViewController;->subContainer:Landroid/widget/FrameLayout;
  
 -    invoke-virtual {p2}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {p2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object p1
 -
 -    invoke-virtual {p1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -729,8 +698,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
 -    move-result-object p1
 -
 -    iget p1, p1, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {p2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result p1
  
      iput p1, p0, Lcom/android/systemui/qs/customize/viewcontroller/QSCMainViewController;->mCurrentOrientation:I
@@ -740,7 +707,8 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
      move-result-object v2
  
 -    invoke-virtual {v2}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
--
++    invoke-static {v2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    move-result-object v2
 -
 -    invoke-virtual {v2}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
@@ -748,8 +716,6 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
 -    move-result-object v2
 -
 -    iget v2, v2, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v2
  
      iput v2, v0, Lcom/android/systemui/qs/customize/viewcontroller/QSCMainViewController;->mCurrentOrientation:I
@@ -761,14 +727,13 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
 -    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
 -
 -    move-result-object v0
--
++    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object v0
 -
 -    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
-+    invoke-static {v0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
 +    move-result v0
  
      if-ne v0, v3, :cond_6
@@ -776,12 +741,10 @@ diff --git a/smali_classes2/com/android/systemui/qs/customize/viewcontroller/QSC
 diff --git a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion.smali b/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion.smali
 --- a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion.smali
 +++ b/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion.smali
-@@ -18,6 +18,39 @@
-     invoke-direct {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;-><init>()V
- 
+@@ -20,6 +20,39 @@
      return-void
-+.end method
-+
+ .end method
+ 
 +.method public static getPanelOrientation(Landroid/content/Context;)I
 +    .locals 2
 +
@@ -813,22 +776,24 @@ diff --git a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelReso
 +    iget v0, v0, Landroid/content/res/Configuration;->orientation:I
 +
 +    return v0
- .end method
- 
++.end method
++
  .method public static dp(ILandroid/content/Context;)I
+     .locals 0
+ 
 @@ -65,15 +98,9 @@
  .method public static isLandscape(Landroid/content/Context;)Z
      .locals 1
  
 -    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
-+    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
- 
+-
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object p0
--
++    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
 +    move-result p0
  
@@ -839,14 +804,14 @@ diff --git a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelReso
      .locals 1
  
 -    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
-+    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
- 
+-
 -    move-result-object p0
 -
 -    invoke-virtual {p0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 -
 -    move-result-object p0
--
++    invoke-static {p0}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
+ 
 -    iget p0, p0, Landroid/content/res/Configuration;->orientation:I
 +    move-result p0
  

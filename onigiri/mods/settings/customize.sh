@@ -1,6 +1,9 @@
 SET_PROP "system" "ro.onigiri.codename" "$ROM_CODENAME"
 
-DECODE_APK "system" "system/priv-app/SecSettings/SecSettings.apk"
+# Software update and the zone spacing slider, in their own dex: smali_classes4 is at the 64K
+# method reference limit.
+BUILD_JAVA "system" "system/priv-app/SecSettings/SecSettings.apk" "smali_classes5" "$MODPATH/java/SecSettings" || \
+    ABORT "Cannot build the Settings Java"
 
 # Run the charger hook in Samsung's lpm domain, which can already read the /cache marker and
 # battery nodes, run toybox and set sys.powerctl. It still needs sh as an entrypoint, /dev/kmsg

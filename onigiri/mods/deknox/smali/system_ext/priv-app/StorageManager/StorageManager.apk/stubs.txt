@@ -1,0 +1,11 @@
+# Disable DualDAR client availability and settings activation
+com/samsung/android/knox/container/KnoxContainerManager
+    getDualDARPolicy()Lcom/samsung/android/knox/ddar/DualDARPolicy;
+com/samsung/android/knox/ddar/DualDARPolicy
+    getDualDARVersion()Ljava/lang/String;
+    isDualDarSupportedForManagedDevice()Z
+
+# Disable HDM availability and preserve client failure handling
+com/samsung/android/knox/hdm/HdmManager
+    getHdmVersion()Ljava/lang/String;
+    getService()Lcom/samsung/android/knox/hdm/IHdmManager;
