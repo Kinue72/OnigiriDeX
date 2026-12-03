@@ -227,12 +227,14 @@ def unpack_super(stream, directory=None):
     current = 0
     found = {}
     pending = collections.deque()
-    pool = concurrent.futures.ThreadPoolExecutor(1) if directory else None
+    pool = concurrent.futures.ThreadPoolExecutor(1)
 
     def drain(limit=0):
         while len(pending) > limit:
             target, future = pending.popleft()
-            target.write(future.result())
+            result = future.result()
+            if target is not None:
+                target.write(result)
 
     def feed(offset, data, length):
         nonlocal current
@@ -250,12 +252,16 @@ def unpack_super(stream, directory=None):
                 piece = bytes(step) if data is None else data[:step]
                 entry = found[name]
                 entry[0] += step
-                entry[1].update(piece)
                 if entry[2]:
+                    entry[1].update(piece)
                     if step % BLOCK:
                         raise SystemExit(f"Unexpected super layout: {name}")
                     entry[2].write(piece)
                     pending.append((entry[3], pool.submit(block_hashes, bytes(piece))))
+                    drain(4)
+                else:
+                    # Verify-only mode: overlap SHA-256 hashing with streaming from lz4 -dc.
+                    pending.append((None, pool.submit(entry[1].update, bytes(piece))))
                     drain(4)
             offset, length = offset + step, length - step
             if data is not None:

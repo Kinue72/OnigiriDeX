@@ -156,25 +156,68 @@ def read_images(archive):
             raise SystemExit("Corrupt lz4 image: " + entry.name)
 
 
+class _HashingReader:
+    """Wraps a sequential binary stream to compute md5 and sha256 concurrently in a single pass."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self.md5 = hashlib.md5()
+        self.sha256 = hashlib.sha256()
+        self._md5_pool = concurrent.futures.ThreadPoolExecutor(1)
+        self._sha_pool = concurrent.futures.ThreadPoolExecutor(1)
+        self._pending = []
+
+    def _drain(self, limit=0):
+        while len(self._pending) > limit:
+            f_md5, f_sha = self._pending.pop(0)
+            f_md5.result()
+            f_sha.result()
+
+    def read(self, size=-1):
+        data = self._stream.read(size)
+        if data:
+            self._pending.append((
+                self._md5_pool.submit(self.md5.update, data),
+                self._sha_pool.submit(self.sha256.update, data),
+            ))
+            self._drain(4)
+        return data
+
+    def finish(self):
+        while self.read(1 << 23):
+            pass
+        self._drain(0)
+        self._md5_pool.shutdown(wait=True)
+        self._sha_pool.shutdown(wait=True)
+        return self.md5, self.sha256
+
+
 def verify(package, kernel, super_size, partitions):
     """Every image in the finished package against what it was made from: the boot images' files
     and the partitions as pack read them. The partitions are read out of super the way the phone
-    will, by its own metadata."""
+    will, by its own metadata. Reads the finished package only once, hashing md5/sha256 in flight."""
     with concurrent.futures.ThreadPoolExecutor() as pool:
         expected = {image: pool.submit(file_sha256, kernel / (image + ".img")) for image in BOOT_IMAGES}
-        sums = pool.submit(checksums, package)
         found = {}
-        with tarfile.open(package) as archive:
-            for image, declared, stream in read_images(archive):
-                if image == "super":
-                    if declared != super_size:
-                        raise SystemExit("lz4 image size mismatch: super")
-                    found.update(unpack_super(stream))
-                else:
-                    found[image] = (declared, hashlib.file_digest(stream, "sha256").hexdigest())
+        with open(package, "rb") as raw:
+            reader = _HashingReader(raw)
+            try:
+                with tarfile.open(fileobj=reader, mode="r|") as archive:
+                    for image, declared, stream in read_images(archive):
+                        if image == "super":
+                            if declared != super_size:
+                                raise SystemExit("lz4 image size mismatch: super")
+                            found.update(unpack_super(stream))
+                        else:
+                            found[image] = (declared, hashlib.file_digest(stream, "sha256").hexdigest())
+                md5, sha256 = reader.finish()
+            except BaseException:
+                reader._md5_pool.shutdown(wait=False, cancel_futures=True)
+                reader._sha_pool.shutdown(wait=False, cancel_futures=True)
+                raise
         if found != {image: result.result() for image, result in expected.items()} | partitions:
             raise SystemExit("The AP's images don't match the files they were made from")
-        return sums.result()
+        return md5, sha256
 
 
 def build(output, stage, kernel):

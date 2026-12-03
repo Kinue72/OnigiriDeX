@@ -288,7 +288,11 @@ jobs:
           else
             git submodule update --init --recursive --depth 1 external/android-tools external/apktool \
               external/erofs-utils external/signapk
-            $DEBIAN 'source ./buildenv.sh SM-F731B > /dev/null && onigiri build_dependencies'
+            # Retry once on transient upstream rate limits (e.g. Maven Central HTTP 429 during apktool build).
+            $DEBIAN 'source ./buildenv.sh SM-F731B > /dev/null && onigiri build_dependencies' || {
+              sleep 15
+              $DEBIAN 'source ./buildenv.sh SM-F731B > /dev/null && onigiri build_dependencies'
+            }
             tar -C out -cf - tools | zstd -T0 > "$CACHE"
             gh release upload build-cache "$CACHE" --clobber && rm "$CACHE"
           fi
@@ -457,10 +461,9 @@ jobs:
           fi
           export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_VENDOR_CACHE_OUT ONIGIRI_DECODED_ARCHIVE
 
-          # Start fetching & unpacking the previous release AP as soon as runtime+tools+fw-target are up.
+          # Start fetching & unpacking the previous release AP as soon as the runtime image is loaded
+          # (~12 s), overlapping its 8.5 GB download/unpack with firmware fetch and make_rom.
           wait "$DOCKER" || { cat "$RUNNER_TEMP/docker.log"; exit 1; }
-          wait "$TOOLS_PID"
-          wait "$FW_TARGET_PID"
           DEBIAN="docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO -e RELEASE_TAG \
             -e ONIGIRI_DRY_RUN -e MODEL -e ONIGIRI_CACHED_VENDOR_IMG -e ONIGIRI_VENDOR_CACHE_OUT \
             -e ONIGIRI_DECODED_ARCHIVE -e ONIGIRI_REUSE_IMAGES_DIR \
@@ -473,6 +476,8 @@ jobs:
             < /dev/null > "$RUNNER_TEMP/previous.log" 2>&1 &
           PREVIOUS="$!"
 
+          wait "$TOOLS_PID"
+          wait "$FW_TARGET_PID"
           for PID in "${PIDS[@]}"; do
             wait "$PID"
           done
@@ -522,36 +527,40 @@ jobs:
       - name: OTA and upload
         run: |
           CACHE_PIDS=()
-          if [ "$ONIGIRI_DRY_RUN" != true ]; then
-            if [ "$MODEL" = SM-F731B ] && [ -d out/cache/apktool ]; then
-              (
-                set -eo pipefail
-                # Built cache: recipe-*, built-* used this run, plus java-* and recovery-*.
-                {
-                  find out/cache/apktool -maxdepth 1 -type f \( -name 'recipe-*' -o -name 'built-*' \) -newer "$RUNNER_TEMP/build-start" -printf '%P\0'
-                  find out/cache/apktool -maxdepth 1 -type f \( -name 'java-*' -o -name 'recovery-*' \) -printf '%P\0'
-                } | sort -zu | tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-built-shared.tar.zst"
-                gh release upload build-cache "$RUNNER_TEMP/apktool-built-shared.tar.zst" --clobber
-                # Decoded cache: only upload when a brand-new decode ran or the shared archive doesn't exist yet.
-                if [ -f out/cache/apktool/.decoded-dirty ] || ! grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
-                  if find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' | grep -q .; then
-                    find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' -printf '%P\0' |
-                      tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-decoded-shared.tar.zst"
-                    gh release upload build-cache "$RUNNER_TEMP/apktool-decoded-shared.tar.zst" --clobber
-                  fi
+          SEED_APKTOOL=false
+          if [ "$ONIGIRI_DRY_RUN" != true ] || ! grep -qxF "apktool-built-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+            SEED_APKTOOL=true
+          fi
+          if [ "$SEED_APKTOOL" = true ] && [ "$MODEL" = SM-F731B ] && [ -d out/cache/apktool ]; then
+            (
+              set -eo pipefail
+              # Built cache: recipe-*, built-* used this run, plus java-* and recovery-*.
+              {
+                find out/cache/apktool -maxdepth 1 -type f \( -name 'recipe-*' -o -name 'built-*' \) -newer "$RUNNER_TEMP/build-start" -printf '%P\0'
+                find out/cache/apktool -maxdepth 1 -type f \( -name 'java-*' -o -name 'recovery-*' \) -printf '%P\0'
+              } | sort -zu | tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-built-shared.tar.zst"
+              gh release upload build-cache "$RUNNER_TEMP/apktool-built-shared.tar.zst" --clobber
+              # Decoded cache: only upload when a brand-new decode ran or the shared archive doesn't exist yet.
+              if [ -f out/cache/apktool/.decoded-dirty ] || ! grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+                if find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' | grep -q .; then
+                  find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' -printf '%P\0' |
+                    tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-decoded-shared.tar.zst"
+                  gh release upload build-cache "$RUNNER_TEMP/apktool-decoded-shared.tar.zst" --clobber
                 fi
-              ) > "$RUNNER_TEMP/cache.log" 2>&1 &
-              CACHE_PIDS+=("$!")
-            fi
-            if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$ONIGIRI_VENDOR_CACHE_OUT" ]; then
-              (
-                set -eo pipefail
-                tar -C "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")" -cf - vendor.img vendor.img.blocks |
-                  zstd -q -T0 -1 -o "$RUNNER_TEMP/$VENDOR_ASSET"
-                gh release upload build-cache "$RUNNER_TEMP/$VENDOR_ASSET" --clobber
-              ) > "$RUNNER_TEMP/vendor-cache.log" 2>&1 &
-              CACHE_PIDS+=("$!")
-            fi
+              fi
+            ) > "$RUNNER_TEMP/cache.log" 2>&1 &
+            CACHE_PIDS+=("$!")
+          fi
+          # vendor-$MODEL-$VENDORHASH.tar.zst is content-addressed by exact firmware+vendor inputs,
+          # so seeding a missing entry is always safe (never overwrites an existing cache).
+          if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$ONIGIRI_VENDOR_CACHE_OUT" ]; then
+            (
+              set -eo pipefail
+              tar -C "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")" -cf - vendor.img vendor.img.blocks |
+                zstd -q -T0 -1 -o "$RUNNER_TEMP/$VENDOR_ASSET"
+              gh release upload build-cache "$RUNNER_TEMP/$VENDOR_ASSET" --clobber
+            ) > "$RUNNER_TEMP/vendor-cache.log" 2>&1 &
+            CACHE_PIDS+=("$!")
           fi
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5'
           for PID in "${CACHE_PIDS[@]}"; do

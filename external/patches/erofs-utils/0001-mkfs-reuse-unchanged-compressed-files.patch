@@ -24,10 +24,10 @@ index 92c1467..da03dee 100644
  	char c_force_inodeversion;
  	char c_force_chunkformat;
 diff --git a/lib/compress.c b/lib/compress.c
-index cd6ef2f..e7e2c15 100644
+index cd6ef2f..1ef526e 100644
 --- a/lib/compress.c
 +++ b/lib/compress.c
-@@ -11,6 +11,7 @@
+@@ -11,9 +11,13 @@
  #ifdef EROFS_MT_ENABLED
  #include <pthread.h>
  #endif
@@ -35,7 +35,13 @@ index cd6ef2f..e7e2c15 100644
  #include <string.h>
  #include <stdlib.h>
  #include <unistd.h>
-@@ -61,6 +62,12 @@ struct z_erofs_compress_ictx {		/* inode context */
++#ifdef __linux__
++#include <sys/syscall.h>
++#endif
+ #include "erofs/print.h"
+ #include "erofs/cache.h"
+ #include "erofs/compress.h"
+@@ -61,6 +65,12 @@ struct z_erofs_compress_ictx {		/* inode context */
  	int nfini;
  
  	struct erofs_compress_work *mtworks;
@@ -48,7 +54,7 @@ index cd6ef2f..e7e2c15 100644
  #endif
  };
  
-@@ -116,6 +123,8 @@ static struct {
+@@ -116,6 +126,8 @@ static struct {
  #endif
  
  static bool z_erofs_mt_enabled;
@@ -57,7 +63,7 @@ index cd6ef2f..e7e2c15 100644
  
  #define Z_EROFS_LEGACY_MAP_HEADER_SIZE	Z_EROFS_FULL_INDEX_ALIGN(0)
  
-@@ -1401,14 +1410,312 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
+@@ -1401,14 +1413,325 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
  	return 0;
  }
  
@@ -272,9 +278,22 @@ index cd6ef2f..e7e2c15 100644
 +		return 0;
 +
 +	while (left && !z_erofs_reuse_sbi.bdev.ops && !dst_sbi->bdev.ops) {
-+		ssize_t n = erofs_copy_file_range(z_erofs_reuse_sbi.bdev.fd,
-+						  &off_in, dst_sbi->bdev.fd,
-+						  &off_out, left);
++		ssize_t n;
++#if defined(__linux__) && defined(SYS_copy_file_range)
++		loff_t in_pos = (loff_t)off_in;
++		loff_t out_pos = (loff_t)off_out;
++
++		n = syscall(SYS_copy_file_range, z_erofs_reuse_sbi.bdev.fd,
++			    &in_pos, dst_sbi->bdev.fd, &out_pos, left, 0U);
++		if (n > 0) {
++			off_in = (u64)in_pos;
++			off_out = (u64)out_pos;
++		}
++#else
++		n = erofs_copy_file_range(z_erofs_reuse_sbi.bdev.fd,
++					  &off_in, dst_sbi->bdev.fd,
++					  &off_out, left);
++#endif
 +		if (n <= 0)
 +			break;
 +		left -= (size_t)n;
@@ -371,7 +390,7 @@ index cd6ef2f..e7e2c15 100644
  	pthread_mutex_lock(&ictx->mutex);
  	while (ictx->nfini < ictx->seg_num)
  		pthread_cond_wait(&ictx->cond, &ictx->mutex);
-@@ -1544,6 +1851,10 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1544,6 +1867,10 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	init_list_head(&ictx->extents);
  	ictx->fix_dedupedfrag = false;
  	ictx->fragemitted = false;
@@ -382,7 +401,7 @@ index cd6ef2f..e7e2c15 100644
  
  	if (cfg.c_all_fragments && !erofs_is_packed_inode(inode) &&
  	    !inode->fragment_size) {
-@@ -1553,9 +1864,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1553,9 +1880,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	}
  #ifdef EROFS_MT_ENABLED
  	if (ictx != &g_ictx) {
@@ -397,7 +416,7 @@ index cd6ef2f..e7e2c15 100644
  	}
  #endif
  	return ictx;
-@@ -1843,6 +2156,57 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
+@@ -1843,6 +2172,57 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
  	return 0;
  }
  
@@ -495,9 +514,3 @@ index cad87de..9e5c186 100644
  	z_erofs_compress_exit();
  	z_erofs_dedupe_exit();
  	blklst = erofs_blocklist_close();
-diff --git a/src/selinux b/src/selinux
---- a/src/selinux
-+++ b/src/selinux
-@@ -1 +1 @@
--Subproject commit befd9372d7a3afa73011455a6ec00da17cfcf6ea
-+Subproject commit befd9372d7a3afa73011455a6ec00da17cfcf6ea-dirty

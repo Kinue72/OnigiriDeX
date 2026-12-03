@@ -51,24 +51,38 @@ def _install_perf_hooks():
         blocksize = getattr(self, "blocksize", None)
         if simg_f is not None and offset_map is not None and blocksize and hasattr(ranges, "data"):
             try:
+                import bisect
                 fd = simg_f.fileno()
-                # Check simple contiguous-raw chunks (as sparse_image.py wrap writes them).
-                # offset_map entries are (chunk_idx, start_blk, len_blks, file_pos, fill_data).
+                # AOSP sparse_img.py stores 4-tuples (start_blk, len_blks, file_pos, fill_data);
+                # some forks prepend chunk_idx (5-tuples). Normalize both.
+                def _entry(item):
+                    return item[1:] if len(item) == 5 else item
+
+                starts = getattr(self, "_onigiri_map_starts", None)
+                if starts is None or len(starts) != len(offset_map):
+                    starts = [_entry(item)[0] for item in offset_map]
+                    self._onigiri_map_starts = starts
                 sha = hashlib.sha1()
                 chunk_bytes = 8 << 20
                 data_pairs = ranges.data
-                map_idx = 0
                 map_len = len(offset_map)
                 ok = True
                 for i in range(0, len(data_pairs), 2):
                     s, e = data_pairs[i], data_pairs[i + 1]
+                    map_idx = max(0, bisect.bisect_right(starts, s) - 1)
                     while s < e:
-                        while map_idx < map_len and offset_map[map_idx][1] + offset_map[map_idx][2] <= s:
+                        while map_idx < map_len:
+                            m_start, m_len, fpos, fill = _entry(offset_map[map_idx])
+                            if m_start + m_len > s:
+                                break
                             map_idx += 1
-                        if map_idx >= map_len or offset_map[map_idx][1] > s:
+                        if map_idx >= map_len:
                             ok = False
                             break
-                        _, m_start, m_len, fpos, fill = offset_map[map_idx]
+                        m_start, m_len, fpos, fill = _entry(offset_map[map_idx])
+                        if m_start > s:
+                            ok = False
+                            break
                         take = min(e, m_start + m_len) - s
                         if fpos is not None:
                             off = fpos + (s - m_start) * blocksize

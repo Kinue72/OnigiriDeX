@@ -265,11 +265,12 @@ class TestOtaReleasetoolsFastSha1(unittest.TestCase):
                     self.data = tuple(data)
 
             class DummySparseImage:
-                def __init__(self, path):
+                def __init__(self, path, tuple5=False):
                     self.simg_f = open(path, "rb")
                     self.blocksize = sparse_image.BLOCK
                     # sparse_wrap places all data in one RAW chunk starting at byte 4096.
-                    self.offset_map = [(0, 0, 10, sparse_image.BLOCK, None)]
+                    # AOSP sparse_img uses 4-tuples (start_blk, len_blks, file_pos, fill_data).
+                    self.offset_map = [(0, 0, 10, sparse_image.BLOCK, None)] if tuple5 else [(0, 10, sparse_image.BLOCK, None)]
 
                 def RangeSha1(self, ranges):
                     raise AssertionError("slow fallback should not be needed")
@@ -293,8 +294,8 @@ class TestOtaReleasetoolsFastSha1(unittest.TestCase):
             sys.modules.pop("ota_releasetools", None)
             try:
                 import ota_releasetools  # noqa: F401
-                src_img = DummySparseImage(sp_path)
-                tgt_img = DummySparseImage(sp_path)
+                src_img = DummySparseImage(sp_path, tuple5=False)
+                tgt_img = DummySparseImage(sp_path, tuple5=True)
                 try:
                     DummyBID(tgt_img, src_img)
                     r = DummyRange((1, 4, 7, 10))
