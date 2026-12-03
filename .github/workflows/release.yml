@@ -118,14 +118,15 @@ jobs:
           fi
 
       # A candidate must not start while an earlier tag release's async odin_ap is still attaching
-      # its Odin APs to releases/latest, or it could build without an OTA base. Exclude runs for
-      # this same GITHUB_SHA so pushing main and its tag together never deadlocks with Wait for candidate.
+      # its Odin APs to releases/latest, or it could build without an OTA base. Match only
+      # in_progress runs for a different SHA so neither a same-SHA tag nor a tag queued behind it
+      # in the release concurrency group can deadlock with Wait for the candidate.
       - name: Wait for active release
         if: steps.preflight.outputs.ready != 'false' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
         run: |
           RUN="$(gh run list --workflow release.yml --event push \
             --json databaseId,status,headBranch,headSha | \
-            jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.status != "completed" and .headBranch != "main" and .headSha != $sha)][0].databaseId // empty')" || RUN=""
+            jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.status == "in_progress" and .headBranch != "main" and .headSha != $sha)][0].databaseId // empty')" || RUN=""
           if [ -n "$RUN" ]; then
             echo "Waiting for active tag release run $RUN to finish attaching Odin APs"
             while STATUS="$(gh run view "$RUN" --json status --jq .status)" && [ "$STATUS" != completed ]; do
@@ -178,13 +179,17 @@ jobs:
           fi
           # Pin build timestamp and pre-publish previous tag once so build (--images-only) and
           # async odin_ap produce 100% byte-identical images and reuse the same base release.
-          # Only HTTP 404 (no published release yet) maps to "none"; real API errors fail loudly.
+          # Only query when actually building (never after promoting a candidate); only HTTP 404
+          # maps to "none", while real API errors fail loudly.
           BUILD_TIMESTAMP="$(date +%s)"
-          if ! PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/prev.err")"; then
-            grep -q "HTTP 404" "$RUNNER_TEMP/prev.err" || { cat "$RUNNER_TEMP/prev.err" >&2; exit 1; }
-            PREVIOUS_TAG="none"
+          PREVIOUS_TAG="none"
+          if [ "$BUILD" = true ]; then
+            if ! PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/prev.err")"; then
+              grep -q "HTTP 404" "$RUNNER_TEMP/prev.err" || { cat "$RUNNER_TEMP/prev.err" >&2; exit 1; }
+              PREVIOUS_TAG="none"
+            fi
+            [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG="none"
           fi
-          [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG="none"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "need_ap=$NEED_AP" >> "$GITHUB_OUTPUT"
@@ -615,6 +620,7 @@ jobs:
           name: image-hashes-${{ matrix.model }}
           path: out/image-hashes.sha256
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
 
       # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away.
@@ -913,10 +919,13 @@ jobs:
             onigiri release --publish "$RELEASE_TAG"
           fi
 
-  # A run that failed or was cancelled leaves its draft behind: remove it, never a published release.
+  # A run that failed before the AP stage, was cancelled, or failed a dry run leaves an unusable
+  # draft behind: remove it (never a published release). When a non-dry run fails in odin_ap or
+  # finalize_ap after build/check/publish succeeded, preserve the draft so "Re-run failed jobs"
+  # can retry AP attachment and finalization without rebuilding the OTAs.
   cleanup:
     needs: [setup, check, build, publish, odin_ap, finalize_ap]
-    if: ${{ failure() || cancelled() }}
+    if: ${{ cancelled() || (failure() && (needs.setup.outputs.mode == 'dry-run' || needs.setup.result != 'success' || needs.check.result != 'success' || needs.build.result != 'success' || (needs.publish.result != 'success' && needs.publish.result != 'skipped'))) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Delete the draft

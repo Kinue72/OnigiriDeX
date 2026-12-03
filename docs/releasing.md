@@ -76,14 +76,21 @@ the same way:
    - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
      its notes, its files), which also marks the model complete in the draft;
 3. for a tag, `publish` runs immediately after the checks and every model's OTA (`scripts/release.sh
-   --publish`): it writes `version.txt` and `update.json` for all models, checks that every OTA
-   arrived, removes the state files and makes the release public so phones get the OTA right away;
-4. non-blocking background `odin_ap` + `finalize_ap` jobs then pack and upload each model's full
-   8.5 GB Odin AP (split into parts under GitHub's 2 GiB asset limit, with its `.sha256`) via
-   `scripts/release.sh --attach-ap` and `--finalize-ap`, updating the published release's notes with
-   the AP join instructions (or, for a candidate, folding them into `state-<model>.tar` and
-   marking the draft `--ready` so a tag can take both OTAs and APs at once). If a job fails before
-   publishing, the draft is deleted and nothing is published.
+   --publish`): when every model has at least one OTA package, it writes `version.txt` and
+   `update.json`, checks that every OTA arrived, removes the state files and makes the release
+   public so phones get the OTA right away (leaving a placeholder in the notes for each model's
+   Odin AP). If any model is AP-only (a first release, or an OTA over the 400 MB `/cache` limit),
+   publishing is deferred until step 4 finishes attaching the Odin APs;
+4. non-blocking background `odin_ap` + `finalize_ap` jobs then rebuild with the same pinned
+   timestamp and previous-release base, verify all 13 partition/boot images byte-for-byte against
+   the `image-hashes-<model>` SHA-256 manifest from step 2 (retained 14 days), pack and upload each
+   model's full 8.5 GB Odin AP (split into parts under GitHub's 2 GiB asset limit, with `.sha256`
+   uploaded last as the completion marker) via `scripts/release.sh --attach-ap` and `--finalize-ap`,
+   and update the published release's notes (or, for a candidate or deferred AP-only draft, fold
+   them into `state-<model>.tar` and mark the draft `--ready` or publish it). If a job fails before
+   step 4, the draft is deleted and nothing is published; if `odin_ap` or `finalize_ap` fails, the
+   draft (or published placeholder) is preserved and later builds refuse to proceed until you click
+   **Re-run failed jobs** within the 14-day manifest retention window.
 
 Only tags publish. A push to main without the signing key secret builds no candidate and says so
 in a warning; the tag is where a missing secret stops the release. (A push to main while the

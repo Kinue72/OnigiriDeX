@@ -309,6 +309,12 @@ with open(sys.argv[1], "rb") as source:
                     raise SystemExit("The AP changed while it was being split")
                 offset += copied
 PY
+    # Clear any stale completion marker from an earlier failed attempt before replacing AP parts
+    # so readers never observe .0 + .sha256 while parts are being re-uploaded.
+    RETRY gh release view "$TARGET_REL" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/existing-assets"
+    if grep -qxF "$AP_NAME.sha256" "$WORK/existing-assets"; then
+        RETRY gh release delete-asset "$TARGET_REL" "$AP_NAME.sha256" --repo "$REPO" --yes
+    fi
     PARTS=("$WORK/$AP_NAME".[0-9])
     for PART in "${PARTS[@]}"; do
         UPLOAD_LOGS+=("$WORK/upload-$(basename "$PART").log")
@@ -563,8 +569,8 @@ FINALIZE_AP()
 {
     local FILE MODEL MODELS IS_DRAFT AP_COUNT=0
     WORK_DIR_FOR_STEP
-    IS_DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
-    gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/draft"
+    IS_DRAFT="$(RETRY gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
+    RETRY gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/draft"
     if grep -q '^state-ap-.*\.tar$' "$WORK/draft"; then
         RETRY gh release download "$TAG" --repo "$REPO" --pattern 'state-ap-*.tar' --clobber --dir "$WORK"
         for FILE in "$WORK"/state-ap-*.tar; do
