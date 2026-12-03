@@ -148,6 +148,12 @@ jobs:
           # Which signing keys and keybox this run builds with: a candidate made with others is
           # not for its tag. The model jobs fetch the keybox again and stop unless it is this one.
           SECRETS="$( (echo "$KEYS"; cat "$RUNNER_TEMP/keybox.xml") | sha256sum | cut -c1-16)"
+          # Encrypt the exact keybox fetched in setup with ONIGIRI_SIGNING_KEYS so async odin_ap
+          # retries never break if the mirror rotates keybox.xml during the 14-day recovery window,
+          # while never storing plaintext keybox material in workflow artifacts.
+          KEYBOX_PASS="$(printf '%s' "$KEYS" | sha256sum | cut -d' ' -f1)" \
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+              -in "$RUNNER_TEMP/keybox.xml" -out "$RUNNER_TEMP/keybox.enc" -pass env:KEYBOX_PASS
           echo "secrets=$SECRETS" >> "$GITHUB_OUTPUT"
 
       # A tag takes its commit's candidate when there is one.
@@ -195,6 +201,16 @@ jobs:
           echo "need_ap=$NEED_AP" >> "$GITHUB_OUTPUT"
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           echo "previous_tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload encrypted keybox
+        if: steps.mode.outputs.need_ap == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keybox-enc
+          path: ${{ runner.temp }}/keybox.enc
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       - name: Versions
         id: versions
@@ -738,6 +754,12 @@ jobs:
           name: image-hashes-${{ matrix.model }}
           path: ${{ runner.temp }}/image-hashes
 
+      - name: Download encrypted keybox
+        uses: actions/download-artifact@v4
+        with:
+          name: keybox-enc
+          path: ${{ runner.temp }}/keybox
+
       - name: Disk
         run: |
           nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
@@ -753,14 +775,18 @@ jobs:
       - name: Signing keys and keybox
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
-          TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
           SECRETS: ${{ needs.setup.outputs.secrets }}
         run: |
           set -o pipefail
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
-          python3 scripts/fetch_keybox.py onigiri/mods/essential/tee-keybox.xml
+          # Decrypt the exact keybox fetched in setup (encrypted with ONIGIRI_SIGNING_KEYS) so
+          # odin_ap retries remain byte-identical even if the public mirror rotates its keybox.
+          umask 077
+          KEYBOX_PASS="$(printf '%s' "$KEYS" | sha256sum | cut -d' ' -f1)" \
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+              -in "$RUNNER_TEMP/keybox/keybox.enc" -out onigiri/mods/essential/tee-keybox.xml -pass env:KEYBOX_PASS
           HASH="$( (echo "$KEYS"; cat onigiri/mods/essential/tee-keybox.xml) | sha256sum | cut -c1-16)"
-          [ "$HASH" = "$SECRETS" ] || { echo "::error::The mirror replaced the keybox during this run: re-run all jobs."; exit 1; }
+          [ "$HASH" = "$SECRETS" ] || { echo "::error::Decrypted keybox does not match setup secrets hash."; exit 1; }
 
       - name: Build and attach Odin AP
         env:
@@ -916,6 +942,15 @@ jobs:
           if [ "$MODE" = candidate ]; then
             onigiri release --ready "$RELEASE_TAG"
           elif [ "$MODE" = release ] && [ "$PUBLISHED" = false ]; then
+            CURRENT_LATEST="none"
+            if ! CURRENT_LATEST="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/latest.err")"; then
+              grep -q "HTTP 404" "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+              CURRENT_LATEST="none"
+            fi
+            if [ "$CURRENT_LATEST" != "$RELEASE_TAG" ] && [ "$CURRENT_LATEST" != "$ONIGIRI_PREVIOUS_TAG" ]; then
+              echo "::error::Refusing to publish stale deferred release $RELEASE_TAG: releases/latest changed from $ONIGIRI_PREVIOUS_TAG to $CURRENT_LATEST."
+              exit 1
+            fi
             onigiri release --publish "$RELEASE_TAG"
           fi
 

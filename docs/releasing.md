@@ -82,15 +82,20 @@ the same way:
    Odin AP). If any model is AP-only (a first release, or an OTA over the 400 MB `/cache` limit),
    publishing is deferred until step 4 finishes attaching the Odin APs;
 4. non-blocking background `odin_ap` + `finalize_ap` jobs then rebuild with the same pinned
-   timestamp and previous-release base, verify all 13 partition/boot images byte-for-byte against
-   the `image-hashes-<model>` SHA-256 manifest from step 2 (retained 14 days), pack and upload each
-   model's full 8.5 GB Odin AP (split into parts under GitHub's 2 GiB asset limit, with `.sha256`
-   uploaded last as the completion marker) via `scripts/release.sh --attach-ap` and `--finalize-ap`,
-   and update the published release's notes (or, for a candidate or deferred AP-only draft, fold
-   them into `state-<model>.tar` and mark the draft `--ready` or publish it). If a job fails before
-   step 4, the draft is deleted and nothing is published; if `odin_ap` or `finalize_ap` fails, the
-   draft (or published placeholder) is preserved and later builds refuse to proceed until you click
-   **Re-run failed jobs** within the 14-day manifest retention window.
+   timestamp, previous-release base, and keybox (passed encrypted with `ONIGIRI_SIGNING_KEYS` as a
+   14-day artifact so mirror keybox rotation cannot break retries), verify all 13 partition/boot
+   images byte-for-byte against the `image-hashes-<model>` SHA-256 manifest from step 2 (retained
+   14 days), pack and upload each model's full 8.5 GB Odin AP (split into parts under GitHub's
+   2 GiB asset limit, with `.sha256` uploaded last as the completion marker) via
+   `scripts/release.sh --attach-ap` and `--finalize-ap`, and update the published release's notes
+   (or, for a candidate or deferred AP-only draft, fold them into `state-final-<model>.tar` and
+   mark the draft `--ready` or publish it if `releases/latest` has not moved on). If a job fails
+   before step 4, the draft is deleted and nothing is published; if `odin_ap` or `finalize_ap`
+   fails, the draft (or published placeholder) is preserved so you can click **Re-run failed jobs**
+   within the 14-day artifact retention window. While a published release still carries an AP
+   placeholder, later builds refuse to proceed without its OTA base; if recovery happens after the
+   14-day artifact window expires, remove the `<!-- AP_NOTES:<model> -->` placeholder from the
+   release notes so subsequent releases treat that model as AP-only.
 
 Only tags publish. A push to main without the signing key secret builds no candidate and says so
 in a warning; the tag is where a missing secret stops the release. (A push to main while the

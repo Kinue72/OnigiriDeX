@@ -101,10 +101,20 @@ WORK_DIR_FOR_STEP()
 LOAD_STATE()
 {
     local FILE
-    gh release view "$1" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/draft"
+    RETRY gh release view "$1" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/draft"
     grep -q '^state-.*\.tar$' "$WORK/draft" || return 0
     RETRY gh release download "$1" --repo "$REPO" --pattern 'state-*.tar' --clobber --dir "$WORK"
+    # Extract base state first, then overlay state-final-*.tar so folded AP state overrides base
+    # OTA state without ever clobbering state-<model>.tar on the draft.
     for FILE in "$WORK"/state-*.tar; do
+        [ -f "$FILE" ] || continue
+        case "$(basename "$FILE")" in
+            state-final-*.tar) continue ;;
+        esac
+        tar -xf "$FILE" -C "$STATE"
+    done
+    for FILE in "$WORK"/state-final-*.tar; do
+        [ -f "$FILE" ] || continue
         tar -xf "$FILE" -C "$STATE"
     done
 }
@@ -639,8 +649,8 @@ pat = re.compile(rf"<!-- AP_NOTES:{re.escape(model)} -->.*?<!-- /AP_NOTES:{re.es
 updated = pat.sub(lambda _: ap_block, notes) if pat.search(notes) else notes + "\n" + ap_block + "\n"
 notes_p.write_text(updated)
 PY
-            tar -cf "$WORK/state-$MODEL.tar" -C "$STATE" "$MODEL.updates.json" "$MODEL.notes.md" "$MODEL.assets" "$MODEL.previous"
-            RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-$MODEL.tar"
+            tar -cf "$WORK/state-final-$MODEL.tar" -C "$STATE" "$MODEL.updates.json" "$MODEL.notes.md" "$MODEL.assets" "$MODEL.previous"
+            RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-final-$MODEL.tar"
         done
     else
         # Published release: replace the AP placeholder blocks in the live release body.
@@ -675,8 +685,21 @@ PY
 PUBLISH()
 {
     local DRAFT="${1:-$TAG}"
-    local MODEL MODELS FILE OLDER
+    local MODEL MODELS FILE OLDER IS_DRAFT
     WORK_DIR_FOR_STEP
+    if [ "${ONIGIRI_DRY_RUN:-}" != true ] && [ "$DRAFT" = "$TAG" ]; then
+        IS_DRAFT="$(RETRY gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
+        if [ "$IS_DRAFT" = false ]; then
+            # Retry after --draft=false already succeeded: finish removing any leftover state-*.tar.
+            RETRY gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/leftover"
+            while IFS= read -r FILE; do
+                [[ "$FILE" == state-*.tar ]] || continue
+                RETRY gh release delete-asset "$TAG" "$FILE" --repo "$REPO" --yes
+            done < "$WORK/leftover"
+            echo "- Release $TAG already published; cleaned up any leftover state files"
+            return 0
+        fi
+    fi
     LOAD_STATE "$DRAFT"
     if ! ls "$STATE"/*.assets > /dev/null 2>&1; then
         echo "No model has been released for $DRAFT yet (release --model)." >&2
@@ -726,12 +749,15 @@ PUBLISH()
             gh release delete-asset "$DRAFT" state-ready.tar --repo "$REPO" --yes
             rm -f "$WORK/state-ready.tar"
         fi
-        # The state has done its job; nothing but the release's own files goes public.
-        for FILE in "$WORK"/state-*.tar; do
-            gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
-        done
+        # Publish before removing state-*.tar so a failed publish preserves all draft state for
+        # retries; if asset cleanup fails partway through, a retry hits the already-published path
+        # above and finishes removing leftover state-*.tar files.
         RETRY gh release edit "$DRAFT" --repo "$REPO" --tag "$TAG" --title "Onigiri $TAG" --draft=false --latest \
             --notes-file "$WORK/body.md"
+        for FILE in "$WORK"/state-*.tar; do
+            [ -f "$FILE" ] || continue
+            RETRY gh release delete-asset "$DRAFT" "$(basename "$FILE")" --repo "$REPO" --yes
+        done
         echo "- Released $TAG ($ROM_VERSION: $(cd "$STATE" && ls -- *.assets | sed 's/\.assets$//' | xargs))"
         # Ready candidates were made to update the release before this one. The release is out:
         # one that won't go is only left behind, and never taken (its OTAs start too early). A
