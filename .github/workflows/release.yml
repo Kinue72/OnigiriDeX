@@ -95,7 +95,8 @@ jobs:
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             ASSETS="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json assets --jq '.assets[].name')"
             if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ] && [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ] &&
-                grep -q '^state-.*\.tar$' <<< "$ASSETS" && ! grep -q '^state-ap-.*\.tar$' <<< "$ASSETS"; then
+                grep -q '^state-.*\.tar$' <<< "$ASSETS" && ! grep -q '^state-ap-.*\.tar$' <<< "$ASSETS" &&
+                ! gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json body --jq .body | grep -q 'will attach to this release shortly'; then
               echo "Release $RELEASE_TAG is already published with leftover state files; routing retry to cleanup."
               echo "cleanup_only=true" >> "$GITHUB_OUTPUT"
             else
@@ -953,18 +954,6 @@ jobs:
           if [ "$MODE" = candidate ]; then
             onigiri release --ready "$RELEASE_TAG"
           elif [ "$MODE" = release ] && [ "$PUBLISHED" = false ]; then
-            IS_DRAFT="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq .isDraft)"
-            if [ "$IS_DRAFT" = true ]; then
-              CURRENT_LATEST="none"
-              if ! CURRENT_LATEST="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/latest.err")"; then
-                grep -q "HTTP 404" "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
-                CURRENT_LATEST="none"
-              fi
-              if [ "$CURRENT_LATEST" != "$ONIGIRI_PREVIOUS_TAG" ]; then
-                echo "::error::Refusing to publish stale deferred release $RELEASE_TAG: releases/latest changed from $ONIGIRI_PREVIOUS_TAG to $CURRENT_LATEST."
-                exit 1
-              fi
-            fi
             onigiri release --publish "$RELEASE_TAG"
           fi
 

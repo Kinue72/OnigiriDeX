@@ -77,9 +77,9 @@ the same way:
      its notes, its files), which also marks the model complete in the draft;
 3. for a tag, `publish` runs immediately after the checks and every model's OTA (`scripts/release.sh
    --publish`): when every model has at least one OTA package, it writes `version.txt` and
-   `update.json`, checks that every OTA arrived, removes the state files and makes the release
-   public so phones get the OTA right away (leaving a placeholder in the notes for each model's
-   Odin AP). If any model is AP-only (a first release, or an OTA over the 400 MB `/cache` limit),
+   `update.json`, checks that every OTA arrived, makes the release public so phones get the OTA
+   right away (leaving a placeholder in the notes for each model's Odin AP), and then removes the
+   state files. If any model is AP-only (a first release, or an OTA over the 400 MB `/cache` limit),
    publishing is deferred until step 4 finishes attaching the Odin APs;
 4. non-blocking background `odin_ap` + `finalize_ap` jobs then rebuild with the same pinned
    timestamp, previous-release base, and keybox (passed encrypted with `ONIGIRI_SIGNING_KEYS` as a
@@ -92,8 +92,9 @@ the same way:
    mark the draft `--ready` or publish it if `releases/latest` has not moved on). If a job fails
    before step 3, the draft is deleted and nothing is published; if `publish`, `odin_ap`, or
    `finalize_ap` fails, the draft (or published placeholder) is preserved so you can click
-   **Re-run failed jobs** within the 14-day artifact retention window (provided
-   `ONIGIRI_SIGNING_KEYS` has not been rotated). While a published release still carries an AP
+   **Re-run failed jobs** (not **Re-run all jobs**) within the 14-day artifact retention window
+   (provided `ONIGIRI_SIGNING_KEYS` has not been rotated; delete an unretryable draft by hand if
+   abandoning it). While a published release still carries an AP
    placeholder, later builds refuse to proceed without its OTA base; if recovery happens after the
    14-day artifact window expires, remove the `<!-- AP_NOTES:<model> -->` placeholder from the
    release notes so subsequent releases treat that model as AP-only.

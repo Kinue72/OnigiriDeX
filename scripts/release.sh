@@ -689,7 +689,7 @@ PY
 PUBLISH()
 {
     local DRAFT="${1:-$TAG}"
-    local MODEL MODELS FILE OLDER IS_DRAFT
+    local MODEL MODELS FILE OLDER IS_DRAFT CURRENT_LATEST=""
     WORK_DIR_FOR_STEP
     if [ "${ONIGIRI_DRY_RUN:-}" != true ] && [ "$DRAFT" = "$TAG" ]; then
         IS_DRAFT="$(RETRY gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
@@ -744,6 +744,18 @@ PUBLISH()
             gh release delete "$DRAFT" --repo "$REPO" --yes
         fi
     else
+        # Verify releases/latest has not moved on since this run's OTA base was pinned (prevents a
+        # retried publish or deferred finalize_ap from superseding a newer tag with --latest).
+        if [ "${ONIGIRI_PREVIOUS_TAG+x}" = x ]; then
+            if ! CURRENT_LATEST="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2> "$WORK/latest.err")"; then
+                grep -q "HTTP 404" "$WORK/latest.err" || { cat "$WORK/latest.err" >&2; exit 1; }
+                CURRENT_LATEST=""
+            fi
+            if [ "$CURRENT_LATEST" != "$PREVIOUS_TAG" ]; then
+                echo "Refusing to publish stale release $TAG: releases/latest changed from ${PREVIOUS_TAG:-none} to ${CURRENT_LATEST:-none}." >&2
+                exit 1
+            fi
+        fi
         # A candidate takes the tag's name, still a draft, so no run finds it as a candidate any
         # more. Then its ready mark has to go, and this stops if it is gone: another run removed
         # it to delete the candidate (REMOVE_DRAFT).
