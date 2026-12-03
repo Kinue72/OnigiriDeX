@@ -216,6 +216,7 @@ PREVIOUS_AP()
                 END { exit(found ? 0 : 1) }
             ' "$WORK/previous_body.md"; then
             echo "Previous release $PREVIOUS_TAG still has an unfinished Odin AP for $1: refusing to build without an OTA base." >&2
+            echo "Re-run failed jobs on that workflow within the 14-day artifact window, or remove the <!-- AP_NOTES:$1 --> placeholder from the release notes to treat $1 as AP-only." >&2
             exit 1
         fi
         return 1

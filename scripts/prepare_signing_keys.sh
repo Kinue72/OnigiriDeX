@@ -36,6 +36,7 @@ PREPARE_KEY()
     mv "$STAGE/certificate.pem" "$CERT"
     chmod 644 "$CERT"
     rm -rf "$STAGE"
+    echo "warning: generated new Onigiri $1 signing key pair in security/; back it up and reuse it for future updates (existing installs refuse mismatched keys; losing the OTA key requires reflashing recovery with Odin)." >&2
 }
 
 PREPARE_KEY platform 4096 /CN=Onigiri/

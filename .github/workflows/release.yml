@@ -1,7 +1,8 @@
 # Builds every Flip5 model's AP and OTAs and publishes them as a release (scripts/release.sh).
 # One AP per model in onigiri/configs/firmware.json, each on its own runner, uploaded with its
-# OTAs to a draft release, which phones can't see. Setup (firmware draft release, signing key
-# secret) is in docs/releasing.md.
+# OTAs to a draft release, which phones can't see. Requires ONIGIRI_SIGNING_KEYS secret (flat
+# tar.gz via `tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8
+# onigiri_ota.x509.pem | base64 -w0`) and the private "firmware" draft (scripts/upload_ci_firmware.sh).
 #
 # - A push to main builds that commit's release candidate: the draft candidate-<commit>, kept
 #   until a newer one replaces it or a release is published.
@@ -89,9 +90,9 @@ jobs:
             echo "::error::$1"
             exit 1
           }
-          [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (docs/releasing.md)."
+          [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem | base64 -w0 | gh secret set ONIGIRI_SIGNING_KEYS)."
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
-          [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
+          [ "$PARTS" -gt 0 ] || MISSING "The private 'firmware' draft release is missing onigiri-fw.tar.zst.* assets (run scripts/upload_ci_firmware.sh --all)."
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             ASSETS="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json assets --jq '.assets[].name')"
             BODY="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json body --jq .body)"
@@ -483,6 +484,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
+          for f in onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem; do
+            [ -f "security/$f" ] || { echo "::error::ONIGIRI_SIGNING_KEYS is missing $f at archive root (pack with tar -C security -cz ...)."; exit 1; }
+          done
           # The newest key the mirror has, unless TEE_KEYBOX pins one. Both are verified by
           # build_essential.py with the rules the device applies before either enters an image.
           python3 scripts/fetch_keybox.py onigiri/mods/essential/tee-keybox.xml
@@ -795,6 +799,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p security && echo "$KEYS" | base64 -d | tar -xz -C security
+          for f in onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem; do
+            [ -f "security/$f" ] || { echo "::error::ONIGIRI_SIGNING_KEYS is missing $f at archive root (pack with tar -C security -cz ...)."; exit 1; }
+          done
           # Decrypt the exact keybox fetched in setup (encrypted with ONIGIRI_SIGNING_KEYS) so
           # odin_ap retries remain byte-identical even if the public mirror rotates its keybox.
           umask 077

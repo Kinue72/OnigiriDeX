@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ota_manifest import manifest, updates  # noqa: E402
+from ota_manifest import HISTORY, manifest, notes, updates  # noqa: E402
 
 NOTES = """## What's Changed
 * feat(dex): record the DeX desktop. by @a in https://github.com/o/r/pull/1
@@ -37,6 +37,29 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([release["tag"] for release in result["releases"]], ["new", "old"])
         self.assertEqual(result["releases"][0]["new"], ["Record the DeX desktop"])
         self.assertEqual(result["releases"][0]["fixed"], ["Keep the cover awake"])
+
+    def test_history_is_capped_and_duplicate_tag_replaced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "notes.md").write_text("* perf: speed up OTA builds. by @a in https://github.com/o/r/pull/9\n")
+            prev = [{"tag": f"2026.10.{i:02d}"} for i in range(1, HISTORY + 5)]
+            prev.insert(2, {"tag": "2026.12.01"})
+            (root / "previous.json").write_text(json.dumps({"releases": prev}))
+            manifest(root / "update.json", "2026.12.01", "deadbee", root / "notes.md", root / "previous.json", [])
+            result = json.loads((root / "update.json").read_text())
+        self.assertEqual(len(result["releases"]), HISTORY)
+        self.assertEqual(result["releases"][0]["tag"], "2026.12.01")
+        self.assertEqual(result["releases"][0]["fixed"], ["Speed up OTA builds"])
+        self.assertEqual(sum(1 for r in result["releases"] if r["tag"] == "2026.12.01"), 1)
+
+    def test_notes_filters_non_user_pr_kinds(self):
+        parsed = notes(
+            "* feat!: Big change. by @a in https://github.com/o/r/pull/1\n"
+            "* docs: update readme by @a in https://github.com/o/r/pull/2\n"
+            "* chore(deps): bump tool by @a in https://github.com/o/r/pull/3\n"
+            "* Untyped user feature. by @a in https://github.com/o/r/pull/4\n"
+        )
+        self.assertEqual(parsed, {"new": ["Big change", "Untyped user feature"], "fixed": []})
 
 
 if __name__ == "__main__":
