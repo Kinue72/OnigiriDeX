@@ -90,9 +90,10 @@ the same way:
    `scripts/release.sh --attach-ap` and `--finalize-ap`, and update the published release's notes
    (or, for a candidate or deferred AP-only draft, fold them into `state-final-<model>.tar` and
    mark the draft `--ready` or publish it if `releases/latest` has not moved on). If a job fails
-   before step 4, the draft is deleted and nothing is published; if `odin_ap` or `finalize_ap`
-   fails, the draft (or published placeholder) is preserved so you can click **Re-run failed jobs**
-   within the 14-day artifact retention window. While a published release still carries an AP
+   before step 3, the draft is deleted and nothing is published; if `publish`, `odin_ap`, or
+   `finalize_ap` fails, the draft (or published placeholder) is preserved so you can click
+   **Re-run failed jobs** within the 14-day artifact retention window (provided
+   `ONIGIRI_SIGNING_KEYS` has not been rotated). While a published release still carries an AP
    placeholder, later builds refuse to proceed without its OTA base; if recovery happens after the
    14-day artifact window expires, remove the `<!-- AP_NOTES:<model> -->` placeholder from the
    release notes so subsequent releases treat that model as AP-only.

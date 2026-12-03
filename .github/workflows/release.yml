@@ -93,8 +93,15 @@ jobs:
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
           [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
-            echo "::error::Release $RELEASE_TAG already exists."
-            exit 1
+            ASSETS="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json assets --jq '.assets[].name')"
+            if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ] && [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ] &&
+                grep -q '^state-.*\.tar$' <<< "$ASSETS" && ! grep -q '^state-ap-.*\.tar$' <<< "$ASSETS"; then
+              echo "Release $RELEASE_TAG is already published with leftover state files; routing retry to cleanup."
+              echo "cleanup_only=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Release $RELEASE_TAG already exists."
+              exit 1
+            fi
           fi
 
       - uses: actions/checkout@v7
@@ -103,7 +110,7 @@ jobs:
       # head start on building again. Before the keybox is fetched, so the tag compares the key a
       # build would get when the wait is over.
       - name: Wait for the candidate
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: steps.preflight.outputs.cleanup_only != 'true' && github.event_name == 'push' && github.ref_type == 'tag'
         run: |
           RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
             --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')" || RUN=""
@@ -122,7 +129,7 @@ jobs:
       # in_progress runs for a different SHA so neither a same-SHA tag nor a tag queued behind it
       # in the release concurrency group can deadlock with Wait for the candidate.
       - name: Wait for active release
-        if: steps.preflight.outputs.ready != 'false' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
+        if: steps.preflight.outputs.ready != 'false' && steps.preflight.outputs.cleanup_only != 'true' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
         run: |
           RUN="$(gh run list --workflow release.yml --event push \
             --json databaseId,status,headBranch,headSha | \
@@ -138,7 +145,7 @@ jobs:
       # release before the caches are built, not after; the file is thrown away with the runner.
       - name: Keybox
         id: keybox
-        if: steps.preflight.outputs.ready != 'false'
+        if: steps.preflight.outputs.ready != 'false' && steps.preflight.outputs.cleanup_only != 'true'
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
           TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
@@ -169,7 +176,11 @@ jobs:
             dry-run-*) MODE=dry-run ;;
             *) MODE=release ;;
           esac
-          if [ "$MODE" = release ]; then
+          if [ "${{ steps.preflight.outputs.cleanup_only }}" = true ]; then
+            source ./buildenv.sh SM-F731B > /dev/null
+            onigiri release --publish "$RELEASE_TAG"
+            BUILD=false
+          elif [ "$MODE" = release ]; then
             source ./buildenv.sh SM-F731B > /dev/null
             CANDIDATE="$(scripts/release.sh --candidate)"
             if [ -n "$CANDIDATE" ]; then
@@ -942,25 +953,28 @@ jobs:
           if [ "$MODE" = candidate ]; then
             onigiri release --ready "$RELEASE_TAG"
           elif [ "$MODE" = release ] && [ "$PUBLISHED" = false ]; then
-            CURRENT_LATEST="none"
-            if ! CURRENT_LATEST="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/latest.err")"; then
-              grep -q "HTTP 404" "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            IS_DRAFT="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq .isDraft)"
+            if [ "$IS_DRAFT" = true ]; then
               CURRENT_LATEST="none"
-            fi
-            if [ "$CURRENT_LATEST" != "$RELEASE_TAG" ] && [ "$CURRENT_LATEST" != "$ONIGIRI_PREVIOUS_TAG" ]; then
-              echo "::error::Refusing to publish stale deferred release $RELEASE_TAG: releases/latest changed from $ONIGIRI_PREVIOUS_TAG to $CURRENT_LATEST."
-              exit 1
+              if ! CURRENT_LATEST="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/latest.err")"; then
+                grep -q "HTTP 404" "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+                CURRENT_LATEST="none"
+              fi
+              if [ "$CURRENT_LATEST" != "$ONIGIRI_PREVIOUS_TAG" ]; then
+                echo "::error::Refusing to publish stale deferred release $RELEASE_TAG: releases/latest changed from $ONIGIRI_PREVIOUS_TAG to $CURRENT_LATEST."
+                exit 1
+              fi
             fi
             onigiri release --publish "$RELEASE_TAG"
           fi
 
-  # A run that failed before the AP stage, was cancelled, or failed a dry run leaves an unusable
-  # draft behind: remove it (never a published release). When a non-dry run fails in odin_ap or
-  # finalize_ap after build/check/publish succeeded, preserve the draft so "Re-run failed jobs"
-  # can retry AP attachment and finalization without rebuilding the OTAs.
+  # A run that failed before publish, was cancelled, or failed a dry run leaves an unusable
+  # draft behind: remove it (never a published release). When a non-dry run fails in publish,
+  # odin_ap, or finalize_ap after setup/check/build succeeded, preserve the draft so "Re-run
+  # failed jobs" can retry publication, AP attachment, and finalization without rebuilding OTAs.
   cleanup:
     needs: [setup, check, build, publish, odin_ap, finalize_ap]
-    if: ${{ cancelled() || (failure() && (needs.setup.outputs.mode == 'dry-run' || needs.setup.result != 'success' || needs.check.result != 'success' || needs.build.result != 'success' || (needs.publish.result != 'success' && needs.publish.result != 'skipped'))) }}
+    if: ${{ cancelled() || (failure() && (needs.setup.outputs.mode == 'dry-run' || needs.setup.result != 'success' || needs.check.result != 'success' || needs.build.result != 'success')) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Delete the draft

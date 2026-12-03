@@ -532,6 +532,10 @@ CHECK_OTA_READY()
 {
     local MODEL MODELS
     WORK_DIR_FOR_STEP
+    if [ "${ONIGIRI_DRY_RUN:-}" != true ] &&
+            [ "$(RETRY gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)" = false ]; then
+        return 0
+    fi
     LOAD_STATE "$TAG"
     MODELS="$(MODELS)"
     for MODEL in $MODELS; do
@@ -573,7 +577,7 @@ ATTACH_AP()
 }
 
 # FINALIZE_AP: folds all attached state-ap-*.tar into TAG (updating release notes on a published
-# release, or updating state-<model>.tar on a candidate/deferred draft, or deleting a dry-run draft).
+# release, or writing state-final-<model>.tar on a candidate/deferred draft, or deleting a dry-run draft).
 # Idempotent across retries even if an earlier attempt partially deleted state-ap-*.tar.
 FINALIZE_AP()
 {
@@ -633,8 +637,8 @@ FINALIZE_AP()
     fi
 
     if [ "$IS_DRAFT" = true ]; then
-        # Candidate or deferred AP-only draft: fold AP notes & assets into state-<model>.tar
-        # idempotently (sort -u) so retries never create duplicate entries.
+        # Candidate or deferred AP-only draft: fold AP notes & assets into state-final-<model>.tar
+        # idempotently (sort -u) without clobbering state-<model>.tar so retries stay recoverable.
         for MODEL in $MODELS; do
             [ -f "$STATE/$MODEL.ap-assets" ] && [ -f "$STATE/$MODEL.assets" ] || continue
             { cat "$STATE/$MODEL.assets"; cat "$STATE/$MODEL.ap-assets"; } | sort -u > "$STATE/$MODEL.assets.new"
@@ -693,7 +697,7 @@ PUBLISH()
             # Retry after --draft=false already succeeded: finish removing any leftover state-*.tar.
             RETRY gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/leftover"
             while IFS= read -r FILE; do
-                [[ "$FILE" == state-*.tar ]] || continue
+                [[ "$FILE" == state-*.tar && "$FILE" != state-ap-*.tar ]] || continue
                 RETRY gh release delete-asset "$TAG" "$FILE" --repo "$REPO" --yes
             done < "$WORK/leftover"
             echo "- Release $TAG already published; cleaned up any leftover state files"
