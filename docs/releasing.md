@@ -66,21 +66,38 @@ the same way:
    the keybox, builds the tools and the kernel if their sources changed, and starts the draft. The
    checks from `check.yml` (shell, Python, patch and config checks, which also run on every pull
    request and push to main) run next to the build; publishing waits for them;
-2. one job per model, side by side. Each builds that model's AP, then runs
-   `scripts/release.sh --model`, which
-   - starts uploading the AP, split into parts under GitHub's 2 GiB asset limit, with its `.sha256`;
+2. one job per model, side by side (OTA-first). Each builds the model's raw partition images
+   (`build_odin --images-only`), then runs `scripts/release.sh --model-ota`, which
    - makes the model's OTA from the previous release's AP with `scripts/make_ota.sh` (Samsung's
      `ota_from_target_files`, from that model's firmware), when the previous release has one: a
      model's first release is AP only;
-   - chains it after each of the previous release's OTAs of that model, signs those and uploads
-     the OTAs;
+   - chains it after each of the previous release's OTAs of that model in parallel, signs those
+     and uploads the OTAs (~5–33 MB, without blocking on the 8.5 GB Odin AP);
    - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
      its notes, its files), which also marks the model complete in the draft;
-3. a last job, after the checks and every model: for a tag it runs `scripts/release.sh
-   --publish`, which writes `version.txt` and `update.json` for all models, checks that the
-   draft holds exactly the files the model jobs made, removes the state files and makes it
-   public; for a candidate it runs `--ready`, which marks the draft as one a tag can take. If a
-   job fails, the draft is deleted and nothing is published.
+3. for a tag, `publish` runs immediately after the checks and every model's OTA (`scripts/release.sh
+   --publish`): when every model has at least one OTA package, it writes `version.txt` and
+   `update.json`, checks that every OTA arrived, makes the release public so phones get the OTA
+   right away (leaving a placeholder in the notes for each model's Odin AP), and then removes the
+   state files. If any model is AP-only (a first release, or an OTA over the 400 MB `/cache` limit),
+   publishing is deferred until step 4 finishes attaching the Odin APs;
+4. non-blocking background `odin_ap` + `finalize_ap` jobs then rebuild with the same pinned
+   timestamp, previous-release base, and keybox (passed encrypted with `ONIGIRI_SIGNING_KEYS` as a
+   14-day artifact so mirror keybox rotation cannot break retries), verify all 13 partition/boot
+   images byte-for-byte against the `image-hashes-<model>` SHA-256 manifest from step 2 (retained
+   14 days), pack and upload each model's full 8.5 GB Odin AP (split into parts under GitHub's
+   2 GiB asset limit, with `.sha256` uploaded last as the completion marker) via
+   `scripts/release.sh --attach-ap` and `--finalize-ap`, and update the published release's notes
+   (or, for a candidate or deferred AP-only draft, fold them into `state-final-<model>.tar` and
+   mark the draft `--ready` or publish it if `releases/latest` has not moved on). If a job fails
+   before step 3, the draft is deleted and nothing is published; if `publish`, `odin_ap`, or
+   `finalize_ap` fails, the draft (or published placeholder) is preserved so you can click
+   **Re-run failed jobs** (not **Re-run all jobs**) within the 14-day artifact retention window
+   (provided `ONIGIRI_SIGNING_KEYS` has not been rotated; delete an unretryable draft by hand if
+   abandoning it). While a published release still carries an AP
+   placeholder, later builds refuse to proceed without its OTA base; if recovery happens after the
+   14-day artifact window expires, remove the `<!-- AP_NOTES:<model> -->` placeholder from the
+   release notes so subsequent releases treat that model as AP-only.
 
 Only tags publish. A push to main without the signing key secret builds no candidate and says so
 in a warning; the tag is where a missing secret stops the release. (A push to main while the
@@ -89,20 +106,28 @@ keybox mirror is down fails in setup, like any other run.)
 What keeps a build short:
 
 - The kernel (30 to 50 minutes on GitHub's runners), the build tools, the few files the ROM
-  build reads from the kernel tree and the image of the build environment are kept in the
-  private `build-cache` draft release under a hash of their sources and rebuilt only when those
-  change.
-- So is what `scripts/apktool.sh` decoded and built, per model (`apktool-<model>.tar.zst`): the
-  next build only decodes files it hasn't seen and only rebuilds the APKs and JARs whose patches
-  changed. Local builds keep the same cache in `out/cache/apktool`.
-- Release files are fetched in parallel ranges (`scripts/fetch_release.py`), and the previous
-  release's AP is unpacked straight from the download.
-- `out/` sits on XFS, where a copy shares its blocks: the work dir, the sparse images the OTA
-  generator wants and the AP's upload parts cost no copying.
-- The AP is written once and read back once: the partition images are compressed straight into
-  it, with no super image file in between (`scripts/odin_package.py`). On that pass, and when
-  the previous AP is unpacked, every block's hash is noted, so matching the two builds for the
-  OTA doesn't read 17 GB of images again.
+  build reads from the kernel tree, a slimmed runtime container (`.github/runtime.Dockerfile`),
+  slimmed parallel-sharded firmware (`scripts/slim_fw.py`, dropping unused Fold5/Flip5 partitions),
+  and unchanged per-model `vendor.img` images are kept in the private `build-cache` draft release
+  under a hash of their sources and rebuilt only when those change.
+- Shared recipe-keyed APK/JAR caches (`apktool-built-shared.tar.zst`, `scripts/apk_recipe.py`),
+  Java compilation caches (`BUILD_JAVA`) and cached `recovery.img` let unchanged APKs/JARs skip
+  decoding, patching, tree hashing and rebuilding completely; decoded smali
+  (`apktool-decoded-shared.tar.zst`) is only fetched on demand when an APK's inputs actually change.
+  Local builds keep the same cache in `out/cache/apktool`.
+- `mkfs.erofs --reuse-from` (`external/patches/erofs-utils/`) verifies unchanged files against the
+  previous release's partition images and reuses their exact `lz4hc,9` compressed blocks via
+  zero-copy `copy_file_range`, rebuilding `system.img` bit-for-bit identically in seconds instead
+  of minutes.
+- Release files are fetched in parallel ranges over persistent keep-alive connections
+  (`scripts/fetch_release.py`), the previous release's AP unpacks straight from the download while
+  firmware and `make_rom` run, and all AP upload parts upload in parallel (`scripts/release.sh`).
+- `out/` sits on XFS, where a copy shares its blocks: the work dir, reused EROFS extents, sparse
+  OTA wrappers and the AP's upload parts cost no copying.
+- The AP is written once with multithreaded `lz4 -T0` (`scripts/odin_package.py`) and read back
+  once with parallel md5/sha256 verification. Block hashes are computed asynchronously during pack
+  and unpack, and `scripts/ota_releasetools.py` accelerates `RangeSha1` and skips re-hashing
+  byte-identical partitions.
 - Only the OTA from the previous release is diffed; older builds get chained packages, which
   take seconds to make.
 

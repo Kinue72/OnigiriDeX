@@ -23,26 +23,35 @@ FILE=""
 INPUT_FILE=""
 OUTPUT_PATH=""
 
-# CACHE_KEY <text> <file>...: a hash of the text and the files' contents. This script, apktool and
-# the framework it resolves resources against are always part of it. The framework counts by what
-# is in it: apktool stamps the file with the time it was installed, so on a machine that installs
-# it again (every CI build) the file itself would never match.
+# Bump only when decode/build flags or output layout change in this script.
+APKTOOL_CACHE_VERSION="v1"
+
+# CACHE_KEY <text> <file>...: a hash of the text and the files' contents. The cache format version,
+# apktool and the framework it resolves resources against are always part of it. The framework
+# counts by what is in it: apktool stamps the file with the time it was installed, so on a machine
+# that installs it again (every CI build) the file itself would never match.
 CACHE_KEY()
 {
     local TEXT="$1"
-    local INPUT FRAMEWORK
+    local INPUT FRAMEWORK FW_HASH_FILE
     shift
-    set -- "$@" "${BASH_SOURCE[0]}" "$TOOLS_DIR/bin/apktool.jar"
+    set -- "$@" "$TOOLS_DIR/bin/apktool.jar"
     for INPUT in "$@"; do
         if [ ! -f "$INPUT" ]; then
             LOGE "File not found: ${INPUT//$SRC_DIR\//}"
             return 1
         fi
     done
-    FRAMEWORK="$(python3 -c 'import sys, zipfile
+    FW_HASH_FILE="$APKTOOL_TMP/framework-$FRAMEWORK_TAG.hash"
+    if [ -f "$FW_HASH_FILE" ]; then
+        FRAMEWORK="$(cat "$FW_HASH_FILE")"
+    else
+        FRAMEWORK="$(python3 -c 'import sys, zipfile
 print(sorted((entry.filename, entry.CRC, entry.file_size) for entry in zipfile.ZipFile(sys.argv[1]).infolist()))' \
-        "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk")" || return 1
-    { echo "$TEXT"; echo "$FRAMEWORK"; sha256sum "$@" | cut -d " " -f 1; } | sha256sum | cut -c1-40
+            "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk")" || return 1
+        printf '%s\n' "$FRAMEWORK" > "$FW_HASH_FILE.$$" && mv -f "$FW_HASH_FILE.$$" "$FW_HASH_FILE"
+    fi
+    { echo "$APKTOOL_CACHE_VERSION"; echo "$TEXT"; echo "$FRAMEWORK"; sha256sum "$@" | cut -d " " -f 1; } | sha256sum | cut -c1-40
 }
 
 BUILD()
@@ -68,6 +77,15 @@ BUILD()
             rm -f "$CACHED.$$"
         mv -f "$OUTPUT_PATH/dist/$FILE_NAME" "$INPUT_FILE" || exit 1
         rm -rf "$OUTPUT_PATH/build" && rm -rf "$OUTPUT_PATH/dist"
+    fi
+
+    if [ -f "$OUTPUT_PATH.recipe" ]; then
+        local RECIPE_CACHED
+        RECIPE_CACHED="$CACHE_DIR/recipe-$(cat "$OUTPUT_PATH.recipe")"
+        { cp --reflink=auto "$INPUT_FILE" "$RECIPE_CACHED.$$" && mv -f "$RECIPE_CACHED.$$" "$RECIPE_CACHED"; } ||
+            rm -f "$RECIPE_CACHED.$$"
+        touch "$RECIPE_CACHED" 2> /dev/null || true
+        rm -f "$OUTPUT_PATH.recipe"
     fi
 
     if [ -d "${INPUT_FILE%/*}/oat" ]; then
@@ -165,7 +183,8 @@ DECODE()
         fi
     fi
 
-    EVAL "set -o pipefail; tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" ||
+    EVAL "set -o pipefail; tar -C \"$OUTPUT_PATH\" -cf - . | zstd -q -T0 -3 -o \"$CACHED.$$\" && mv -f \"$CACHED.$$\" \"$CACHED\"" &&
+        touch "$CACHE_DIR/.decoded-dirty" ||
         rm -f "$CACHED.$$"
 }
 
@@ -177,6 +196,9 @@ PREPARE_SCRIPT()
     fi
 
     ACTION="$1"
+    if [[ "$ACTION" == "install-framework" ]]; then
+        return 0
+    fi
     if [[ "$ACTION" != "decode" ]] && [[ "$ACTION" != "d" ]] && \
             [[ "$ACTION" != "build" ]] && [[ "$ACTION" != "b" ]]; then
         PRINT_USAGE
@@ -234,6 +256,8 @@ elif [ ! -f "$FRAMEWORK_DIR/1-$FRAMEWORK_TAG.apk" ]; then
 fi
 
 case "$ACTION" in
+    "install-framework")
+        ;;
     "d" | "decode")
         DECODE
         ;;

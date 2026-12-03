@@ -28,7 +28,7 @@ FIRMWARE_FOLDER="$FW_DIR/${TARGET_FIRMWARE/\//_}"
 # Samsung's product name for this model (b5qxxx, b5qksx, b5qzhx), once its firmware is extracted.
 TARGET_PRODUCT_NAME="$(sed -n 's/^ro.product.vendor.name=//p' "$FIRMWARE_FOLDER/vendor/build.prop" 2> /dev/null || true)"
 TARGET_PRODUCT_NAME="${TARGET_PRODUCT_NAME:-none}"
-ROM_BUILD_TIMESTAMP="$(date +%s)"
+ROM_BUILD_TIMESTAMP="${ONIGIRI_BUILD_TIMESTAMP:-$(date +%s)}"
 TARGET_OS_FILE_SYSTEM="none"
 TARGET_SUPER_PARTITION_SIZE="none"
 TARGET_SUPER_GROUP_NAME="none"

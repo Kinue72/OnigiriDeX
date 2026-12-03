@@ -42,11 +42,11 @@ READ_BYTES_AT()
 CHECK_BUILD_DEPENDENCIES()
 {
     local DEPENDENCIES=(
-        "awk" "basename" "brotli" "cat" "clang" "cmake"
+        "awk" "basename" "brotli" "cat"
         "cp" "curl" "cut" "dd" "debugfs" "dirname" "du"
         "file" "flock" "fmt" "git" "grep" "head" "java" "javac" "ln"
-        "lz4" "make" "md5sum" "mkdir" "mv" "pcre2test"
-        "perl" "protoc" "python3" "rm" "sed" "sha1sum" "sort"
+        "lz4" "md5sum" "mkdir" "mv" "pcre2test"
+        "perl" "python3" "rm" "sed" "sha1sum" "sort"
         "stat" "tail" "tar" "touch" "tr" "truncate"
         "unzip" "wc" "xargs" "xxd" "zip" "zstd"
     )
@@ -65,6 +65,19 @@ CHECK_BUILD_DEPENDENCIES()
     unset DEPENDENCIES MISSING
 
     if ! "$SRC_DIR/scripts/build_dependencies.sh" --check-tools; then
+        local BUILD_DEPS=("clang" "cmake" "make" "protoc")
+        local MISSING_BUILD=()
+        for d in "${BUILD_DEPS[@]}"; do
+            if ! type "$d" &> /dev/null; then
+                MISSING_BUILD+=("$d")
+            fi
+        done
+        if [ "${#MISSING_BUILD[@]}" -ne 0 ]; then
+            echo -e '\033[1;31m'"The following tool-build dependencies are missing from your system:"'\033[0;31m' >&2
+            printf '%s ' "${MISSING_BUILD[@]}" >&2
+            echo -e '\033[0m' >&2
+            return 1
+        fi
         LOG_STEP_IN true "Building required tools..."
         "$SRC_DIR/scripts/build_dependencies.sh" || return 1
         LOG_STEP_OUT

@@ -34,6 +34,9 @@ BUILD()
         apktool)
             apply_source_patches "$DIR" "$SRC_DIR"/external/patches/apktool/*.patch || exit 1
             ;;
+        erofs-utils)
+            apply_source_patches "$DIR" "$SRC_DIR"/external/patches/erofs-utils/*.patch || exit 1
+            ;;
     esac
     for CMD in "${CMDS[@]}"; do
         local OUT

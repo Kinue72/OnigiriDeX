@@ -116,28 +116,69 @@ if $BUILD_ROM; then
     "$SRC_DIR/scripts/prepare_kernel.sh" || exit 1
 
     # Modules decode an APK or JAR the first time they patch it, one after another, which took
-    # a quarter of the build. The ones their smali folders name are known up front: decode those
-    # together. DECODE_APK redoes any whose file a module has replaced by the time it gets there.
+    # a quarter of the build. The ones they touch are known up front: check recipe caches first so
+    # unchanged APKs/JARs skip decoding, patching and rebuilding completely, and decode only the
+    # cache misses together. DECODE_APK redoes any whose file a module has replaced by the time it
+    # gets there.
     LOG_STEP_IN true "Decoding APKs/JARs"
-    DECODE=()
+    "$SRC_DIR/scripts/apktool.sh" install-framework || exit 1
+    FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
+    mkdir -p "$APKTOOL_DIR"
+    printf '%s\n' "$FW_TAG" > "$APKTOOL_DIR/.fw-tag"
+    CANDIDATES=()
     while IFS= read -r f; do
         PARTITION="${f%%/*}"
         [[ "$PARTITION" == "system" ]] || f="${f#*/}"
         [ -f "$WORK_DIR/$PARTITION/$f" ] || continue
-        DECODED="$APKTOOL_DIR/$PARTITION/${f//system\//}"
-        mkdir -p "$(dirname "$DECODED")"
-        sha256sum "$WORK_DIR/$PARTITION/$f" > "$DECODED.predecoded"
-        DECODE+=("$PARTITION $f")
-    done < <(for MODULE in "$SRC_DIR/onigiri/patches"/* "$SRC_DIR/target/$TARGET_CODENAME/patches"/* "$SRC_DIR/onigiri/mods"/*; do
-        [ -d "$MODULE/smali" ] && [ ! -f "$MODULE/disable" ] || continue
-        find "$MODULE/smali" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n'
-    done | sort -u)
-    # The first one also installs apktool's framework when it is missing: it goes alone. The
-    # rest go one per core: each is a JVM of up to 1 GB, and all of them at once is more than a
-    # 16 GB machine has. (A file decoded before comes out of apktool.sh's cache instead.)
-    # shellcheck disable=SC2086
-    "$SRC_DIR/scripts/apktool.sh" d ${DECODE[0]} || exit 1
-    printf '%s\n' "${DECODE[@]:1}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
+        CANDIDATES+=("$PARTITION $f")
+    done < <({
+        for MODULE in "$SRC_DIR/onigiri/patches"/* "$SRC_DIR/target/$TARGET_CODENAME/patches"/* "$SRC_DIR/onigiri/mods"/*; do
+            [ -d "$MODULE/smali" ] && [ ! -f "$MODULE/disable" ] || continue
+            find "$MODULE/smali" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n'
+        done
+        [ -f "$SRC_DIR/onigiri/mods/callsounds/disable" ] || echo "system/priv-app/Telecom/Telecom.apk"
+        [ -f "$SRC_DIR/onigiri/mods/knoxpatch/disable" ] || echo "system/priv-app/KmxService/KmxService.apk"
+        [ -f "$SRC_DIR/target/$TARGET_CODENAME/patches/00_hardware/disable" ] || echo "system/framework/ssrm.jar"
+        [ -f "$SRC_DIR/target/$TARGET_CODENAME/patches/thermal/disable" ] || echo "system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk"
+    } | sort -u)
+
+    DECODE=()
+    CACHED_HITS=0
+    if [ "${#CANDIDATES[@]}" -gt 0 ]; then
+        while IFS= read -r LINE; do
+            RECIPE_KEY="${LINE%% *}"
+            REST="${LINE#* }"
+            PARTITION="${REST%% *}"
+            f="${REST#* }"
+            DECODED="$APKTOOL_DIR/$PARTITION/${f//system\//}"
+            mkdir -p "$(dirname "$DECODED")"
+            if [ -f "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY" ]; then
+                { echo "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
+                CACHED_HITS=$((CACHED_HITS + 1))
+            else
+                printf '%s\n' "$RECIPE_KEY" > "$DECODED.recipe"
+                sha256sum "$WORK_DIR/$PARTITION/$f" > "$DECODED.predecoded"
+                DECODE+=("$PARTITION $f")
+            fi
+        done < <(printf '%s\n' "${CANDIDATES[@]}" | FRAMEWORK_TAG="$FW_TAG" python3 "$SRC_DIR/scripts/apk_recipe.py" --batch)
+    fi
+    LOG "- Recipe cache: $CACHED_HITS unchanged (skipped decode/patch/build), ${#DECODE[@]} to decode"
+    if [ "${#DECODE[@]}" -gt 0 ]; then
+        if [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$OUT_DIR/cache/apktool/.decoded-fetched" ]; then
+            mkdir -p "$OUT_DIR/cache/apktool"
+            touch "$OUT_DIR/cache/apktool/.decoded-fetched"
+            LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
+            DECODED_STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+            if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$DECODED_STAGE"; then
+                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+            else
+                touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
+                LOGW "Could not fetch decoded apktool cache: decoding from scratch."
+            fi
+            rm -rf "$DECODED_STAGE"
+        fi
+        printf '%s\n' "${DECODE[@]}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
+    fi
     LOG_STEP_OUT
 
     LOG_STEP_IN true "Applying ROM patches"
@@ -152,15 +193,45 @@ if $BUILD_ROM; then
 
     # Decoded ahead but never patched: leave the original file as it is instead of rebuilding it.
     while IFS= read -r f; do
-        rm -rf "${f%.predecoded}" "$f"
-    done < <(find "$APKTOOL_DIR" -type f -name "*.predecoded")
+        rm -rf "${f%.predecoded}" "${f%.predecoded}.recipe" "$f"
+    done < <(find "$APKTOOL_DIR" -type f -name "*.predecoded" 2> /dev/null)
 
-    # One per core, like the decoding above. A line is "<partition> <file>", with /system files
-    # under system/ as apktool.sh expects.
+    # Apply APKs/JARs satisfied directly by the recipe cache, then build only what changed.
     LOG_STEP_IN true "Building APKs/JARs"
-    find "$APKTOOL_DIR" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n' |
-        sed 's|^system/|system system/|; t; s|/| |' |
-        xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
+    while IFS= read -r MARKER; do
+        REL="${MARKER#"$APKTOOL_DIR/"}"
+        REL="${REL%.cached}"
+        PARTITION="${REL%%/*}"
+        FILE="${REL#*/}"
+        [[ "$PARTITION" != "system" ]] || FILE="system/$FILE"
+        { read -r CACHED_FILE; read -r EXPECTED_SUM; } < "$MARKER"
+        rm -f "$MARKER"
+        [ -f "$CACHED_FILE" ] || continue
+        INPUT_FILE="$WORK_DIR/$PARTITION/$FILE"
+        if [ ! -f "$INPUT_FILE" ] || [ "$(sha256sum "$INPUT_FILE" | cut -d " " -f 1)" != "$EXPECTED_SUM" ]; then
+            LOGE "Stock file changed while cached marker was active: /$PARTITION/$FILE"
+            exit 1
+        fi
+        FILE_NAME="$(basename "$INPUT_FILE")"
+        LOG "- Using cached /$PARTITION/$FILE (unchanged recipe)"
+        touch "$CACHED_FILE"
+        cp --reflink=auto "$CACHED_FILE" "$INPUT_FILE" || exit 1
+        if [ -d "${INPUT_FILE%/*}/oat" ]; then
+            DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat" || exit 1
+        fi
+        if [ -f "${INPUT_FILE%/*}/$FILE_NAME.prof" ]; then
+            DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.prof" || exit 1
+        fi
+        if [ -f "${INPUT_FILE%/*}/$FILE_NAME.bprof" ]; then
+            DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/$FILE_NAME.bprof" || exit 1
+        fi
+    done < <(find "$APKTOOL_DIR" -type f -name "*.cached" 2> /dev/null | sort)
+
+    TO_BUILD="$(find "$APKTOOL_DIR" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n' 2> /dev/null |
+        sed 's|^system/|system system/|; t; s|/| |')"
+    if [ -n "$TO_BUILD" ]; then
+        printf '%s\n' "$TO_BUILD" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
+    fi
     rm -rf "$APKTOOL_DIR-tmp"
     # What apktool.sh keeps of decoded and built files is touched when used: drop what no build
     # has needed for two weeks.

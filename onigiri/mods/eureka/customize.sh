@@ -29,8 +29,9 @@ ADD_TO_WORK_DIR "e1qzcx" "system" \
 ADD_TO_WORK_DIR "e1qzcx" "system" "system/media/audio" 0 0 755 "u:object_r:system_file:s0"
 ADD_TO_WORK_DIR "$EAD_SOURCE" "system" "system/priv-app/EnvironmentAdaptiveDisplay" 0 0 755 "u:object_r:system_file:s0"
 DECODE_APK "system" "system/priv-app/EnvironmentAdaptiveDisplay/EnvironmentAdaptiveDisplay.apk"
-printf '\n/sys/devices/virtual/mdnie/mdnie1 eadRGB 0660 system media_rw\n' >> "$WORK_DIR/vendor/etc/ueventd.rc"
-python3 - "$WORK_DIR/vendor/etc/init/hw/init.samsung.display.rc" <<'PY' || return 1
+if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ]; then
+    printf '\n/sys/devices/virtual/mdnie/mdnie1 eadRGB 0660 system media_rw\n' >> "$WORK_DIR/vendor/etc/ueventd.rc"
+    python3 - "$WORK_DIR/vendor/etc/init/hw/init.samsung.display.rc" <<'PY' || return 1
 import sys
 from pathlib import Path
 
@@ -43,4 +44,5 @@ text = text.replace(anchor, anchor +
     "\tchmod 0660 /sys/class/mdnie/mdnie1/eadRGB\n")
 path.write_text(text)
 PY
+fi
 ADD_TO_WORK_DIR "e1qzcx" "system" "system/priv-app/SpriteWallpaper" 0 0 755 "u:object_r:system_file:s0"
