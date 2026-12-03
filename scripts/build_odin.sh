@@ -23,8 +23,10 @@ set +o allexport
 [[ "$TARGET_SUPER_PARTITION_SIZE" =~ ^[0-9]+$ && "$TARGET_SUPER_GROUP_SIZE" =~ ^[0-9]+$ ]]
 [ -f "$WORK_DIR/.completed" ]
 
-# release.sh and make_ota.sh read the model from this name.
-OUTPUT="$OUT_DIR/Onigiri_AP_${TARGET_MODEL}_${TARGET_FIRMWARE_VERSION%%/*}_${ROM_VERSION}_$(date +%Y%m%d).tar.md5"
+# release.sh and make_ota.sh read the model from this name. Derive the date from
+# ROM_BUILD_TIMESTAMP so build (--images-only) and odin_ap produce identical names across midnight.
+BUILD_DATE="$(date -u -d "@${ROM_BUILD_TIMESTAMP:-$(date +%s)}" +%Y%m%d)"
+OUTPUT="$OUT_DIR/Onigiri_AP_${TARGET_MODEL}_${TARGET_FIRMWARE_VERSION%%/*}_${ROM_VERSION}_${BUILD_DATE}.tar.md5"
 if ! $IMAGES_ONLY && [ -e "$OUTPUT" ]; then
     LOGE "Output already exists: $OUTPUT"
     exit 1
@@ -54,7 +56,8 @@ if python3 -c 'import shutil, sys; p = shutil.which("mkfs.erofs"); sys.exit(0 if
         # Local builds: pick the most recent unpacked images for this model.
         for CANDIDATE in "$OUT_DIR/images/Onigiri_AP_${TARGET_MODEL}_"* "$OUT_DIR/images/${TARGET_MODEL}_"* "$OUT_DIR/images"/*; do
             if [ -f "$CANDIDATE/system.img" ]; then
-                if [ "$TARGET_MODEL" = SM-F731B ] || [[ "$(basename "$CANDIDATE")" == *"$TARGET_MODEL"* ]]; then
+                BASE="$(basename "$CANDIDATE")"
+                if [[ "$BASE" == *"$TARGET_MODEL"* ]] || { [ "$TARGET_MODEL" = SM-F731B ] && [[ "$BASE" != *SM-* ]]; }; then
                     REUSE_DIR="$CANDIDATE"
                     break
                 fi
@@ -127,6 +130,43 @@ if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
     exit 1
 fi
 
+# Record exact SHA-256 of every partition and boot image in parallel so async Odin AP builds can
+# prove 100% byte-for-byte identity with the images used to generate the OTA.
+python3 - "$STAGE" "$WORK_DIR/kernel" "$STAGE/image-hashes.sha256" << 'PY'
+import concurrent.futures
+import hashlib
+import os
+import sys
+from pathlib import Path
+
+stage, kernel, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+items = (
+    [(f"{p}.img", stage / f"{p}.img") for p in ("system", "product", "system_ext", "vendor", "odm", "vendor_dlkm", "system_dlkm")]
+    + [(f"{b}.img", kernel / f"{b}.img") for b in ("boot", "init_boot", "vendor_boot", "dtbo", "vbmeta", "recovery")]
+)
+
+def digest(item):
+    name, path = item
+    with path.open("rb") as f:
+        return f"{hashlib.file_digest(f, 'sha256').hexdigest()}  {name}\n"
+
+with concurrent.futures.ThreadPoolExecutor(min(len(items), os.cpu_count() or 4)) as pool:
+    lines = list(pool.map(digest, items))
+out.write_text("".join(lines))
+PY
+
+if [ -n "${ONIGIRI_VERIFY_IMAGE_HASHES:-}" ]; then
+    if [ ! -f "$ONIGIRI_VERIFY_IMAGE_HASHES" ]; then
+        LOGE "Expected image hash manifest not found: $ONIGIRI_VERIFY_IMAGE_HASHES"
+        exit 1
+    fi
+    if ! diff -u "$ONIGIRI_VERIFY_IMAGE_HASHES" "$STAGE/image-hashes.sha256" >&2; then
+        LOGE "Odin AP images differ from the OTA build images: refusing to attach mismatched AP."
+        exit 1
+    fi
+    LOG "- Verified all 13 partition/boot images match OTA build byte-for-byte"
+fi
+
 if $IMAGES_ONLY; then
     python3 "$SRC_DIR/scripts/sparse_image.py" hash-blocks \
         "$STAGE"/{system,product,system_ext,vendor,odm,vendor_dlkm,system_dlkm}.img
@@ -144,6 +184,8 @@ if $IMAGES_ONLY; then
     for IMAGE in boot init_boot vendor_boot dtbo vbmeta recovery; do
         cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
     done
+    cp "$STAGE/image-hashes.sha256" "$IMAGES/image-hashes.sha256"
+    cp "$STAGE/image-hashes.sha256" "$OUT_DIR/.last_image_hashes"
     echo "images-only" > "$IMAGES/package.md5"
     printf '%s\n' "$OUTPUT" > "$OUT_DIR/.last_ap_path"
     LOG "- Flip5 partition images ready: $IMAGES"

@@ -136,7 +136,10 @@ class Asset:
 def main(release, name):
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or gh("auth", "token").strip()
     repo = os.environ.get("ONIGIRI_REPO")
-    listed = json.loads(gh("release", "view", release, "--json", "assets", *(["--repo", repo] if repo else [])))["assets"]
+    listed = [
+        a for a in json.loads(gh("release", "view", release, "--json", "assets", *(["--repo", repo] if repo else [])))["assets"]
+        if a.get("state", "uploaded") == "uploaded"
+    ]
     found = [a for a in listed if a["name"] == name] or sorted(
         (a for a in listed if a["name"].startswith(name + ".") and a["name"][len(name) + 1:].isdigit()),
         key=lambda a: a["name"])

@@ -141,7 +141,6 @@ def _install_perf_hooks():
         return
 
     def fast_bid_init(self, tgt, src=None, *args, **kwargs):
-        orig_init(self, tgt, src, *args, **kwargs)
         if src is not None:
             tgt_name = os.path.basename(getattr(getattr(tgt, "simg_f", None), "name", ""))
             # make_ota.sh names sparse images target-<partition>.img / source-<partition>.img
@@ -152,6 +151,7 @@ def _install_perf_hooks():
                     shared = {}
                     src._onigiri_sha1_cache = shared
                 tgt._onigiri_sha1_cache = shared
+        orig_init(self, tgt, src, *args, **kwargs)
 
     blockimgdiff.BlockImageDiff.__init__ = fast_bid_init
 

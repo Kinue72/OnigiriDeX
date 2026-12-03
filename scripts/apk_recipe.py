@@ -116,6 +116,11 @@ def _base_context():
                 tools_dir / "bin/signapk.jar",
                 tools_dir / "bin/zipalign",
                 src_dir / "security/onigiri_platform.x509.pem",
+                src_dir / "scripts/apktool.sh",
+                src_dir / "scripts/apk_recipe.py",
+                src_dir / "scripts/utils/module_utils.sh",
+                src_dir / "scripts/internal/apply_modules.sh",
+                src_dir / "scripts/make_rom.sh",
             )
         ),
     ]

@@ -167,8 +167,10 @@ _ENSURE_DECODED_CACHE()
     mkdir -p "$OUT_DIR/cache/apktool"
     touch "$MARKER"
     LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-    "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$OUT_DIR/cache/apktool" ||
+    if ! "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$OUT_DIR/cache/apktool"; then
+        touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
         LOGW "Could not fetch decoded apktool cache: decoding from scratch."
+    fi
 }
 
 # APK_IS_CACHED <partition> <file>: true when make_rom.sh (or DECODE_APK) already found a matching

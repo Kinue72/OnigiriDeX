@@ -26,7 +26,7 @@ index 92c1467..6c16ddd 100644
  	char c_force_inodeversion;
  	char c_force_chunkformat;
 diff --git a/lib/compress.c b/lib/compress.c
-index cd6ef2f..e5da521 100644
+index cd6ef2f..8c49898 100644
 --- a/lib/compress.c
 +++ b/lib/compress.c
 @@ -11,9 +11,13 @@
@@ -123,7 +123,7 @@ index cd6ef2f..e5da521 100644
  
  #define Z_EROFS_LEGACY_MAP_HEADER_SIZE	Z_EROFS_FULL_INDEX_ALIGN(0)
  
-@@ -1401,14 +1471,340 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
+@@ -1401,14 +1471,343 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
  	return 0;
  }
  
@@ -248,7 +248,8 @@ index cd6ef2f..e5da521 100644
 +			    (ref.z_logical_clusterbits != inode->z_logical_clusterbits ||
 +			     ref.z_algorithmtype[0] != inode->z_algorithmtype[0] ||
 +			     ref.z_algorithmtype[1] != 0 ||
-+			     ref.z_advise != inode->z_advise))
++			     ref.z_advise != inode->z_advise ||
++			     (ref.z_advise & Z_EROFS_ADVISE_INTERLACED_PCLUSTER)))
 +				goto fail;
 +			if (!(map.m_flags & EROFS_MAP_MAPPED) ||
 +			    (map.m_flags & (EROFS_MAP_META | EROFS_MAP_FRAGMENT)))
@@ -261,6 +262,8 @@ index cd6ef2f..e5da521 100644
 +			else if (map.m_pa != expected_pa)
 +				goto fail;
 +
++			if (map.m_algorithmformat == Z_EROFS_COMPRESSION_INTERLACED)
++				goto fail;
 +			raw = (map.m_algorithmformat == Z_EROFS_COMPRESSION_SHIFTED);
 +			if (!raw && ((la & (blksz - 1)) + map.m_llen < blksz))
 +				goto fail;
@@ -465,7 +468,7 @@ index cd6ef2f..e5da521 100644
  	pthread_mutex_lock(&ictx->mutex);
  	while (ictx->nfini < ictx->seg_num)
  		pthread_cond_wait(&ictx->cond, &ictx->mutex);
-@@ -1544,6 +1940,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1544,6 +1943,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	init_list_head(&ictx->extents);
  	ictx->fix_dedupedfrag = false;
  	ictx->fragemitted = false;
@@ -477,7 +480,7 @@ index cd6ef2f..e5da521 100644
  
  	if (cfg.c_all_fragments && !erofs_is_packed_inode(inode) &&
  	    !inode->fragment_size) {
-@@ -1553,9 +1954,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1553,9 +1957,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	}
  #ifdef EROFS_MT_ENABLED
  	if (ictx != &g_ictx) {
@@ -492,7 +495,7 @@ index cd6ef2f..e5da521 100644
  	}
  #endif
  	return ictx;
-@@ -1843,6 +2246,72 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
+@@ -1843,6 +2249,75 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
  	return 0;
  }
  
@@ -535,8 +538,11 @@ index cd6ef2f..e5da521 100644
 +	}
 +	if (cfg.c_reuse_trust_list)
 +		z_erofs_reuse_load_trust(cfg.c_reuse_trust_list);
-+	if (cfg.c_reuse_verified_out)
++	if (cfg.c_reuse_verified_out) {
 +		z_erofs_reuse_verified_fp = fopen(cfg.c_reuse_verified_out, "w");
++		if (!z_erofs_reuse_verified_fp)
++			erofs_warn("cannot open --reuse-verified-out %s", cfg.c_reuse_verified_out);
++	}
 +	z_erofs_reuse_active = true;
 +	return 0;
 +#endif
@@ -566,7 +572,7 @@ index cd6ef2f..e5da521 100644
  {
  	int i, ret;
 diff --git a/mkfs/main.c b/mkfs/main.c
-index cad87de..40a2dae 100644
+index cad87de..21efa80 100644
 --- a/mkfs/main.c
 +++ b/mkfs/main.c
 @@ -86,6 +86,9 @@ static struct option long_options[] = {
@@ -605,11 +611,11 @@ index cad87de..40a2dae 100644
  	erofs_inode_manager_init();
  
  	if (tar_mode) {
-@@ -1481,6 +1496,7 @@ int main(int argc, char **argv)
- exit:
+@@ -1482,6 +1497,7 @@ exit:
  	if (root)
  		erofs_iput(root);
-+	z_erofs_reuse_close();
  	z_erofs_compress_exit();
++	z_erofs_reuse_close();
  	z_erofs_dedupe_exit();
  	blklst = erofs_blocklist_close();
+ 	if (blklst)

@@ -8,6 +8,7 @@
 import hashlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -144,8 +145,18 @@ class TestApkRecipe(unittest.TestCase):
                 "onigiri/mods/m1",
                 "target/b5q/patches/t1",
                 "security",
+                "scripts/utils",
+                "scripts/internal",
             ):
                 (src / rel).mkdir(parents=True)
+            for script in (
+                "scripts/apktool.sh",
+                "scripts/apk_recipe.py",
+                "scripts/utils/module_utils.sh",
+                "scripts/internal/apply_modules.sh",
+                "scripts/make_rom.sh",
+            ):
+                (src / script).write_text(f"# {script}\n")
             (src / "onigiri/patches/p1/module.prop").write_text("name=p1\n")
             (src / "onigiri/patches/p1/smali/system/priv-app/Foo/Foo.apk/0001.patch").write_text("patch-v1\n")
             (src / "onigiri/mods/m1/module.prop").write_text("name=m1\n")
@@ -189,6 +200,11 @@ class TestApkRecipe(unittest.TestCase):
                 (work / "system/system/priv-app/Foo/Foo.apk").write_bytes(b"PK\x03\x04stock2")
                 k4 = apk_recipe.compute_recipe_key("system", "system/priv-app/Foo/Foo.apk")
                 self.assertNotEqual(k3, k4)
+
+                # Pipeline script edit (e.g. apktool.sh signing/version bump) MUST change key.
+                (src / "scripts/apktool.sh").write_text("# v2\n")
+                k5 = apk_recipe.compute_recipe_key("system", "system/priv-app/Foo/Foo.apk")
+                self.assertNotEqual(k4, k5)
             finally:
                 for k, v in old_env.items():
                     if v is None:
@@ -335,20 +351,26 @@ class TestErofsTrustAndBlockHashes(unittest.TestCase):
             self.assertEqual(len(blocks), 8 * 16)
             self.assertEqual(blocks[:16], hashlib.sha256(data[:sparse_image.BLOCK]).digest()[:16])
 
-            # Hardlink shares same inode -> trusted; modified copy -> excluded.
+            # Hardlink shares same inode -> trusted; same-size buffered overwrite -> excluded.
             fw = root / "fw"
             wk = root / "wk"
             fw.mkdir()
             wk.mkdir()
             (fw / "same.bin").write_bytes(b"A" * 8192)
             os.link(fw / "same.bin", wk / "same.bin")
-            (fw / "diff.bin").write_bytes(b"B" * 8192)
-            (wk / "diff.bin").write_bytes(b"C" * 8192)
+            (fw / "overwritten.bin").write_bytes(b"B" * 8192)
+            shutil.copy2(fw / "overwritten.bin", wk / "overwritten.bin")
+            # Simulate same-size buffered in-place overwrite (preserving size, modifying bytes + mtime).
+            with (wk / "overwritten.bin").open("r+b") as f:
+                f.write(b"C" * 8192)
+            # Even if mtime is artificially restored to match fw, distinct physical extents reject it.
+            st_fw = os.lstat(fw / "overwritten.bin")
+            os.utime(wk / "overwritten.bin", ns=(st_fw.st_atime_ns, st_fw.st_mtime_ns))
             in_list = root / "in.txt"
             out_list = root / "out.txt"
-            in_list.write_text("same.bin\ndiff.bin\nmissing.bin\n")
+            in_list.write_text("same.bin\n/overwritten.bin\n../escape\nmissing.bin\n")
             kept, total = erofs_trust.filter_paths(fw, wk, in_list, out_list)
-            self.assertEqual((kept, total), (1, 3))
+            self.assertEqual((kept, total), (1, 4))
             self.assertEqual(out_list.read_text().splitlines(), ["same.bin"])
 
 

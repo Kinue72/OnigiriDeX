@@ -23,17 +23,19 @@ import sys
 from pathlib import Path
 
 FS_IOC_FIEMAP = 0xC020660B
+FIEMAP_FLAG_SYNC = 0x00000001
 FIEMAP_FMT = "<QQIIII"
 FIEMAP_SIZE = struct.calcsize(FIEMAP_FMT)  # 32
 EXTENT_FMT = "<QQQQQIIII"
 EXTENT_SIZE = struct.calcsize(EXTENT_FMT)  # 56
 
 FIEMAP_EXTENT_LAST = 0x00000001
-FIEMAP_EXTENT_UNSAFE = 0x00000002 | 0x00000004 | 0x00000200  # UNKNOWN | DELALLOC | DATA_INLINE
+# Reject UNKNOWN | DELALLOC | ENCODED | DATA_INLINE | DATA_TAIL | UNWRITTEN
+FIEMAP_EXTENT_UNSAFE = 0x00000002 | 0x00000004 | 0x00000008 | 0x00000200 | 0x00000400 | 0x00000800
 
 
 def file_extents(path: Path) -> list[tuple[int, int, int]] | None:
-    """Returns committed (logical, physical, length) extents via FS_IOC_FIEMAP, or None."""
+    """Returns committed (logical, physical, length) extents via synced FS_IOC_FIEMAP, or None."""
     try:
         fd = os.open(path, os.O_RDONLY)
     except OSError:
@@ -44,7 +46,9 @@ def file_extents(path: Path) -> list[tuple[int, int, int]] | None:
         max_ext = 64
         buf = bytearray(FIEMAP_SIZE + max_ext * EXTENT_SIZE)
         while True:
-            struct.pack_into(FIEMAP_FMT, buf, 0, start, (1 << 63) - 1, 0, 0, max_ext, 0)
+            # FIEMAP_FLAG_SYNC flushes dirty CoW pages on XFS so buffered in-place overwrites
+            # never masquerade as the original shared reflink extent.
+            struct.pack_into(FIEMAP_FMT, buf, 0, start, (1 << 63) - 1, FIEMAP_FLAG_SYNC, 0, max_ext, 0)
             fcntl.ioctl(fd, FS_IOC_FIEMAP, buf, True)
             _, _, _, mapped, _, _ = struct.unpack_from(FIEMAP_FMT, buf, 0)
             if mapped == 0:
@@ -78,6 +82,8 @@ def same_physical_file(fw_path: Path, work_path: Path) -> bool:
         return False
     if st_fw.st_size != st_wk.st_size or st_fw.st_size == 0:
         return False
+    if st_fw.st_mtime_ns != st_wk.st_mtime_ns:
+        return False
     if st_fw.st_dev != st_wk.st_dev:
         return False
     if st_fw.st_ino == st_wk.st_ino:
@@ -90,12 +96,14 @@ def same_physical_file(fw_path: Path, work_path: Path) -> bool:
 
 
 def filter_paths(fw_dir: Path, work_dir: Path, in_list: Path, out_list: Path) -> tuple[int, int]:
-    paths = [line.strip() for line in in_list.read_text().splitlines() if line.strip()]
+    paths = [line.strip().lstrip("/") for line in in_list.read_text().splitlines() if line.strip()]
     if not paths:
         out_list.write_text("")
         return 0, 0
 
     def check(rel: str) -> str | None:
+        if not rel or ".." in Path(rel).parts:
+            return None
         return rel if same_physical_file(fw_dir / rel, work_dir / rel) else None
 
     workers = min(8, (os.cpu_count() or 2) * 2)

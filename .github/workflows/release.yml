@@ -62,6 +62,8 @@ jobs:
       mode: ${{ steps.mode.outputs.mode }}
       build: ${{ steps.mode.outputs.build }}
       need_ap: ${{ steps.mode.outputs.need_ap }}
+      build_timestamp: ${{ steps.mode.outputs.build_timestamp }}
+      previous_tag: ${{ steps.mode.outputs.previous_tag }}
       models: ${{ steps.versions.outputs.models }}
       tools: ${{ steps.versions.outputs.tools }}
       kernel: ${{ steps.versions.outputs.kernel }}
@@ -115,6 +117,20 @@ jobs:
             done
           fi
 
+      # A candidate must not start while a tag release's async odin_ap is still attaching its
+      # Odin APs to releases/latest, or it could build without an OTA base.
+      - name: Wait for active release
+        if: steps.preflight.outputs.ready != 'false' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
+        run: |
+          RUN="$(gh run list --workflow release.yml --event push \
+            --json databaseId,status,headBranch --jq '[.[] | select(.status != "completed" and .headBranch != "main")][0].databaseId // empty')" || RUN=""
+          if [ -n "$RUN" ]; then
+            echo "Waiting for active tag release run $RUN to finish attaching Odin APs"
+            while STATUS="$(gh run view "$RUN" --json status --jq .status)" && [ "$STATUS" != completed ]; do
+              sleep 20
+            done
+          fi
+
       # The one step that talks to a third party. It runs here so a mirror outage stops the
       # release before the caches are built, not after; the file is thrown away with the runner.
       - name: Keybox
@@ -158,9 +174,16 @@ jobs:
               NEED_AP=true
             fi
           fi
+          # Pin build timestamp and pre-publish previous tag once so build (--images-only) and
+          # async odin_ap produce 100% byte-identical images and reuse the same base release.
+          BUILD_TIMESTAMP="$(date +%s)"
+          PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> /dev/null || true)"
+          [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG=""
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "need_ap=$NEED_AP" >> "$GITHUB_OUTPUT"
+          echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Versions
         id: versions
@@ -173,15 +196,20 @@ jobs:
           TOOLS="$({ git ls-tree HEAD external/android-tools external/apktool external/erofs-utils \
             external/signapk; git ls-files -s scripts/build_dependencies.sh scripts/utils/source_patches.sh \
             external/patches/android-tools external/patches/apktool external/patches/erofs-utils; } | sha256sum | cut -c1-16)"
-          FWHASH="$({ cat onigiri/configs/firmware.json scripts/slim_fw.py
-            gh release view firmware --json assets --jq '[.assets[] | select(.state == "uploaded") | "\(.name) \(.size)"] | sort | .[]'; } | sha256sum | cut -c1-12)"
-          VENDORHASH="$({ echo "$FWHASH"
-            git ls-files -s onigiri/configs/firmware.json onigiri/debloat.sh \
+          FWHASH="$({ cat onigiri/configs/firmware.json scripts/slim_fw.py \
+            target/b5q/patches/00_hardware/customize.sh onigiri/patches/stock_blobs/customize.sh
+            gh release view firmware --json assets --jq '[.assets[] | select(.state == "uploaded") | "\(.name) \(.size) \(.updatedAt) \(.digest // "")"] | sort | .[]'; } | sha256sum | cut -c1-12)"
+          VENDORHASH="$({ echo "$FWHASH"; echo "$TOOLS"
+            git ls-files -s scripts/build_odin.sh scripts/internal/create_work_dir.sh \
+              scripts/internal/apply_modules.sh scripts/utils/module_utils.sh \
+              onigiri/configs/firmware.json onigiri/debloat.sh \
               onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
               onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
               target/b5q/patches/cover_display/native/patch_camera_hal.py \
               target/b5q/patches/dex/customize.sh \
-              'onigiri/**/vendor/**' 'target/**/vendor/**'; } | sha256sum | cut -c1-12)"
+              'onigiri/**/vendor.prop' 'target/**/vendor.prop' \
+              'onigiri/**/vendor/**' 'target/**/vendor/**' \
+              'onigiri/**/disable' 'target/**/disable'; } | sha256sum | cut -c1-12)"
           gh release view build-cache > /dev/null 2>&1 || gh release create build-cache --draft \
             --title "Build cache for CI (never publish)" --notes "Built tools, kernels, slim firmware and caches reused by release.yml."
           # Whole uploads only: one that failed can leave an empty asset of that name behind.
@@ -194,14 +222,18 @@ jobs:
             echo "$CACHE" >> "$GITHUB_OUTPUT"
             grep -qxF "${CACHE#*=}" "$RUNNER_TEMP/cached" && echo "${CACHE%%=*}_cached=true" >> "$GITHUB_OUTPUT"
           done
-          SLIM_OK=true
-          for SHARD in 0 1 2 3; do
-            grep -qE "^fw-donor-s${SHARD}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
-          done
-          for M in $(jq -r '.targets[].model' onigiri/configs/firmware.json); do
-            grep -qE "^fw-target-${M}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
-            grep -qE "^fw-vendor-${M}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
-          done
+          # Verify slim firmware completeness via the manifest uploaded last after all parts succeeded.
+          SLIM_OK=false
+          SLIM_MANIFEST="fw-slim-${FWHASH}.manifest"
+          if grep -qxF "$SLIM_MANIFEST" "$RUNNER_TEMP/cached"; then
+            if gh release download build-cache --pattern "$SLIM_MANIFEST" --clobber --output "$RUNNER_TEMP/$SLIM_MANIFEST" 2> /dev/null && [ -s "$RUNNER_TEMP/$SLIM_MANIFEST" ]; then
+              SLIM_OK=true
+              while IFS= read -r ASSET; do
+                [ -n "$ASSET" ] || continue
+                grep -qxF "$ASSET" "$RUNNER_TEMP/cached" || SLIM_OK=false
+              done < "$RUNNER_TEMP/$SLIM_MANIFEST"
+            fi
+          fi
           echo "fwhash=$FWHASH" >> "$GITHUB_OUTPUT"
           echo "vendorhash=$VENDORHASH" >> "$GITHUB_OUTPUT"
           [ "$SLIM_OK" != true ] || echo "slimfw_cached=true" >> "$GITHUB_OUTPUT"
@@ -252,6 +284,8 @@ jobs:
           nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell > /dev/null 2>&1 &
           SLIM_OUT="$RUNNER_TEMP/slim-fw"
+          SLIM_MANIFEST="$RUNNER_TEMP/fw-slim-${FWHASH}.manifest"
+          : > "$SLIM_MANIFEST"
           mkdir -p "$SLIM_OUT" out
 
           # 1) Donor + SM-F731B + SM-S921B live in onigiri-fw.tar.zst.NN.
@@ -267,6 +301,7 @@ jobs:
           python3 scripts/slim_fw.py out/fw "$SLIM_OUT" "$FWHASH" donor SM-F731B
           PIDS=()
           for FILE in "$SLIM_OUT"/*.tar.zst*; do
+            basename "$FILE" >> "$SLIM_MANIFEST"
             UPLOAD_RETRY "$FILE" &
             PIDS+=("$!")
           done
@@ -279,13 +314,16 @@ jobs:
             python3 scripts/slim_fw.py out/fw "$SLIM_OUT" "$FWHASH" "$MODEL"
             PIDS=()
             for FILE in "$SLIM_OUT"/*.tar.zst*; do
+              basename "$FILE" >> "$SLIM_MANIFEST"
               UPLOAD_RETRY "$FILE" &
               PIDS+=("$!")
             done
             for PID in "${PIDS[@]}"; do wait "$PID"; done
             rm -rf out/fw "$SLIM_OUT"/*
           done
-          rm -rf "$SLIM_OUT"
+          sort -u -o "$SLIM_MANIFEST" "$SLIM_MANIFEST"
+          UPLOAD_RETRY "$SLIM_MANIFEST"
+          rm -rf "$SLIM_OUT" "$SLIM_MANIFEST"
 
       # Built when their sources changed, fetched when only the kernel build needs them.
       - name: Tools
@@ -422,6 +460,8 @@ jobs:
           RUNTIME: ${{ needs.setup.outputs.runtime }}
           FWHASH: ${{ needs.setup.outputs.fwhash }}
           VENDORHASH: ${{ needs.setup.outputs.vendorhash }}
+          ONIGIRI_BUILD_TIMESTAMP: ${{ needs.setup.outputs.build_timestamp }}
+          ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
         run: |
           set -eo pipefail
           touch "$RUNNER_TEMP/build-start"
@@ -446,15 +486,9 @@ jobs:
           .github/fetch-release-archive.sh build-cache "$ROMDEPS" external/kernel &
           PIDS+=("$!")
 
-          # Fetch any ~80 KB EROFS stock-file trust lists in parallel so mkfs.erofs skips re-reading 12 GB.
           ONIGIRI_EROFS_TRUST_DIR="$GITHUB_WORKSPACE/out/cache/erofs-trust"
           ONIGIRI_FWHASH="$FWHASH"
           mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
-          while IFS= read -r TRUST_ASSET; do
-            [ -n "$TRUST_ASSET" ] || continue
-            { python3 scripts/fetch_release.py build-cache "$TRUST_ASSET" | zstd -dc > "$ONIGIRI_EROFS_TRUST_DIR/${TRUST_ASSET%.zst}"; } &
-            PIDS+=("$!")
-          done < <(grep -E '^erofs-trust-[0-9a-f]+\.txt\.zst$' "$RUNNER_TEMP/cache-assets" || true)
 
           VENDOR_ASSET="vendor-$MODEL-$VENDORHASH.tar.zst"
           ONIGIRI_CACHED_VENDOR_IMG=""
@@ -483,7 +517,7 @@ jobs:
             ONIGIRI_DECODED_ARCHIVE="apktool-decoded-shared.tar.zst"
           fi
           export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_VENDOR_CACHE_OUT ONIGIRI_DECODED_ARCHIVE
-          export ONIGIRI_EROFS_TRUST_DIR ONIGIRI_FWHASH
+          export ONIGIRI_EROFS_TRUST_DIR ONIGIRI_FWHASH ONIGIRI_BUILD_TIMESTAMP ONIGIRI_PREVIOUS_TAG
 
           # Start fetching & unpacking the previous release AP as soon as the runtime image is loaded
           # (~12 s), overlapping its 8.5 GB download/unpack with firmware fetch and make_rom.
@@ -491,7 +525,7 @@ jobs:
           DEBIAN="docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO -e RELEASE_TAG \
             -e ONIGIRI_DRY_RUN -e MODEL -e ONIGIRI_CACHED_VENDOR_IMG -e ONIGIRI_VENDOR_CACHE_OUT \
             -e ONIGIRI_DECODED_ARCHIVE -e ONIGIRI_REUSE_IMAGES_DIR -e ONIGIRI_EROFS_TRUST_DIR \
-            -e ONIGIRI_FWHASH \
+            -e ONIGIRI_FWHASH -e ONIGIRI_BUILD_TIMESTAMP -e ONIGIRI_PREVIOUS_TAG \
             -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-runtime bash -ec"
           echo "DEBIAN=$DEBIAN" >> "$GITHUB_ENV"
           echo "ONIGIRI_VENDOR_CACHE_OUT=$ONIGIRI_VENDOR_CACHE_OUT" >> "$GITHUB_ENV"
@@ -543,62 +577,87 @@ jobs:
           done
           export ONIGIRI_REUSE_IMAGES_DIR
 
+          # Fetch ONLY the <=3 exact EROFS stock-file trust lists needed for this model's previous images
+          # (~2-29 KB each, atomic write, non-fatal fallback to byte-verification on any error).
+          if [ -n "$ONIGIRI_REUSE_IMAGES_DIR" ]; then
+            for PART in system product system_ext; do
+              [ -f "$ONIGIRI_REUSE_IMAGES_DIR/$PART.img.blocks" ] || continue
+              TKEY="$({ echo "$ONIGIRI_FWHASH"; cat "$ONIGIRI_REUSE_IMAGES_DIR/$PART.img.blocks"; } | sha256sum | cut -c1-16)"
+              TASSET="erofs-trust-$TKEY.txt.zst"
+              if grep -qxF "$TASSET" "$RUNNER_TEMP/cache-assets"; then
+                if python3 scripts/fetch_release.py build-cache "$TASSET" | zstd -dc > "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp"; then
+                  mv "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp" "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt"
+                else
+                  rm -f "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp"
+                  echo "::warning::Could not fetch $TASSET: falling back to byte verification."
+                fi
+              fi
+            done
+          fi
+
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin --images-only' < /dev/null
           df -h / out
 
+      # Pass the 1 KB per-model image SHA-256 manifest to odin_ap so it proves byte-for-byte
+      # identity between OTA images and the Odin AP before attaching.
+      - name: Upload image hash manifest
+        if: needs.setup.outputs.need_ap == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-hashes-${{ matrix.model }}
+          path: out/.last_image_hashes
+          retention-days: 1
+
       # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away.
-      # In parallel, updates shared caches (deduped recipe-only apktool-built-shared.tar.zst,
-      # content-addressed vendor image, and ~80 KB EROFS stock-file trust lists).
+      # Shared build-cache writes only run on real pushes/tags (never on dry runs from PR branches).
       - name: OTA and upload
+        env:
+          ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
         run: |
           CACHE_PIDS=()
-          SEED_APKTOOL=false
-          if [ "$ONIGIRI_DRY_RUN" != true ] || ! grep -qxF "apktool-built-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
-            SEED_APKTOOL=true
-          fi
-          if [ "$SEED_APKTOOL" = true ] && [ "$MODEL" = SM-F731B ] && [ -d out/cache/apktool ]; then
-            (
-              set -eo pipefail
-              # Built cache: recipe-* used this run (skipping duplicate built-* copies, cutting
-              # archive size in half from ~720 MB to ~350 MB), plus java-* and recovery-*.
-              {
-                find out/cache/apktool -maxdepth 1 -type f -name 'recipe-*' -newer "$RUNNER_TEMP/build-start" -printf '%P\0'
-                find out/cache/apktool -maxdepth 1 -type f \( -name 'java-*' -o -name 'recovery-*' \) -printf '%P\0'
-              } | sort -zu | tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-built-shared.tar.zst"
-              gh release upload build-cache "$RUNNER_TEMP/apktool-built-shared.tar.zst" --clobber
-              # Decoded cache: only upload when a brand-new decode ran or the shared archive doesn't exist yet.
-              if [ -f out/cache/apktool/.decoded-dirty ] || ! grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
-                if find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' | grep -q .; then
-                  find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' -printf '%P\0' |
-                    tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-decoded-shared.tar.zst"
-                  gh release upload build-cache "$RUNNER_TEMP/apktool-decoded-shared.tar.zst" --clobber
+          if [ "$ONIGIRI_DRY_RUN" != true ]; then
+            if [ "$MODEL" = SM-F731B ] && [ -d out/cache/apktool ]; then
+              (
+                set -eo pipefail
+                # Built cache: recipe-* used this run (skipping duplicate built-* copies, cutting
+                # archive size in half from ~720 MB to ~350 MB), plus java-* and recovery-*.
+                {
+                  find out/cache/apktool -maxdepth 1 -type f -name 'recipe-*' -newer "$RUNNER_TEMP/build-start" -printf '%P\0'
+                  find out/cache/apktool -maxdepth 1 -type f \( -name 'java-*' -o -name 'recovery-*' \) -printf '%P\0'
+                } | sort -zu | tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-built-shared.tar.zst"
+                gh release upload build-cache "$RUNNER_TEMP/apktool-built-shared.tar.zst" --clobber
+                # Decoded cache: only upload when a brand-new decode ran (and fetching the existing
+                # archive didn't fail, so a transient fetch error never wipes older decoded APKs).
+                if [ ! -f out/cache/apktool/.decoded-fetch-failed ] && { [ -f out/cache/apktool/.decoded-dirty ] || ! grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; }; then
+                  if find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' | grep -q .; then
+                    find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' -printf '%P\0' |
+                      tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-decoded-shared.tar.zst"
+                    gh release upload build-cache "$RUNNER_TEMP/apktool-decoded-shared.tar.zst" --clobber
+                  fi
                 fi
-              fi
-            ) > "$RUNNER_TEMP/cache.log" 2>&1 &
-            CACHE_PIDS+=("$!")
-          fi
-          # vendor-$MODEL-$VENDORHASH.tar.zst is content-addressed by exact firmware+vendor inputs,
-          # so seeding a missing entry is always safe (never overwrites an existing cache).
-          if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$ONIGIRI_VENDOR_CACHE_OUT" ]; then
-            (
-              set -eo pipefail
-              tar -C "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")" -cf - vendor.img vendor.img.blocks |
-                zstd -q -T0 -1 -o "$RUNNER_TEMP/$VENDOR_ASSET"
-              gh release upload build-cache "$RUNNER_TEMP/$VENDOR_ASSET" --clobber
-            ) > "$RUNNER_TEMP/vendor-cache.log" 2>&1 &
-            CACHE_PIDS+=("$!")
-          fi
-          # Upload any newly recorded ~80 KB EROFS trust lists (content-addressed by FWHASH + prev.img.blocks).
-          if [ -f "$ONIGIRI_EROFS_TRUST_DIR/.new" ]; then
-            (
-              set -eo pipefail
-              while IFS= read -r NAME; do
-                [ -n "$NAME" ] && [ -f "$ONIGIRI_EROFS_TRUST_DIR/$NAME" ] || continue
-                zstd -q -1 -f -o "$RUNNER_TEMP/$NAME.zst" "$ONIGIRI_EROFS_TRUST_DIR/$NAME"
-                gh release upload build-cache "$RUNNER_TEMP/$NAME.zst" --clobber
-              done < <(sort -u "$ONIGIRI_EROFS_TRUST_DIR/.new")
-            ) > "$RUNNER_TEMP/trust-cache.log" 2>&1 &
-            CACHE_PIDS+=("$!")
+              ) > "$RUNNER_TEMP/cache.log" 2>&1 &
+              CACHE_PIDS+=("$!")
+            fi
+            if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$ONIGIRI_VENDOR_CACHE_OUT" ]; then
+              (
+                set -eo pipefail
+                tar -C "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")" -cf - vendor.img vendor.img.blocks |
+                  zstd -q -T0 -1 -o "$RUNNER_TEMP/$VENDOR_ASSET"
+                gh release upload build-cache "$RUNNER_TEMP/$VENDOR_ASSET" --clobber
+              ) > "$RUNNER_TEMP/vendor-cache.log" 2>&1 &
+              CACHE_PIDS+=("$!")
+            fi
+            if [ -f "$ONIGIRI_EROFS_TRUST_DIR/.new" ]; then
+              (
+                set -eo pipefail
+                while IFS= read -r NAME; do
+                  [ -n "$NAME" ] && [ -f "$ONIGIRI_EROFS_TRUST_DIR/$NAME" ] || continue
+                  zstd -q -1 -f -o "$RUNNER_TEMP/$NAME.zst" "$ONIGIRI_EROFS_TRUST_DIR/$NAME"
+                  gh release upload build-cache "$RUNNER_TEMP/$NAME.zst" --clobber
+                done < <(sort -u "$ONIGIRI_EROFS_TRUST_DIR/.new")
+              ) > "$RUNNER_TEMP/trust-cache.log" 2>&1 &
+              CACHE_PIDS+=("$!")
+            fi
           fi
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model-ota "$RELEASE_TAG" "$(cat out/.last_ap_path)"'
           for PID in "${CACHE_PIDS[@]}"; do
@@ -606,17 +665,22 @@ jobs:
           done
           df -h / out
 
-  # The checks and every model's OTA passed: for a tag release, publish immediately so phones get
-  # the OTA in ~2.5-3 minutes while the full 8.5 GB Odin APs attach asynchronously below.
-  # Candidates defer --ready until finalize_ap so a tag never races with half-uploaded APs.
+  # The checks and every model's OTA passed: for a tag release where every model has an OTA,
+  # publish immediately so phones get the OTA right away while the 8.5 GB Odin APs attach below.
+  # AP-only releases (first release or >400 MB diff) defer publish until finalize_ap so a model
+  # is never stranded without an install package; candidates defer --ready until finalize_ap.
   publish:
     needs: [setup, check, build]
     if: needs.setup.outputs.build == 'true' && needs.setup.outputs.mode != 'candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      published: ${{ steps.pub.outputs.published }}
     env:
+      MODE: ${{ needs.setup.outputs.mode }}
       ONIGIRI_SECRETS: ${{ needs.setup.outputs.secrets }}
       ONIGIRI_KEEP_DRY_RUN: ${{ needs.setup.outputs.need_ap }}
+      ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -626,11 +690,20 @@ jobs:
             scripts
 
       - name: Publish OTA release
-        run: source ./buildenv.sh SM-F731B > /dev/null && onigiri release --publish "$RELEASE_TAG"
+        id: pub
+        run: |
+          source ./buildenv.sh SM-F731B > /dev/null
+          if [ "$MODE" = release ] && ! onigiri release --check-ota-ready "$RELEASE_TAG"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          onigiri release --publish "$RELEASE_TAG"
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
   # Non-blocking background Odin AP build: runs after publish (so OTAs are already live on phones)
   # for tag releases, candidates, or dry runs with include_ap=true. Builds each model's full 8.5 GB
-  # Odin AP using the warm caches and attaches it directly to the release/draft.
+  # Odin AP using the exact same build timestamp & base release, verifies 100% byte-for-byte
+  # partition/boot hash match against build, and attaches it directly to the release/draft.
   odin_ap:
     needs: [setup, check, build, publish]
     if: always() && needs.setup.outputs.build == 'true' && needs.setup.outputs.need_ap == 'true' && needs.check.result == 'success' && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
@@ -643,6 +716,12 @@ jobs:
       MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Download OTA image hash manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: image-hashes-${{ matrix.model }}
+          path: ${{ runner.temp }}/image-hashes
 
       - name: Disk
         run: |
@@ -676,8 +755,12 @@ jobs:
           RUNTIME: ${{ needs.setup.outputs.runtime }}
           FWHASH: ${{ needs.setup.outputs.fwhash }}
           VENDORHASH: ${{ needs.setup.outputs.vendorhash }}
+          ONIGIRI_BUILD_TIMESTAMP: ${{ needs.setup.outputs.build_timestamp }}
+          ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
         run: |
           set -eo pipefail
+          cp "$RUNNER_TEMP/image-hashes/.last_image_hashes" "$GITHUB_WORKSPACE/out/expected-image-hashes.sha256"
+          ONIGIRI_VERIFY_IMAGE_HASHES="$GITHUB_WORKSPACE/out/expected-image-hashes.sha256"
           gh release view build-cache --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/cache-assets"
 
           echo "::group::Fetch runtime, tools, slim firmware and caches"
@@ -702,37 +785,39 @@ jobs:
           ONIGIRI_EROFS_TRUST_DIR="$GITHUB_WORKSPACE/out/cache/erofs-trust"
           ONIGIRI_FWHASH="$FWHASH"
           mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
-          while IFS= read -r TRUST_ASSET; do
-            [ -n "$TRUST_ASSET" ] || continue
-            { python3 scripts/fetch_release.py build-cache "$TRUST_ASSET" | zstd -dc > "$ONIGIRI_EROFS_TRUST_DIR/${TRUST_ASSET%.zst}"; } &
-            PIDS+=("$!")
-          done < <(grep -E '^erofs-trust-[0-9a-f]+\.txt\.zst$' "$RUNNER_TEMP/cache-assets" || true)
 
           VENDOR_ASSET="vendor-$MODEL-$VENDORHASH.tar.zst"
           ONIGIRI_CACHED_VENDOR_IMG=""
+          VENDOR_PID=""
           if grep -qxF "$VENDOR_ASSET" "$RUNNER_TEMP/cache-assets"; then
             .github/fetch-release-archive.sh build-cache "$VENDOR_ASSET" out/cache/vendor &
-            PIDS+=("$!")
+            VENDOR_PID="$!"
             ONIGIRI_CACHED_VENDOR_IMG="$GITHUB_WORKSPACE/out/cache/vendor/vendor.img"
           else
             .github/fetch-release-archive.sh build-cache "fw-vendor-$MODEL-$FWHASH.tar.zst" out &
             PIDS+=("$!")
           fi
 
+          APKTOOL_PID=""
           if grep -qxF "apktool-built-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
             .github/fetch-release-archive.sh build-cache "apktool-built-shared.tar.zst" out/cache/apktool &
-            PIDS+=("$!")
+            APKTOOL_PID="$!"
+          elif grep -qxF "apktool-$MODEL.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+            .github/fetch-release-archive.sh build-cache "apktool-$MODEL.tar.zst" out/cache/apktool &
+            APKTOOL_PID="$!"
           fi
           ONIGIRI_DECODED_ARCHIVE=""
           if grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
             ONIGIRI_DECODED_ARCHIVE="apktool-decoded-shared.tar.zst"
           fi
-          export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_DECODED_ARCHIVE ONIGIRI_EROFS_TRUST_DIR ONIGIRI_FWHASH
+          export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_DECODED_ARCHIVE ONIGIRI_EROFS_TRUST_DIR
+          export ONIGIRI_FWHASH ONIGIRI_BUILD_TIMESTAMP ONIGIRI_PREVIOUS_TAG ONIGIRI_VERIFY_IMAGE_HASHES
 
           wait "$DOCKER" || { cat "$RUNNER_TEMP/docker.log"; exit 1; }
           DEBIAN="docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO -e RELEASE_TAG \
             -e ONIGIRI_DRY_RUN -e MODEL -e ONIGIRI_CACHED_VENDOR_IMG -e ONIGIRI_DECODED_ARCHIVE \
             -e ONIGIRI_REUSE_IMAGES_DIR -e ONIGIRI_EROFS_TRUST_DIR -e ONIGIRI_FWHASH \
+            -e ONIGIRI_BUILD_TIMESTAMP -e ONIGIRI_PREVIOUS_TAG -e ONIGIRI_VERIFY_IMAGE_HASHES \
             -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-runtime bash -ec"
 
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --previous "$MODEL"' \
@@ -744,6 +829,18 @@ jobs:
           for PID in "${PIDS[@]}"; do
             wait "$PID"
           done
+          if [ -n "$VENDOR_PID" ]; then
+            if ! wait "$VENDOR_PID" || [ ! -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
+              echo "::warning::Cached vendor image failed to fetch: falling back to fw-vendor."
+              ONIGIRI_CACHED_VENDOR_IMG=""
+              export ONIGIRI_CACHED_VENDOR_IMG
+              .github/fetch-release-archive.sh build-cache "fw-vendor-$MODEL-$FWHASH.tar.zst" out
+            fi
+          fi
+          if [ -n "$APKTOOL_PID" ] && ! wait "$APKTOOL_PID"; then
+            echo "::warning::The apktool cache could not be fetched: building without it."
+            rm -rf out/cache/apktool
+          fi
           echo "::endgroup::"
 
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri make_rom' < /dev/null
@@ -758,19 +855,37 @@ jobs:
           done
           export ONIGIRI_REUSE_IMAGES_DIR
 
+          if [ -n "$ONIGIRI_REUSE_IMAGES_DIR" ]; then
+            for PART in system product system_ext; do
+              [ -f "$ONIGIRI_REUSE_IMAGES_DIR/$PART.img.blocks" ] || continue
+              TKEY="$({ echo "$ONIGIRI_FWHASH"; cat "$ONIGIRI_REUSE_IMAGES_DIR/$PART.img.blocks"; } | sha256sum | cut -c1-16)"
+              TASSET="erofs-trust-$TKEY.txt.zst"
+              if grep -qxF "$TASSET" "$RUNNER_TEMP/cache-assets"; then
+                if python3 scripts/fetch_release.py build-cache "$TASSET" | zstd -dc > "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp"; then
+                  mv "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp" "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt"
+                else
+                  rm -f "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TKEY.txt.tmp"
+                  echo "::warning::Could not fetch $TASSET: falling back to byte verification."
+                fi
+              fi
+            done
+          fi
+
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin' < /dev/null
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --attach-ap "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5' < /dev/null
 
   # Updates release notes with Odin AP flash instructions once all 3 models' APs have attached;
-  # for a candidate, folds AP state into state-<model>.tar and marks the candidate ready.
+  # publishes deferred AP-only tag releases; or marks a candidate ready after folding AP state.
   finalize_ap:
-    needs: [setup, odin_ap]
-    if: needs.setup.outputs.build == 'true' && needs.setup.outputs.need_ap == 'true'
+    needs: [setup, publish, odin_ap]
+    if: always() && needs.setup.result == 'success' && needs.odin_ap.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') && needs.setup.outputs.build == 'true' && needs.setup.outputs.need_ap == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       MODE: ${{ needs.setup.outputs.mode }}
+      PUBLISHED: ${{ needs.publish.outputs.published }}
       ONIGIRI_SECRETS: ${{ needs.setup.outputs.secrets }}
+      ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -785,6 +900,8 @@ jobs:
           onigiri release --finalize-ap "$RELEASE_TAG"
           if [ "$MODE" = candidate ]; then
             onigiri release --ready "$RELEASE_TAG"
+          elif [ "$MODE" = release ] && [ "$PUBLISHED" = false ]; then
+            onigiri release --publish "$RELEASE_TAG"
           fi
 
   # A run that failed or was cancelled leaves its draft behind: remove it, never a published release.

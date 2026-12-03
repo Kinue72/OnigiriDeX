@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,27 +64,35 @@ TARGET_LIB_GLOBS = (
 SPLIT_LIMIT = 1900 << 20
 
 
-def write_tar_zst(base_dir: Path, members: list[str], out_path: Path, level: int = 3) -> list[Path]:
-    """Archives exact relative paths into .tar.zst, splitting under 1900 MiB if needed."""
+def write_tar_zst(base_dir: Path, members: list[str], out_path: Path, level: int = 3, extra_files: dict[str, bytes] | None = None) -> list[Path]:
+    """Archives exact relative paths into .tar.zst, splitting under 1900 MiB if needed.
+    Optional extra_files ({relpath: content}) are archived from a temporary directory so the
+    source fw_dir is never mutated in place."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(out_path.suffix + ".tmp")
-    tar = subprocess.Popen(
-        ["tar", "-C", str(base_dir), "--no-recursion", "--null", "-T", "-", "-cf", "-"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-    )
-    zstd = subprocess.Popen(
-        ["zstd", "-q", "-T0", f"-{level}", "-o", str(tmp)],
-        stdin=tar.stdout,
-    )
-    tar.stdout.close()
-    assert tar.stdin is not None
-    for member in members:
-        tar.stdin.write(member.encode("utf-8", "surrogateescape") + b"\0")
-    tar.stdin.close()
-    if tar.wait() != 0 or zstd.wait() != 0:
-        tmp.unlink(missing_ok=True)
-        raise SystemExit(f"Failed creating {out_path.name}")
+    with tempfile.TemporaryDirectory() as extra_dir:
+        tar_cmd = ["tar", "--no-recursion"]
+        if extra_files:
+            extra_root = Path(extra_dir)
+            for rel, content in sorted(extra_files.items()):
+                target = extra_root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            tar_cmd += ["-C", str(extra_root), *sorted(extra_files)]
+        tar_cmd += ["-C", str(base_dir), "--null", "-T", "-", "-cf", "-"]
+        tar = subprocess.Popen(tar_cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        zstd = subprocess.Popen(
+            ["zstd", "-q", "-T0", f"-{level}", "-o", str(tmp)],
+            stdin=tar.stdout,
+        )
+        tar.stdout.close()
+        assert tar.stdin is not None
+        for member in members:
+            tar.stdin.write(member.encode("utf-8", "surrogateescape") + b"\0")
+        tar.stdin.close()
+        if tar.wait() != 0 or zstd.wait() != 0:
+            tmp.unlink(missing_ok=True)
+            raise SystemExit(f"Failed creating {out_path.name}")
     if tmp.stat().st_size <= SPLIT_LIMIT:
         tmp.replace(out_path)
         return [out_path]
@@ -166,10 +175,8 @@ def collect_entries(base_dir: Path, rel_paths: list[str]) -> list[tuple[str, int
 def build_donor_shards(fw_dir: Path, out_dir: Path, tag_hash: str, donor_dir_name: str):
     parent = fw_dir.parent
     donor_root = fw_dir / donor_dir_name
-    (donor_root / ".slim").write_text("donor\n")
 
     rel_roots = [
-        f"fw/{donor_dir_name}/.slim",
         f"fw/{donor_dir_name}/.extracted",
         f"fw/{donor_dir_name}/os_partitions_metadata.txt",
         f"fw/{donor_dir_name}/vendor/build.prop",
@@ -186,19 +193,25 @@ def build_donor_shards(fw_dir: Path, out_dir: Path, tag_hash: str, donor_dir_nam
     # Group non-directory entries by their parent directory so parallel tar extractions write to
     # disjoint subdirectories without racing on directory creation/permissions.
     by_dir: dict[str, list[tuple[str, int]]] = {}
-    empty_dirs = []
+    has_child_dir: set[str] = set()
     for rel, size in all_entries:
         full = parent / rel
         if full.is_dir() and not full.is_symlink():
             by_dir.setdefault(rel, [])
+            parent_dir = os.path.dirname(rel)
+            if parent_dir:
+                has_child_dir.add(parent_dir)
         else:
             by_dir.setdefault(os.path.dirname(rel), []).append((rel, size))
 
     groups = []
+    empty_dirs = []
     for d, items in by_dir.items():
         if items:
             groups.append((sum(max(sz, 4096) for _, sz in items), d, [r for r, _ in items]))
-        else:
+        elif d not in has_child_dir:
+            # Only true leaf empty directories go into shard 0; non-leaf parents are created on
+            # demand by tar so parallel shards never race on shared parent directory permissions.
             empty_dirs.append(d)
 
     # Greedy LPT bin-packing of directory groups by size across SHARDS shards.
@@ -209,12 +222,13 @@ def build_donor_shards(fw_dir: Path, out_dir: Path, tag_hash: str, donor_dir_nam
         idx = min(range(SHARDS), key=lambda i: loads[i])
         buckets[idx].extend(items)
         loads[idx] += weight
-    # Empty directories go only into shard 0 so they are created once.
+    # True leaf empty directories go only into shard 0 so they are created once.
     buckets[0].extend(sorted(empty_dirs))
 
     def pack_shard(i):
         out = out_dir / f"fw-donor-s{i}-{tag_hash}.tar.zst"
-        return write_tar_zst(parent, sorted(buckets[i]), out, level=3)
+        extra = {f"fw/{donor_dir_name}/.slim": b"donor\n"} if i == 0 else None
+        return write_tar_zst(parent, sorted(buckets[i]), out, level=3, extra_files=extra)
 
     with concurrent.futures.ThreadPoolExecutor(SHARDS) as pool:
         results = list(pool.map(pack_shard, range(SHARDS)))
@@ -225,10 +239,8 @@ def build_target_archives(fw_dir: Path, out_dir: Path, tag_hash: str, model: str
     parent = fw_dir.parent
     dir_name = f"{model}_{csc}"
     root = fw_dir / dir_name
-    (root / ".slim").write_text("target\n")
 
     rel_roots = [
-        f"fw/{dir_name}/.slim",
         f"fw/{dir_name}/.extracted",
         f"fw/{dir_name}/os_partitions_metadata.txt",
         f"fw/{dir_name}/fota",
@@ -264,7 +276,8 @@ def build_target_archives(fw_dir: Path, out_dir: Path, tag_hash: str, model: str
 
     target_entries = [rel for rel, _ in collect_entries(parent, rel_roots)]
     target_out = out_dir / f"fw-target-{model}-{tag_hash}.tar.zst"
-    produced = write_tar_zst(parent, target_entries, target_out, level=3)
+    produced = write_tar_zst(parent, target_entries, target_out, level=3,
+                             extra_files={f"fw/{dir_name}/.slim": b"target\n"})
 
     vendor_entries = [rel for rel, _ in collect_entries(parent, [f"fw/{dir_name}/vendor"])]
     vendor_out = out_dir / f"fw-vendor-{model}-{tag_hash}.tar.zst"

@@ -112,18 +112,6 @@ def pack(package, stage, kernel, mtime):
     return size, {name: (length, digest.hexdigest()) for name, (length, digest) in sums.items()}
 
 
-def checksums(package):
-    """Computes md5 and sha256 in parallel while reading the AP once from disk."""
-    md5, sha256 = hashlib.md5(), hashlib.sha256()
-    with open(package, "rb") as stream, concurrent.futures.ThreadPoolExecutor(2) as pool:
-        while block := stream.read(1 << 23):
-            f_md5 = pool.submit(md5.update, block)
-            f_sha = pool.submit(sha256.update, block)
-            f_md5.result()
-            f_sha.result()
-    return md5, sha256
-
-
 def read_images(archive):
     """(image name, size its lz4 header declares, stream of its content) for each image of an AP."""
     for entry in archive:
@@ -149,9 +137,12 @@ def read_images(archive):
         # A daemon: when the reader gives up on an image, nothing is left waiting on this one.
         feeder = threading.Thread(target=feed, daemon=True)
         feeder.start()
-        yield entry.name.removesuffix(".img.lz4"), int.from_bytes(head[6:14], "little"), lz4.stdout
-        lz4.stdout.read()
-        feeder.join()
+        try:
+            yield entry.name.removesuffix(".img.lz4"), int.from_bytes(head[6:14], "little"), lz4.stdout
+            lz4.stdout.read()
+        finally:
+            lz4.stdout.close()
+            feeder.join()
         if lz4.wait():
             raise SystemExit("Corrupt lz4 image: " + entry.name)
 
@@ -259,17 +250,18 @@ def build(output, stage, kernel):
 def unpack(directory, package=None):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    stream = open(package, "rb") if package else sys.stdin.buffer
-    with tarfile.open(fileobj=stream, mode="r|") as archive:
-        for image, _, content in read_images(archive):
-            if image == "super":
-                unpack_super(content, directory)
-            else:
-                with open(directory / (image + ".img"), "wb") as output:
-                    shutil.copyfileobj(content, output, 1 << 23)
-    # What follows the tar is padding and the checksum line. Written last, so a half-unpacked AP
-    # is never taken for a whole one.
-    trailer = stream.read().replace(b"\0", b"").splitlines()
+    ctx = open(package, "rb") if package else contextlib.nullcontext(sys.stdin.buffer)
+    with ctx as stream:
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            for image, _, content in read_images(archive):
+                if image == "super":
+                    unpack_super(content, directory)
+                else:
+                    with open(directory / (image + ".img"), "wb") as output:
+                        shutil.copyfileobj(content, output, 1 << 23)
+        # What follows the tar is padding and the checksum line. Written last, so a half-unpacked AP
+        # is never taken for a whole one.
+        trailer = stream.read().replace(b"\0", b"").splitlines()
     if not trailer:
         raise SystemExit("The AP doesn't end with an Odin checksum")
     (directory / "package.md5").write_bytes(trailer[-1] + b"\n")
