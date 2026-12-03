@@ -157,11 +157,10 @@ MODELS()
 # Honors ONIGIRI_PREVIOUS_TAG when set (e.g. from setup before publish updates releases/latest).
 PREVIOUS_RELEASE()
 {
-    # Preserve an explicitly set ONIGIRI_PREVIOUS_TAG (including empty/none for a confirmed 404
+    # Preserve an explicitly set ONIGIRI_PREVIOUS_TAG (including empty for a confirmed 404
     # first release) so post-publish jobs never re-query releases/latest and resolve themselves.
     if [ "${ONIGIRI_PREVIOUS_TAG+x}" = x ]; then
         PREVIOUS_TAG="$ONIGIRI_PREVIOUS_TAG"
-        [ "$PREVIOUS_TAG" != none ] || PREVIOUS_TAG=""
     elif ! PREVIOUS_TAG="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2> "$WORK/error")"; then
         grep -q "HTTP 404" "$WORK/error" || { cat "$WORK/error" >&2; exit 1; }
         PREVIOUS_TAG=""

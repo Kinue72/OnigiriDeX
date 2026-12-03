@@ -94,11 +94,15 @@ jobs:
           [ "$PARTS" -gt 0 ] || MISSING "The firmware draft release is missing (docs/releasing.md)."
           if gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             ASSETS="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json assets --jq '.assets[].name')"
+            BODY="$(gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json body --jq .body)"
             if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ] && [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ] &&
                 grep -q '^state-.*\.tar$' <<< "$ASSETS" && ! grep -q '^state-ap-.*\.tar$' <<< "$ASSETS" &&
-                ! gh release view "$RELEASE_TAG" --repo "$ONIGIRI_REPO" --json body --jq .body | grep -q 'will attach to this release shortly'; then
+                ! grep -q 'will attach to this release shortly' <<< "$BODY"; then
               echo "Release $RELEASE_TAG is already published with leftover state files; routing retry to cleanup."
               echo "cleanup_only=true" >> "$GITHUB_OUTPUT"
+            elif grep -q 'will attach to this release shortly' <<< "$BODY"; then
+              echo "::error::Release $RELEASE_TAG already exists with pending Odin APs; use Re-run failed jobs."
+              exit 1
             else
               echo "::error::Release $RELEASE_TAG already exists."
               exit 1
@@ -198,15 +202,15 @@ jobs:
           # Pin build timestamp and pre-publish previous tag once so build (--images-only) and
           # async odin_ap produce 100% byte-identical images and reuse the same base release.
           # Only query when actually building (never after promoting a candidate); only HTTP 404
-          # maps to "none", while real API errors fail loudly.
+          # maps to empty, while real API errors fail loudly.
           BUILD_TIMESTAMP="$(date +%s)"
-          PREVIOUS_TAG="none"
+          PREVIOUS_TAG=""
           if [ "$BUILD" = true ]; then
             if ! PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/prev.err")"; then
               grep -q "HTTP 404" "$RUNNER_TEMP/prev.err" || { cat "$RUNNER_TEMP/prev.err" >&2; exit 1; }
-              PREVIOUS_TAG="none"
+              PREVIOUS_TAG=""
             fi
-            [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG="none"
+            [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG=""
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
