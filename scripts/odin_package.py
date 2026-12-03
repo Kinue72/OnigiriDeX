@@ -35,6 +35,12 @@ LZ4_MAGIC = b"\x04\x22\x4d\x18"
 SUPER_LEVEL = "-2"
 
 
+def lz4_mt_flags():
+    """lz4 1.10+ supports -T0 for multithreaded compression of independent -B6 blocks."""
+    probe = subprocess.run(["lz4", "-T0", "-q", "-c"], input=b"", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return ["-T0"] if probe.returncode == 0 else []
+
+
 def xxh32(data):
     """XXH32 of fewer than 16 bytes, seed 0: the checksum of an lz4 frame header."""
     mask = 0xFFFFFFFF
@@ -65,10 +71,16 @@ def tar_header(name, size, mtime):
 def pack(package, stage, kernel, mtime):
     """Writes the tar, without the md5 line Odin packages end with. Returns the size of the super
     image in it and {partition: (size, sha256)} of the images it was made of."""
+    def compress_boot(image):
+        return subprocess.run(
+            ["lz4", "-q", "-B6", "--content-size", "-12", "-c", str(kernel / (image + ".img"))],
+            check=True, stdout=subprocess.PIPE).stdout
+
+    with concurrent.futures.ThreadPoolExecutor(len(BOOT_IMAGES)) as pool:
+        boot_data = list(pool.map(compress_boot, BOOT_IMAGES))
+
     with open(package, "w+b", buffering=0) as output:
-        for image in BOOT_IMAGES:
-            data = subprocess.run(["lz4", "-q", "-B6", "--content-size", "-12", "-c", str(kernel / (image + ".img"))],
-                                  check=True, stdout=subprocess.PIPE).stdout
+        for image, data in zip(BOOT_IMAGES, boot_data):
             output.write(tar_header(image + ".img.lz4", len(data), mtime) + data + bytes(-len(data) % 512))
 
         # Super goes last (odin4 pads large images, which would break the next one). lz4 can't
@@ -78,7 +90,8 @@ def pack(package, stage, kernel, mtime):
         start = header + 512
         os.lseek(output.fileno(), start + 8, os.SEEK_SET)
         size, pieces, sums = sparse_super(stage / "super_empty.img", stage)
-        lz4 = subprocess.Popen(["lz4", "-q", "-B6", SUPER_LEVEL, "-c"], stdin=subprocess.PIPE, stdout=output)
+        lz4 = subprocess.Popen(["lz4", "-q", "-B6", SUPER_LEVEL, *lz4_mt_flags(), "-c"],
+                               stdin=subprocess.PIPE, stdout=output)
         for piece in pieces:
             lz4.stdin.write(piece)
         lz4.stdin.close()
@@ -100,11 +113,14 @@ def pack(package, stage, kernel, mtime):
 
 
 def checksums(package):
+    """Computes md5 and sha256 in parallel while reading the AP once from disk."""
     md5, sha256 = hashlib.md5(), hashlib.sha256()
-    with open(package, "rb") as stream:
+    with open(package, "rb") as stream, concurrent.futures.ThreadPoolExecutor(2) as pool:
         while block := stream.read(1 << 23):
-            md5.update(block)
-            sha256.update(block)
+            f_md5 = pool.submit(md5.update, block)
+            f_sha = pool.submit(sha256.update, block)
+            f_md5.result()
+            f_sha.result()
     return md5, sha256
 
 

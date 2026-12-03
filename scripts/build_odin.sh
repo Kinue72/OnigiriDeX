@@ -33,17 +33,48 @@ SUPER_COMMAND=(lpmake --metadata-size 65536 --super-name super --metadata-slots 
     --output "$STAGE/super_empty.img")
 OCCUPIED=0
 
+# Check if our patched mkfs.erofs supports --reuse-from (reuses exact lz4hc,9 compressed extents
+# from a previous image after byte-for-byte verification).
+REUSE_DIR=""
+if python3 -c 'import shutil, sys; p = shutil.which("mkfs.erofs"); sys.exit(0 if p and b"reuse-from\0" in open(p, "rb").read() else 1)'; then
+    if [ -n "${ONIGIRI_REUSE_IMAGES_DIR:-}" ] && [ -d "$ONIGIRI_REUSE_IMAGES_DIR" ]; then
+        REUSE_DIR="$ONIGIRI_REUSE_IMAGES_DIR"
+    else
+        # Local builds: pick the most recent unpacked images for this model.
+        for CANDIDATE in "$OUT_DIR/images/Onigiri_AP_${TARGET_MODEL}_"* "$OUT_DIR/images/${TARGET_MODEL}_"* "$OUT_DIR/images"/*; do
+            if [ -f "$CANDIDATE/system.img" ]; then
+                if [ "$TARGET_MODEL" = SM-F731B ] || [[ "$(basename "$CANDIDATE")" == *"$TARGET_MODEL"* ]]; then
+                    REUSE_DIR="$CANDIDATE"
+                    break
+                fi
+            fi
+        done
+    fi
+fi
+
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
-    LOG "- Building Flip5 Odin partition $PARTITION"
-    MOUNT_POINT="$PARTITION"
-    [ "$PARTITION" != system ] || MOUNT_POINT="/"
-    # A fixed time and UUID (a random one would make every build's images differ even when no
-    # file did) keep unchanged partitions byte-identical across builds, and so out of OTAs.
-    EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" --mount-point \"$MOUNT_POINT\" \
-        --fs-config-file \"$WORK_DIR/configs/fs_config-$PARTITION\" \
-        --file-contexts \"$WORK_DIR/configs/file_context-$PARTITION\" -T \"1640995200\" \
-        -U \"$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$MOUNT_POINT")\" \
-        \"$STAGE/$PARTITION.img\" \"$WORK_DIR/$PARTITION\""
+    if [ "$PARTITION" = vendor ] && [ -n "${ONIGIRI_CACHED_VENDOR_IMG:-}" ] && [ -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
+        LOG "- Using cached Flip5 Odin partition vendor"
+        cp --reflink=auto "$ONIGIRI_CACHED_VENDOR_IMG" "$STAGE/vendor.img"
+        if [ -f "${ONIGIRI_CACHED_VENDOR_IMG}.blocks" ]; then
+            cp --reflink=auto "${ONIGIRI_CACHED_VENDOR_IMG}.blocks" "$STAGE/vendor.img.blocks"
+        fi
+    else
+        LOG "- Building Flip5 Odin partition $PARTITION"
+        MOUNT_POINT="$PARTITION"
+        [ "$PARTITION" != system ] || MOUNT_POINT="/"
+        REUSE_ARGS=""
+        if [ -n "$REUSE_DIR" ] && [ -f "$REUSE_DIR/$PARTITION.img" ]; then
+            REUSE_ARGS="--reuse-from \"$REUSE_DIR/$PARTITION.img\""
+        fi
+        # A fixed time and UUID (a random one would make every build's images differ even when no
+        # file did) keep unchanged partitions byte-identical across builds, and so out of OTAs.
+        EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" $REUSE_ARGS --mount-point \"$MOUNT_POINT\" \
+            --fs-config-file \"$WORK_DIR/configs/fs_config-$PARTITION\" \
+            --file-contexts \"$WORK_DIR/configs/file_context-$PARTITION\" -T \"1640995200\" \
+            -U \"$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$MOUNT_POINT")\" \
+            \"$STAGE/$PARTITION.img\" \"$WORK_DIR/$PARTITION\""
+    fi
     SIZE="$(stat -c '%s' "$STAGE/$PARTITION.img")"
     OCCUPIED=$((OCCUPIED + SIZE))
     SUPER_COMMAND+=(--partition "$PARTITION:readonly:$SIZE:$TARGET_SUPER_GROUP_NAME")
@@ -71,6 +102,11 @@ mkdir -p "$IMAGES"
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
     mv "$STAGE/$PARTITION.img" "$STAGE/$PARTITION.img.blocks" "$IMAGES/"
 done
+if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$IMAGES/vendor.img" ]; then
+    mkdir -p "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")"
+    cp --reflink=auto "$IMAGES/vendor.img" "$ONIGIRI_VENDOR_CACHE_OUT"
+    cp --reflink=auto "$IMAGES/vendor.img.blocks" "${ONIGIRI_VENDOR_CACHE_OUT}.blocks"
+fi
 for IMAGE in boot init_boot vendor_boot dtbo vbmeta recovery; do
     cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
 done

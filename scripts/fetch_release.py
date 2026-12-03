@@ -4,26 +4,29 @@
 Writes a GitHub release file to stdout: the asset called <name>, or the split one <name>.0,
 <name>.1, ... (<name>.00, ...) joined in order. Draft releases work too (firmware, build-cache).
 
-It asks for the file in 32 MB ranges, several at a time, and writes them in order. One connection
-to GitHub's asset servers gives 60 to 80 MB/s and is reset now and then, which a plain stream can't
-resume; a range that fails is simply asked for again. Needs gh logged in (or GH_TOKEN) and the
-repository in ONIGIRI_REPO when it isn't the checkout's own.
+It asks for the file in parallel ranges over persistent keep-alive HTTPS connections and writes
+them in order. A range that fails or is reset is asked for again. Needs gh logged in (or GH_TOKEN)
+and the repository in ONIGIRI_REPO when it isn't the checkout's own.
 """
 import collections
 import concurrent.futures
 import http.client
 import json
 import os
+import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
-CHUNK = 32 << 20
-WORKERS = 12
+CHUNK = 16 << 20
+WORKERS = int(os.environ.get("ONIGIRI_FETCH_WORKERS", "16"))
 TRIES = 6
+SSL_CONTEXT = ssl.create_default_context()
+THREAD_LOCAL = threading.local()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -36,6 +39,35 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 def gh(*args):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+
+
+def _get_connection(scheme, host, port):
+    pool = getattr(THREAD_LOCAL, "conns", None)
+    if pool is None:
+        pool = {}
+        THREAD_LOCAL.conns = pool
+    key = (scheme, host, port)
+    conn = pool.get(key)
+    if conn is None:
+        cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        kwargs = {"timeout": 60}
+        if scheme == "https":
+            kwargs["context"] = SSL_CONTEXT
+        conn = cls(host, port, **kwargs)
+        pool[key] = conn
+    return conn
+
+
+def _drop_connection(scheme, host, port):
+    pool = getattr(THREAD_LOCAL, "conns", None)
+    if not pool:
+        return
+    conn = pool.pop((scheme, host, port), None)
+    if conn is not None:
+        try:
+            conn.close()
+        except OSError:
+            pass
 
 
 class Asset:
@@ -62,19 +94,42 @@ class Asset:
 
     def read(self, start, length):
         for attempt in range(TRIES):
+            parsed = None
             try:
-                request = urllib.request.Request(
-                    self.url(renew=attempt > 0), headers={"Range": f"bytes={start}-{start + length - 1}"})
-                with urllib.request.urlopen(request, timeout=60) as response:
-                    data = response.read()
-                if len(data) == length:
+                link = self.url(renew=attempt > 0)
+                parsed = urllib.parse.urlsplit(link)
+                scheme = parsed.scheme or "https"
+                host = parsed.hostname
+                port = parsed.port or (443 if scheme == "https" else 80)
+                path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+                conn = _get_connection(scheme, host, port)
+                conn.request(
+                    "GET",
+                    path,
+                    headers={
+                        "Host": parsed.netloc,
+                        "Range": f"bytes={start}-{start + length - 1}",
+                        "Connection": "keep-alive",
+                    },
+                )
+                response = conn.getresponse()
+                data = response.read()
+                if response.status not in (200, 206):
+                    _drop_connection(scheme, host, port)
+                    problem = f"HTTP {response.status}"
+                elif len(data) == length:
                     return data
-                problem = f"{len(data)} of {length} bytes"
-            except (OSError, http.client.HTTPException) as error:
+                else:
+                    _drop_connection(scheme, host, port)
+                    problem = f"{len(data)} of {length} bytes"
+            except (OSError, http.client.HTTPException, urllib.error.URLError) as error:
+                if parsed is not None:
+                    scheme = parsed.scheme or "https"
+                    _drop_connection(scheme, parsed.hostname, parsed.port or (443 if scheme == "https" else 80))
                 problem = str(error) or type(error).__name__
             if attempt + 1 < TRIES:
                 print(f"- {self.name} at {start}: {problem}, trying again", file=sys.stderr)
-                time.sleep(2 ** attempt)
+                time.sleep(min(2 ** attempt, 16))
         raise SystemExit(f"{self.name} at {start}: {problem}")
 
 

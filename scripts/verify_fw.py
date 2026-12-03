@@ -47,9 +47,19 @@ def verify_firmware(folder, spec):
     if not 0 < group_size < size:
         raise ValueError("Invalid super partition geometry: group exceeds partition")
 
+    slim_marker = folder / ".slim"
+    slim_role = slim_marker.read_text().strip() if slim_marker.is_file() else ""
+
     partitions = metadata.get(f"super_{group}_partition_list", "").split()
+    required_dirs = (
+        ("system", "product", "system_ext") if slim_role == "donor"
+        else ("odm", "vendor") if slim_role == "target"
+        else ("system", "vendor", "product", "odm", "system_ext")
+    )
     for partition in ("system", "vendor", "product", "odm", "system_ext"):
-        if partition not in partitions or not (folder / partition).is_dir():
+        if partition not in partitions:
+            raise ValueError(f"Missing extracted partition: {partition}")
+        if partition in required_dirs and not (folder / partition).is_dir():
             raise ValueError(f"Missing extracted partition: {partition}")
         if metadata.get(f"{partition}_file_system") not in ("erofs", "ext4", "f2fs"):
             raise ValueError(f"Missing or unsupported {partition} filesystem metadata")
@@ -58,9 +68,10 @@ def verify_firmware(folder, spec):
             if not path.is_file() or not path.stat().st_size:
                 raise ValueError(f"Missing {partition} metadata: {path.name}")
 
-    boot = folder / "kernel/boot.img"
-    if not boot.is_file() or not boot.stat().st_size:
-        raise ValueError("Missing target kernel image: boot.img")
+    if slim_role != "donor":
+        boot = folder / "kernel/boot.img"
+        if not boot.is_file() or not boot.stat().st_size:
+            raise ValueError("Missing target kernel image: boot.img")
 
 
 def main():

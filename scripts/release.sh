@@ -90,7 +90,7 @@ WORK_DIR_FOR_STEP()
 {
     mkdir -p "$RELEASES" "$OUT_DIR/tmp"
     WORK="$(mktemp -d "$OUT_DIR/tmp/release.XXXXXX")"
-    trap '[ -z "${UPLOAD:-}" ] || kill "$UPLOAD" 2> /dev/null; rm -rf "$WORK"' EXIT
+    trap 'for _p in "${UPLOADS[@]}"; do kill "$_p" 2> /dev/null || true; done; rm -rf "$WORK"' EXIT
     STATE="$WORK/state"
     mkdir "$STATE"
 }
@@ -258,9 +258,8 @@ CANDIDATE()
 MODEL()
 {
     CLEAN_TREE
-    local AP NAME MODEL KEPT OTA CHAIN CHAINED FROM FROM_TAGS PREFIX JOIN
-    local ASSETS=() OTAS=() PARTS NOTES=""
-    UPLOAD=""
+    local AP NAME MODEL KEPT OTA CHAIN CHAINED FROM FROM_TAGS PREFIX JOIN PART PID
+    local ASSETS=() OTAS=() PARTS UPLOADS=() UPLOAD_LOGS=() DL_PIDS=() CHAIN_FROMS=() NOTES=""
     AP="$(realpath "$1")"
     NAME="$(basename "$AP")"
     if [[ "$NAME" != *"_${ROM_VERSION}_"* ]]; then
@@ -295,8 +294,13 @@ with open(sys.argv[1], "rb") as source:
                 offset += copied
 PY
     PARTS=("$WORK/$NAME".[0-9])
-    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$AP.sha256" "${PARTS[@]}" > "$WORK/upload.log" 2>&1 &
-    UPLOAD="$!"
+    # Upload every AP part and its checksum in parallel so a single slow stream can't stall the build.
+    for PART in "$AP.sha256" "${PARTS[@]}"; do
+        UPLOAD_LOGS+=("$WORK/upload-$(basename "$PART").log")
+        RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$PART" \
+            > "$WORK/upload-$(basename "$PART").log" 2>&1 &
+        UPLOADS+=("$!")
+    done
 
     OTA="$WORK/$(OTA_NAME "$MODEL" "$PREVIOUS")"
 
@@ -311,8 +315,16 @@ PY
             mkdir -p "$WORK/chain"
             for FROM in $(sed -n "s/^${PREFIX%.zip}\([0-9a-f]\{7,40\}\)\.zip$/\1/p" "$WORK/assets"); do
                 [ "$FROM" != "$ROM_VERSION" ] || continue
+                CHAIN_FROMS+=("$FROM")
                 CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
-                RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern "$CHAIN" --clobber --dir "$WORK/chain"
+                RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern "$CHAIN" --clobber --dir "$WORK/chain" &
+                DL_PIDS+=("$!")
+            done
+            for PID in "${DL_PIDS[@]}"; do
+                wait "$PID"
+            done
+            for FROM in "${CHAIN_FROMS[@]}"; do
+                CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
                 python3 "$SRC_DIR/scripts/ota_chain.py" "$WORK/chain/unsigned.zip" "$WORK/chain/$CHAIN" "$OTA"
                 signapk -w "$SRC_DIR/security/onigiri_ota.x509.pem" "$SRC_DIR/security/onigiri_ota.pk8" \
                     "$WORK/chain/unsigned.zip" "$WORK/$CHAIN"
@@ -346,11 +358,15 @@ Check it against \`$NAME.sha256\`.
 EOF
 )"$'\n\n'
 
-    if ! wait "$UPLOAD"; then
-        cat "$WORK/upload.log" >&2
-        exit 1
-    fi
-    UPLOAD=""
+    local UPLOAD_FAILED=false idx
+    for idx in "${!UPLOADS[@]}"; do
+        if ! wait "${UPLOADS[$idx]}"; then
+            cat "${UPLOAD_LOGS[$idx]}" >&2
+            UPLOAD_FAILED=true
+        fi
+    done
+    UPLOADS=()
+    ! $UPLOAD_FAILED || exit 1
     [ "${#ASSETS[@]}" = 0 ] || RETRY gh release upload "$TAG" --repo "$REPO" --clobber "${ASSETS[@]}"
 
     python3 "$SRC_DIR/scripts/ota_manifest.py" updates "$STATE/$MODEL.updates.json" "$MODEL" "${OTAS[@]}"

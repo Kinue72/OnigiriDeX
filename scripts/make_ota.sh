@@ -114,6 +114,11 @@ MATCH()
     local SOURCE_IMAGE="$OUT_DIR/images/$(basename "$SOURCE")/$1.img"
     local TARGET_IMAGE="$OUT_DIR/images/$(basename "$TARGET")/$1.img"
     local MATCHED
+    if [ "$(stat -c %s "$SOURCE_IMAGE")" = "$(stat -c %s "$TARGET_IMAGE")" ] &&
+            [ -f "$SOURCE_IMAGE.blocks" ] && [ -f "$TARGET_IMAGE.blocks" ] &&
+            cmp -s "$SOURCE_IMAGE.blocks" "$TARGET_IMAGE.blocks"; then
+        echo "$1" > "$WORK/sparse/identical-$1"
+    fi
     MATCHED="$(python3 "$SRC_DIR/scripts/ota_blockmap.py" "$SOURCE_IMAGE" "$TARGET_IMAGE" \
         "$WORK"/{source,target}/IMAGES/"$1".map)"
     python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$SOURCE_IMAGE" "$WORK/sparse/source-$1.img"
@@ -129,6 +134,7 @@ done
 for PID in "${MATCHING[@]}"; do
     wait "$PID"
 done
+IDENTICAL_PARTITIONS="$(cat "$WORK"/sparse/identical-* 2> /dev/null | xargs || true)"
 # The generator takes target-files as zips and unpacks them again: the images go in as links,
 # not 9 GB four times over.
 for TF in source target; do
@@ -146,7 +152,8 @@ ln -s "$FOTA/OTA/tools/signapk.jar" "$WORK/host/framework/signapk.jar"
 
 echo "- Generating $(basename "$OUTPUT")"
 # No VINTF metadata in these target-files; both builds share Samsung's vendor anyway.
-PATH="$FOTA/OTA/tools:$PATH" LD_LIBRARY_PATH="$FOTA/OTA/tools" TMPDIR="$WORK" \
+ONIGIRI_IDENTICAL_PARTITIONS="$IDENTICAL_PARTITIONS" \
+    PATH="$FOTA/OTA/tools:$PATH" LD_LIBRARY_PATH="$FOTA/OTA/tools" TMPDIR="$WORK" \
     ota_from_target_files --skip_compatibility_check -p "$WORK/host" \
     -s "$SRC_DIR/scripts/ota_releasetools.py" -k "$SRC_DIR/security/onigiri_ota" \
     -i "$WORK/source.zip" "$WORK/target.zip" "$OUTPUT" > "$WORK/ota.log" 2>&1 || {

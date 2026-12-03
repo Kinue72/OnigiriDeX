@@ -89,20 +89,28 @@ keybox mirror is down fails in setup, like any other run.)
 What keeps a build short:
 
 - The kernel (30 to 50 minutes on GitHub's runners), the build tools, the few files the ROM
-  build reads from the kernel tree and the image of the build environment are kept in the
-  private `build-cache` draft release under a hash of their sources and rebuilt only when those
-  change.
-- So is what `scripts/apktool.sh` decoded and built, per model (`apktool-<model>.tar.zst`): the
-  next build only decodes files it hasn't seen and only rebuilds the APKs and JARs whose patches
-  changed. Local builds keep the same cache in `out/cache/apktool`.
-- Release files are fetched in parallel ranges (`scripts/fetch_release.py`), and the previous
-  release's AP is unpacked straight from the download.
-- `out/` sits on XFS, where a copy shares its blocks: the work dir, the sparse images the OTA
-  generator wants and the AP's upload parts cost no copying.
-- The AP is written once and read back once: the partition images are compressed straight into
-  it, with no super image file in between (`scripts/odin_package.py`). On that pass, and when
-  the previous AP is unpacked, every block's hash is noted, so matching the two builds for the
-  OTA doesn't read 17 GB of images again.
+  build reads from the kernel tree, a slimmed runtime container (`.github/runtime.Dockerfile`),
+  slimmed parallel-sharded firmware (`scripts/slim_fw.py`, dropping unused Fold5/Flip5 partitions),
+  and unchanged per-model `vendor.img` images are kept in the private `build-cache` draft release
+  under a hash of their sources and rebuilt only when those change.
+- Shared recipe-keyed APK/JAR caches (`apktool-built-shared.tar.zst`, `scripts/apk_recipe.py`),
+  Java compilation caches (`BUILD_JAVA`) and cached `recovery.img` let unchanged APKs/JARs skip
+  decoding, patching, tree hashing and rebuilding completely; decoded smali
+  (`apktool-decoded-shared.tar.zst`) is only fetched on demand when an APK's inputs actually change.
+  Local builds keep the same cache in `out/cache/apktool`.
+- `mkfs.erofs --reuse-from` (`external/patches/erofs-utils/`) verifies unchanged files against the
+  previous release's partition images and reuses their exact `lz4hc,9` compressed blocks via
+  zero-copy `copy_file_range`, rebuilding `system.img` bit-for-bit identically in seconds instead
+  of minutes.
+- Release files are fetched in parallel ranges over persistent keep-alive connections
+  (`scripts/fetch_release.py`), the previous release's AP unpacks straight from the download while
+  firmware and `make_rom` run, and all AP upload parts upload in parallel (`scripts/release.sh`).
+- `out/` sits on XFS, where a copy shares its blocks: the work dir, reused EROFS extents, sparse
+  OTA wrappers and the AP's upload parts cost no copying.
+- The AP is written once with multithreaded `lz4 -T0` (`scripts/odin_package.py`) and read back
+  once with parallel md5/sha256 verification. Block hashes are computed asynchronously during pack
+  and unpack, and `scripts/ota_releasetools.py` accelerates `RangeSha1` and skips re-hashing
+  byte-identical partitions.
 - Only the OTA from the previous release is diffed; older builds get chained packages, which
   take seconds to make.
 

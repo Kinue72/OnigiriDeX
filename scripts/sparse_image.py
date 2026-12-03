@@ -14,6 +14,8 @@ all 17 GB again for.
   (BOOTLOADER_FAIL code=11), so the largest DONT_CARE chunk is split until the sparse file size
   is a multiple of 512 (and odin_package.py puts super last).
 """
+import collections
+import concurrent.futures
 import hashlib
 import os
 import struct
@@ -81,29 +83,47 @@ def sparse_super(metadata, directory):
     def generate():
         yield struct.pack("<IHHHHIIII", SPARSE_MAGIC, 1, 0, 28, 12, BLOCK, device // BLOCK, len(layout), 0)
         images = {}
-        for blocks, what in layout:
-            if what is None:
-                yield struct.pack("<HHII", DONT_CARE, 0, blocks, 12)
-                continue
-            yield struct.pack("<HHII", RAW, 0, blocks, 12 + blocks * BLOCK)
-            if isinstance(what, bytes):
-                yield what
-                continue
-            if what not in images:
-                images[what] = open(f"{directory}/{what}.img", "rb"), open(f"{directory}/{what}.img.blocks", "wb")
-            image, hashes = images[what]
-            left = blocks * BLOCK
-            while left:
-                data = image.read(min(left, 1 << 23))
-                if len(data) != min(left, 1 << 23):
-                    raise SystemExit(f"{what}.img: truncated")
-                sums[what][1].update(data)
-                hashes.write(block_hashes(data))
-                yield data
-                left -= len(data)
+        pending = collections.deque()
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            def drain(limit=0):
+                while len(pending) > limit:
+                    target, future = pending.popleft()
+                    target.write(future.result())
+
+            for blocks, what in layout:
+                if what is None:
+                    yield struct.pack("<HHII", DONT_CARE, 0, blocks, 12)
+                    continue
+                yield struct.pack("<HHII", RAW, 0, blocks, 12 + blocks * BLOCK)
+                if isinstance(what, bytes):
+                    yield what
+                    continue
+                if what not in images:
+                    img_path = f"{directory}/{what}.img"
+                    blk_path = f"{directory}/{what}.img.blocks"
+                    expected_blk = 16 * (sums[what][0] // BLOCK)
+                    # Reuse precomputed block hashes (e.g. from cached vendor.img) instead of rehashing.
+                    if os.path.exists(blk_path) and os.path.getsize(blk_path) == expected_blk:
+                        images[what] = open(img_path, "rb"), None
+                    else:
+                        images[what] = open(img_path, "rb"), open(blk_path, "wb")
+                image, hashes = images[what]
+                left = blocks * BLOCK
+                while left:
+                    data = image.read(min(left, 1 << 23))
+                    if len(data) != min(left, 1 << 23):
+                        raise SystemExit(f"{what}.img: truncated")
+                    sums[what][1].update(data)
+                    if hashes is not None:
+                        pending.append((hashes, pool.submit(block_hashes, data)))
+                        drain(4)
+                    yield data
+                    left -= len(data)
+            drain(0)
         for image, hashes in images.values():
             image.close()
-            hashes.close()
+            if hashes is not None:
+                hashes.close()
 
     return size + 12 * extra, generate(), sums
 
@@ -206,6 +226,13 @@ def unpack_super(stream, directory=None):
     runs = None  # [(first byte, bytes, partition)], by first byte
     current = 0
     found = {}
+    pending = collections.deque()
+    pool = concurrent.futures.ThreadPoolExecutor(1) if directory else None
+
+    def drain(limit=0):
+        while len(pending) > limit:
+            target, future = pending.popleft()
+            target.write(future.result())
 
     def feed(offset, data, length):
         nonlocal current
@@ -228,41 +255,49 @@ def unpack_super(stream, directory=None):
                     if step % BLOCK:
                         raise SystemExit(f"Unexpected super layout: {name}")
                     entry[2].write(piece)
-                    entry[3].write(block_hashes(piece))
+                    pending.append((entry[3], pool.submit(block_hashes, bytes(piece))))
+                    drain(4)
             offset, length = offset + step, length - step
             if data is not None:
                 data = data[step:]
 
-    for offset, data, length in _sparse_data(stream):
-        if runs is not None:
+    try:
+        for offset, data, length in _sparse_data(stream):
+            if runs is not None:
+                feed(offset, None if data is None else memoryview(data), length)
+                continue
+            # The geometry (two copies) and the first metadata slot come before any partition.
+            metadata = LP_GEOMETRY_OFFSET + 2 * 4096
+            if len(head) >= metadata:
+                metadata += struct.unpack_from("<I", head, LP_GEOMETRY_OFFSET + 40)[0]
+            if len(head) < metadata:
+                if data is None or offset != len(head):
+                    raise SystemExit("Not a super image: no liblp metadata")
+                head += data
+                continue
+            runs = []
+            for name, extents in _lp_layout(head)[1]:
+                found[name] = [0, hashlib.sha256()] + (
+                    [open(f"{directory}/{name}.img", "wb"), open(f"{directory}/{name}.img.blocks", "wb")] if directory
+                    else [None, None])
+                runs += [(first, size, name) for first, size in extents]
+            if runs != sorted(runs):
+                raise SystemExit("Unexpected super partition order")
+            feed(0, memoryview(head), len(head))
             feed(offset, None if data is None else memoryview(data), length)
-            continue
-        # The geometry (two copies) and the first metadata slot come before any partition.
-        metadata = LP_GEOMETRY_OFFSET + 2 * 4096
-        if len(head) >= metadata:
-            metadata += struct.unpack_from("<I", head, LP_GEOMETRY_OFFSET + 40)[0]
-        if len(head) < metadata:
-            if data is None or offset != len(head):
-                raise SystemExit("Not a super image: no liblp metadata")
-            head += data
-            continue
-        runs = []
-        for name, extents in _lp_layout(head)[1]:
-            found[name] = [0, hashlib.sha256()] + (
-                [open(f"{directory}/{name}.img", "wb"), open(f"{directory}/{name}.img.blocks", "wb")] if directory
-                else [None, None])
-            runs += [(first, size, name) for first, size in extents]
-        if runs != sorted(runs):
-            raise SystemExit("Unexpected super partition order")
-        feed(0, memoryview(head), len(head))
-        feed(offset, None if data is None else memoryview(data), length)
+        drain(0)
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)
+        for _, _, output, hashes in found.values():
+            if output:
+                output.close()
+            if hashes:
+                hashes.close()
     if runs is None:
         raise SystemExit("Not a super image: too short")
     result = {}
-    for name, (size, digest, output, hashes) in found.items():
-        if output:
-            output.close()
-            hashes.close()
+    for name, (size, digest, _, _) in found.items():
         if size != sum(length for _, length, owner in runs if owner == name):
             raise SystemExit(f"Truncated super partition: {name}")
         result[name] = (size, digest.hexdigest())

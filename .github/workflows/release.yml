@@ -46,12 +46,11 @@ env:
   RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || (github.event_name == 'push' || inputs.candidate) && format('candidate-{0}', github.sha) || format('dry-run-{0}', github.run_id) }}
 
 jobs:
-  # Everything the model jobs share: the names of the cached build tools, kernel and ROM build
-  # dependencies (built here when their sources changed) and the draft release they upload to.
-  # The caches live in the private "build-cache" draft release under a hash of their sources and
-  # are reused by every release. (Actions caches are scoped to one tag, so they wouldn't carry
-  # over to the next release.) For a tag whose candidate is ready, this job publishes it and the
-  # others have nothing left to do.
+  # Everything the model jobs share: the names of the cached build tools, kernel, ROM build
+  # dependencies, slimmed firmware shards and runtime container (built here when their sources
+  # changed) and the draft release they upload to. The caches live in the private "build-cache"
+  # draft release under a hash of their sources and are reused by every release. For a tag whose
+  # candidate is ready, this job publishes it and the others have nothing left to do.
   setup:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
@@ -62,12 +61,13 @@ jobs:
       tools: ${{ steps.versions.outputs.tools }}
       kernel: ${{ steps.versions.outputs.kernel }}
       romdeps: ${{ steps.versions.outputs.romdeps }}
-      buildenv: ${{ steps.versions.outputs.buildenv }}
+      runtime: ${{ steps.versions.outputs.runtime }}
+      fwhash: ${{ steps.versions.outputs.fwhash }}
+      vendorhash: ${{ steps.versions.outputs.vendorhash }}
       secrets: ${{ steps.keybox.outputs.secrets }}
     steps:
-      # Everything a release needs, checked before hours of building. A push to main without the
-      # secret or the firmware only says so and builds no candidate: the tag is where it has to
-      # work.
+      # Everything a release needs, checked before building. A push to main without the secret or
+      # the firmware only says so and builds no candidate: the tag is where it has to work.
       - name: Preflight
         id: preflight
         env:
@@ -160,25 +160,45 @@ jobs:
             jq -c '.targets["SM-F731B"]' onigiri/configs/firmware.json; } | sha256sum | cut -c1-12)"
           TOOLS="$({ git ls-tree HEAD external/android-tools external/apktool external/erofs-utils \
             external/signapk; git ls-files -s scripts/build_dependencies.sh scripts/utils/source_patches.sh \
-            external/patches/android-tools external/patches/apktool; } | sha256sum | cut -c1-16)"
+            external/patches/android-tools external/patches/apktool external/patches/erofs-utils; } | sha256sum | cut -c1-16)"
+          FWHASH="$({ cat onigiri/configs/firmware.json scripts/slim_fw.py
+            gh release view firmware --json assets --jq '[.assets[] | select(.state == "uploaded") | "\(.name) \(.size)"] | sort | .[]'; } | sha256sum | cut -c1-12)"
+          VENDORHASH="$({ echo "$FWHASH"
+            git ls-files -s onigiri/configs/firmware.json onigiri/debloat.sh \
+              onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
+              onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
+              target/b5q/patches/cover_display/native/patch_camera_hal.py \
+              target/b5q/patches/dex/customize.sh \
+              'onigiri/**/vendor/**' 'target/**/vendor/**'; } | sha256sum | cut -c1-12)"
           gh release view build-cache > /dev/null 2>&1 || gh release create build-cache --draft \
-            --title "Build cache for CI (never publish)" --notes "Built tools and kernels, reused by release.yml."
+            --title "Build cache for CI (never publish)" --notes "Built tools, kernels, slim firmware and caches reused by release.yml."
           # Whole uploads only: one that failed can leave an empty asset of that name behind.
           gh release view build-cache --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/cached"
           # KERNEL_RELEASE names the kernel sources: the kernel repository's commit and our patches.
           for CACHE in "tools=tools-$TOOLS.tar.zst" "kernel=kernel-$KERNEL_RELEASE-$KERNEL.tar.zst" \
               "romdeps=romdeps-$KERNEL_RELEASE.tar.zst" \
-              "buildenv=buildenv-$(sha256sum .github/build.Dockerfile | cut -c1-12).tar.zst"; do
+              "buildenv=buildenv-$(sha256sum .github/build.Dockerfile | cut -c1-12).tar.zst" \
+              "runtime=runtime-$(sha256sum .github/runtime.Dockerfile | cut -c1-12).tar.zst"; do
             echo "$CACHE" >> "$GITHUB_OUTPUT"
             grep -qxF "${CACHE#*=}" "$RUNNER_TEMP/cached" && echo "${CACHE%%=*}_cached=true" >> "$GITHUB_OUTPUT"
           done
+          SLIM_OK=true
+          for SHARD in 0 1 2 3; do
+            grep -qE "^fw-donor-s${SHARD}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
+          done
+          for M in $(jq -r '.targets[].model' onigiri/configs/firmware.json); do
+            grep -qE "^fw-target-${M}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
+            grep -qE "^fw-vendor-${M}-${FWHASH}\.tar\.zst(\.[0-9]+)?$" "$RUNNER_TEMP/cached" || SLIM_OK=false
+          done
+          echo "fwhash=$FWHASH" >> "$GITHUB_OUTPUT"
+          echo "vendorhash=$VENDORHASH" >> "$GITHUB_OUTPUT"
+          [ "$SLIM_OK" != true ] || echo "slimfw_cached=true" >> "$GITHUB_OUTPUT"
           echo "models=$(jq -c '[.targets[].model]' onigiri/configs/firmware.json)" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-      # Installing the build environment (.github/build.Dockerfile) takes two minutes, so its image
-      # is kept too, for the model jobs and for the builds below.
+      # Full toolchain image (.github/build.Dockerfile): only needed when building tools or kernel.
       - name: Build environment
-        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.buildenv_cached != 'true' || steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
+        if: steps.mode.outputs.build == 'true' && (steps.versions.outputs.tools_cached != 'true' || steps.versions.outputs.kernel_cached != 'true')
         env:
           CACHE: ${{ steps.versions.outputs.buildenv }}
           CACHED: ${{ steps.versions.outputs.buildenv_cached }}
@@ -195,6 +215,65 @@ jobs:
           fi
           echo "DEBIAN=docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO \
             -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-build bash -ec" >> "$GITHUB_ENV"
+
+      # Slim runtime image (.github/runtime.Dockerfile) for model build jobs (~3x smaller than buildenv).
+      - name: Runtime environment
+        if: steps.mode.outputs.build == 'true' && steps.versions.outputs.runtime_cached != 'true'
+        env:
+          CACHE: ${{ steps.versions.outputs.runtime }}
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t onigiri-runtime - < .github/runtime.Dockerfile
+          docker save onigiri-runtime | zstd -T0 > "$RUNNER_TEMP/$CACHE"
+          gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber
+          rm "$RUNNER_TEMP/$CACHE"
+
+      # Slimmed, parallel-sharded firmware caches built once per firmware pin from the firmware draft.
+      # Strips unused partitions (Fold5 vendor/kernel and Flip5 system/product/system_ext), cutting
+      # per-model downloads from ~22 GB to ~5 GB extracted across 4 cores in parallel.
+      - name: Slim firmware cache
+        if: steps.mode.outputs.build == 'true' && steps.versions.outputs.slimfw_cached != 'true'
+        env:
+          FWHASH: ${{ steps.versions.outputs.fwhash }}
+        run: |
+          set -eo pipefail
+          nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell > /dev/null 2>&1 &
+          SLIM_OUT="$RUNNER_TEMP/slim-fw"
+          mkdir -p "$SLIM_OUT" out
+
+          # 1) Donor + SM-F731B + SM-S921B live in onigiri-fw.tar.zst.NN.
+          UPLOAD_RETRY() {
+            local WAIT
+            for WAIT in 10 30 60; do
+              gh release upload build-cache "$1" --clobber && return 0
+              sleep "$WAIT"
+            done
+            gh release upload build-cache "$1" --clobber
+          }
+          .github/fetch-release-archive.sh firmware onigiri-fw.tar.zst out
+          python3 scripts/slim_fw.py out/fw "$SLIM_OUT" "$FWHASH" donor SM-F731B
+          PIDS=()
+          for FILE in "$SLIM_OUT"/*.tar.zst*; do
+            UPLOAD_RETRY "$FILE" &
+            PIDS+=("$!")
+          done
+          for PID in "${PIDS[@]}"; do wait "$PID"; done
+          rm -rf out/fw "$SLIM_OUT"/*
+
+          # 2) Each additional model's firmware archive, processed one at a time to stay light on disk.
+          for MODEL in $(jq -r '.targets[].model | select(. != "SM-F731B")' onigiri/configs/firmware.json); do
+            .github/fetch-release-archive.sh firmware "onigiri-fw-$MODEL.tar.zst" out
+            python3 scripts/slim_fw.py out/fw "$SLIM_OUT" "$FWHASH" "$MODEL"
+            PIDS=()
+            for FILE in "$SLIM_OUT"/*.tar.zst*; do
+              UPLOAD_RETRY "$FILE" &
+              PIDS+=("$!")
+            done
+            for PID in "${PIDS[@]}"; do wait "$PID"; done
+            rm -rf out/fw "$SLIM_OUT"/*
+          done
+          rm -rf "$SLIM_OUT"
 
       # Built when their sources changed, fetched when only the kernel build needs them.
       - name: Tools
@@ -221,7 +300,7 @@ jobs:
         run: |
           # Its boot images are repacked from the SM-F731B's stock ones: all it needs of the firmware.
           mkdir -p out/target/b5q
-          .github/fetch-release-archive.sh firmware onigiri-fw.tar.zst out fw/SM-F731B_XXV/kernel
+          .github/fetch-release-archive.sh build-cache "fw-target-SM-F731B-${{ steps.versions.outputs.fwhash }}.tar.zst" out fw/SM-F731B_XXV/kernel
           git submodule update --init --depth 1 external/kernel
           $DEBIAN 'source ./buildenv.sh SM-F731B > /dev/null && onigiri build_kernel'
           rm -rf external/kernel/out
@@ -282,13 +361,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # out/ goes on XFS, in a file on the runner's disk: there a copy shares its blocks, so the
-      # work dir (13 GB of firmware files), the images the OTA is made from and the AP's upload
-      # parts take seconds and no space, as on the build machine. The build needs ~75 GB and the
-      # runner has ~85 GB free; the SDKs deleted in the background are ~35 more.
+      # out/ goes on XFS (reflink=1), in a sparse file on the runner's disk: copies share blocks,
+      # so the work dir, incremental mkfs.erofs --reuse-from copies, sparse OTA wrappers and AP
+      # upload parts take milliseconds and no extra space.
       - name: Disk
         run: |
-          docker image prune --all --force > /dev/null
           nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell > /dev/null 2>&1 &
           command -v mkfs.xfs > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xfsprogs > /dev/null; }
@@ -296,7 +373,7 @@ jobs:
           LOOP="$(sudo losetup --find --show --direct-io=on --sector-size 4096 /onigiri-out.img)"
           sudo mkfs.xfs -q -m reflink=1 "$LOOP"
           mkdir out
-          sudo mount -o noatime,discard "$LOOP" out
+          sudo mount -o noatime "$LOOP" out
           sudo chown "$(id -u):$(id -g)" out
           df -h / out
 
@@ -316,97 +393,170 @@ jobs:
           HASH="$( (echo "$KEYS"; cat onigiri/mods/essential/tee-keybox.xml) | sha256sum | cut -c1-16)"
           [ "$HASH" = "$SECRETS" ] || { echo "::error::The mirror replaced the keybox during this run: re-run all jobs."; exit 1; }
 
-      # Samsung's servers won't serve the pinned firmware any more, so it comes pre-extracted from
-      # a draft release, which only people with push access can see: one split archive per
-      # upload (onigiri-fw.tar.zst.NN, onigiri-fw-SM-F731N.tar.zst.NN, ...). A job takes the shared
-      # archives and its own model's, without the other models' folders. With it come the build
-      # tools, the kernel, the files the ROM build reads from the kernel tree and what the last
-      # build of this model decoded and built with apktool (scripts/apktool.sh), all fetched side
-      # by side in ranges (scripts/fetch_release.py), like the image of the build environment
-      # (.github/build.Dockerfile).
-      - name: Firmware, caches and build environment
+      # Fetches slimmed firmware shards, caches and runtime container in parallel, starts unpacking
+      # the previous release's AP as soon as runtime+tools+fw-target arrive (~6 s), runs make_rom
+      # while the previous AP finishes unpacking, then runs build_odin with mkfs.erofs --reuse-from
+      # against the previous AP's images (bit-for-bit identical lz4hc,9 in seconds instead of minutes).
+      - name: Fetch caches and build ROM
         env:
           TOOLS: ${{ needs.setup.outputs.tools }}
           KERNEL: ${{ needs.setup.outputs.kernel }}
           ROMDEPS: ${{ needs.setup.outputs.romdeps }}
-          BUILDENV: ${{ needs.setup.outputs.buildenv }}
+          RUNTIME: ${{ needs.setup.outputs.runtime }}
+          FWHASH: ${{ needs.setup.outputs.fwhash }}
+          VENDORHASH: ${{ needs.setup.outputs.vendorhash }}
         run: |
-          { python3 scripts/fetch_release.py build-cache "$BUILDENV" | zstd -dc | docker load; } > "$RUNNER_TEMP/docker.log" 2>&1 &
+          set -eo pipefail
+          touch "$RUNNER_TEMP/build-start"
+          gh release view build-cache --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/cache-assets"
+
+          echo "::group::Fetch runtime, tools, slim firmware and caches"
+          { python3 scripts/fetch_release.py build-cache "$RUNTIME" | zstd -dc | docker load; } > "$RUNNER_TEMP/docker.log" 2>&1 &
           DOCKER="$!"
-          gh release view firmware --json assets --jq '.assets[].name' > "$RUNNER_TEMP/parts"
-          OTHERS="$(jq -r --arg model "$MODEL" '.targets[] | select(.model != $model) | .model + "_" + .csc' onigiri/configs/firmware.json)"
-          EXCLUDE=()
-          for OTHER in $OTHERS; do
-            EXCLUDE+=("--exclude=fw/$OTHER")
-          done
+
+          .github/fetch-release-archive.sh build-cache "$TOOLS" out &
+          TOOLS_PID="$!"
+          .github/fetch-release-archive.sh build-cache "fw-target-$MODEL-$FWHASH.tar.zst" out &
+          FW_TARGET_PID="$!"
+
           PIDS=()
-          for ARCHIVE in $(sed 's/\.[0-9]*$//' "$RUNNER_TEMP/parts" | sort -u); do
-            for OTHER in $OTHERS; do
-              [ "$ARCHIVE" != "onigiri-fw-${OTHER%_*}.tar.zst" ] || continue 2
-            done
-            .github/fetch-release-archive.sh firmware "$ARCHIVE" out "${EXCLUDE[@]}" &
+          for SHARD in 0 1 2 3; do
+            .github/fetch-release-archive.sh build-cache "fw-donor-s${SHARD}-$FWHASH.tar.zst" out &
             PIDS+=("$!")
           done
-          .github/fetch-release-archive.sh build-cache "$TOOLS" out &
-          PIDS+=("$!")
           .github/fetch-release-archive.sh build-cache "$KERNEL" out/target/b5q &
           PIDS+=("$!")
           .github/fetch-release-archive.sh build-cache "$ROMDEPS" external/kernel &
           PIDS+=("$!")
-          # Not there before this model's first build, and gone for a moment while another run
-          # replaces it: the build only gets slower without it. Half of it would be worse than none.
-          if gh release view build-cache --json assets --jq '.assets[].name' | grep -qxF "apktool-$MODEL.tar.zst"; then
-            .github/fetch-release-archive.sh build-cache "apktool-$MODEL.tar.zst" out/cache/apktool &
-            APKTOOL="$!"
+
+          VENDOR_ASSET="vendor-$MODEL-$VENDORHASH.tar.zst"
+          ONIGIRI_CACHED_VENDOR_IMG=""
+          ONIGIRI_VENDOR_CACHE_OUT=""
+          if grep -qxF "$VENDOR_ASSET" "$RUNNER_TEMP/cache-assets"; then
+            .github/fetch-release-archive.sh build-cache "$VENDOR_ASSET" out/cache/vendor &
+            VENDOR_PID="$!"
+            ONIGIRI_CACHED_VENDOR_IMG="$GITHUB_WORKSPACE/out/cache/vendor/vendor.img"
+          else
+            .github/fetch-release-archive.sh build-cache "fw-vendor-$MODEL-$FWHASH.tar.zst" out &
+            PIDS+=("$!")
+            ONIGIRI_VENDOR_CACHE_OUT="$GITHUB_WORKSPACE/out/cache/vendor/vendor.img"
           fi
+
+          APKTOOL_PID=""
+          if grep -qxF "apktool-built-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+            .github/fetch-release-archive.sh build-cache "apktool-built-shared.tar.zst" out/cache/apktool &
+            APKTOOL_PID="$!"
+          elif grep -qxF "apktool-$MODEL.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+            # Smooth transition from pre-split per-model caches on the first run.
+            .github/fetch-release-archive.sh build-cache "apktool-$MODEL.tar.zst" out/cache/apktool &
+            APKTOOL_PID="$!"
+          fi
+          ONIGIRI_DECODED_ARCHIVE=""
+          if grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+            ONIGIRI_DECODED_ARCHIVE="apktool-decoded-shared.tar.zst"
+          fi
+          export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_VENDOR_CACHE_OUT ONIGIRI_DECODED_ARCHIVE
+
+          # Start fetching & unpacking the previous release AP as soon as runtime+tools+fw-target are up.
+          wait "$DOCKER" || { cat "$RUNNER_TEMP/docker.log"; exit 1; }
+          wait "$TOOLS_PID"
+          wait "$FW_TARGET_PID"
+          DEBIAN="docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO -e RELEASE_TAG \
+            -e ONIGIRI_DRY_RUN -e MODEL -e ONIGIRI_CACHED_VENDOR_IMG -e ONIGIRI_VENDOR_CACHE_OUT \
+            -e ONIGIRI_DECODED_ARCHIVE -e ONIGIRI_REUSE_IMAGES_DIR \
+            -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-runtime bash -ec"
+          echo "DEBIAN=$DEBIAN" >> "$GITHUB_ENV"
+          echo "ONIGIRI_VENDOR_CACHE_OUT=$ONIGIRI_VENDOR_CACHE_OUT" >> "$GITHUB_ENV"
+          echo "VENDOR_ASSET=$VENDOR_ASSET" >> "$GITHUB_ENV"
+
+          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --previous "$MODEL"' \
+            < /dev/null > "$RUNNER_TEMP/previous.log" 2>&1 &
+          PREVIOUS="$!"
+
           for PID in "${PIDS[@]}"; do
             wait "$PID"
           done
-          if [ -n "${APKTOOL:-}" ] && ! wait "$APKTOOL"; then
+          if [ -n "${VENDOR_PID:-}" ]; then
+            if ! wait "$VENDOR_PID" || [ ! -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
+              echo "::warning::Cached vendor image failed to fetch: falling back to fw-vendor."
+              ONIGIRI_CACHED_VENDOR_IMG=""
+              ONIGIRI_VENDOR_CACHE_OUT="$GITHUB_WORKSPACE/out/cache/vendor/vendor.img"
+              export ONIGIRI_CACHED_VENDOR_IMG ONIGIRI_VENDOR_CACHE_OUT
+              echo "ONIGIRI_VENDOR_CACHE_OUT=$ONIGIRI_VENDOR_CACHE_OUT" >> "$GITHUB_ENV"
+              .github/fetch-release-archive.sh build-cache "fw-vendor-$MODEL-$FWHASH.tar.zst" out
+            fi
+          fi
+          if [ -n "$APKTOOL_PID" ] && ! wait "$APKTOOL_PID"; then
             echo "::warning::The apktool cache could not be fetched: building without it."
             rm -rf out/cache/apktool
           fi
+
           jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc' onigiri/configs/firmware.json |
             while read -r FIRMWARE; do
               python3 scripts/verify_fw.py "$FIRMWARE" "out/fw/${FIRMWARE/\//_}"
             done
-          wait "$DOCKER" || { cat "$RUNNER_TEMP/docker.log"; exit 1; }
-          echo "DEBIAN=docker run --rm --user $(id -u):$(id -g) -e GH_TOKEN -e ONIGIRI_REPO -e RELEASE_TAG \
-            -e ONIGIRI_DRY_RUN -e MODEL -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE -w $GITHUB_WORKSPACE onigiri-build bash -ec" >> "$GITHUB_ENV"
-          df -h / out
+          echo "::endgroup::"
 
-      - name: Build ROM
-        run: |
-          touch "$RUNNER_TEMP/build-start"
-          # The OTA is made from the previous release's AP: fetch and unpack it meanwhile.
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --previous "$MODEL"' \
-            < /dev/null > "$RUNNER_TEMP/previous.log" 2>&1 &
-          PREVIOUS="$!"
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin' < /dev/null
+          # Run make_rom while the previous AP finishes unpacking in parallel.
+          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri make_rom' < /dev/null
+
+          # Wait for the previous AP so build_odin can pass its images to mkfs.erofs --reuse-from.
           wait "$PREVIOUS" || { cat "$RUNNER_TEMP/previous.log"; exit 1; }
           cat "$RUNNER_TEMP/previous.log"
+          ONIGIRI_REUSE_IMAGES_DIR=""
+          for DIR in out/images/*; do
+            if [ -f "$DIR/system.img" ] && [ -f "$DIR/package.md5" ]; then
+              ONIGIRI_REUSE_IMAGES_DIR="$GITHUB_WORKSPACE/$DIR"
+              break
+            fi
+          done
+          export ONIGIRI_REUSE_IMAGES_DIR
+
+          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin' < /dev/null
           ls -l out/Onigiri_AP_*
           df -h / out
 
-      # The next build of this model starts from what this one decoded and built: the entries it
-      # used or added (scripts/apktool.sh touches them), not the ones it fetched and passed over,
-      # or the archive would grow past the 2 GB a release file can be. The cache is sent while the
-      # OTA is made; a build never depends on it, so a failed upload only warns. A dry run, mostly
-      # of a branch, leaves the cache as the last candidate or release made it.
+      # The next build reuses the shared recipe/built APK cache (uploaded by SM-F731B only, avoiding
+      # 3x duplicate uploads) and any newly built vendor image. Caches upload in parallel while the
+      # OTA is generated and the AP parts upload in parallel.
       - name: OTA and upload
         run: |
+          CACHE_PIDS=()
           if [ "$ONIGIRI_DRY_RUN" != true ]; then
-            (
-              set -o pipefail
-              find out/cache/apktool -type f -newer "$RUNNER_TEMP/build-start" -printf '%P\0' |
-                tar -C out/cache/apktool --null -T - -cf - | zstd -q -1 -o "$RUNNER_TEMP/apktool-$MODEL.tar.zst"
-              gh release upload build-cache "$RUNNER_TEMP/apktool-$MODEL.tar.zst" --clobber
-            ) > "$RUNNER_TEMP/cache.log" 2>&1 &
-            CACHE="$!"
+            if [ "$MODEL" = SM-F731B ] && [ -d out/cache/apktool ]; then
+              (
+                set -eo pipefail
+                # Built cache: recipe-*, built-* used this run, plus java-* and recovery-*.
+                {
+                  find out/cache/apktool -maxdepth 1 -type f \( -name 'recipe-*' -o -name 'built-*' \) -newer "$RUNNER_TEMP/build-start" -printf '%P\0'
+                  find out/cache/apktool -maxdepth 1 -type f \( -name 'java-*' -o -name 'recovery-*' \) -printf '%P\0'
+                } | sort -zu | tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-built-shared.tar.zst"
+                gh release upload build-cache "$RUNNER_TEMP/apktool-built-shared.tar.zst" --clobber
+                # Decoded cache: only upload when a brand-new decode ran or the shared archive doesn't exist yet.
+                if [ -f out/cache/apktool/.decoded-dirty ] || ! grep -qxF "apktool-decoded-shared.tar.zst" "$RUNNER_TEMP/cache-assets"; then
+                  if find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' | grep -q .; then
+                    find out/cache/apktool -maxdepth 1 -type f -name 'decoded-*.tar.zst' -printf '%P\0' |
+                      tar -C out/cache/apktool --null -T - -cf - | zstd -q -T0 -1 -o "$RUNNER_TEMP/apktool-decoded-shared.tar.zst"
+                    gh release upload build-cache "$RUNNER_TEMP/apktool-decoded-shared.tar.zst" --clobber
+                  fi
+                fi
+              ) > "$RUNNER_TEMP/cache.log" 2>&1 &
+              CACHE_PIDS+=("$!")
+            fi
+            if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$ONIGIRI_VENDOR_CACHE_OUT" ]; then
+              (
+                set -eo pipefail
+                tar -C "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")" -cf - vendor.img vendor.img.blocks |
+                  zstd -q -T0 -1 -o "$RUNNER_TEMP/$VENDOR_ASSET"
+                gh release upload build-cache "$RUNNER_TEMP/$VENDOR_ASSET" --clobber
+              ) > "$RUNNER_TEMP/vendor-cache.log" 2>&1 &
+              CACHE_PIDS+=("$!")
+            fi
           fi
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5'
-          [ -z "${CACHE:-}" ] || wait "$CACHE" ||
-            echo "::warning::The apktool cache was not saved: $(tail -n 3 "$RUNNER_TEMP/cache.log")"
+          for PID in "${CACHE_PIDS[@]}"; do
+            wait "$PID" || echo "::warning::A build cache upload failed (non-fatal): $(tail -n 3 "$RUNNER_TEMP/cache.log" "$RUNNER_TEMP/vendor-cache.log" 2> /dev/null || true)"
+          done
           df -h / out
 
   # The checks and every model passed: a tag's release goes public, and a candidate becomes one a
@@ -421,6 +571,11 @@ jobs:
       ONIGIRI_SECRETS: ${{ needs.setup.outputs.secrets }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            buildenv.sh
+            onigiri/configs
+            scripts
 
       - name: Publish the release or mark the candidate ready
         run: source ./buildenv.sh SM-F731B > /dev/null && onigiri release "$STEP" "$RELEASE_TAG"
