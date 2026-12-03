@@ -168,10 +168,14 @@ if $BUILD_ROM; then
             mkdir -p "$OUT_DIR/cache/apktool"
             touch "$OUT_DIR/cache/apktool/.decoded-fetched"
             LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-            if ! "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$OUT_DIR/cache/apktool"; then
+            DECODED_STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+            if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$DECODED_STAGE"; then
+                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+            else
                 touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
                 LOGW "Could not fetch decoded apktool cache: decoding from scratch."
             fi
+            rm -rf "$DECODED_STAGE"
         fi
         printf '%s\n' "${DECODE[@]}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
     fi

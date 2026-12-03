@@ -147,8 +147,11 @@ MODELS()
 # Honors ONIGIRI_PREVIOUS_TAG when set (e.g. from setup before publish updates releases/latest).
 PREVIOUS_RELEASE()
 {
-    if [ -n "${ONIGIRI_PREVIOUS_TAG:-}" ]; then
+    # Preserve an explicitly set ONIGIRI_PREVIOUS_TAG (including empty/none for a confirmed 404
+    # first release) so post-publish jobs never re-query releases/latest and resolve themselves.
+    if [ "${ONIGIRI_PREVIOUS_TAG+x}" = x ]; then
         PREVIOUS_TAG="$ONIGIRI_PREVIOUS_TAG"
+        [ "$PREVIOUS_TAG" != none ] || PREVIOUS_TAG=""
     elif ! PREVIOUS_TAG="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2> "$WORK/error")"; then
         grep -q "HTTP 404" "$WORK/error" || { cat "$WORK/error" >&2; exit 1; }
         PREVIOUS_TAG=""
@@ -158,9 +161,9 @@ PREVIOUS_RELEASE()
     : > "$WORK/assets"
     : > "$WORK/previous_body.md"
     if [ -n "$PREVIOUS_TAG" ]; then
-        gh release view "$PREVIOUS_TAG" --repo "$REPO" --json assets,body \
+        RETRY gh release view "$PREVIOUS_TAG" --repo "$REPO" --json assets \
             --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/assets"
-        gh release view "$PREVIOUS_TAG" --repo "$REPO" --json body --jq .body > "$WORK/previous_body.md" 2> /dev/null || true
+        RETRY gh release view "$PREVIOUS_TAG" --repo "$REPO" --json body --jq .body > "$WORK/previous_body.md"
         if grep -qx version.txt "$WORK/assets"; then
             # To a file: on stdout, what a failed attempt printed would run into the next one's.
             RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern version.txt --clobber --output "$WORK/previous.txt"
@@ -197,8 +200,12 @@ PREVIOUS_AP()
     IMAGES="$OUT_DIR/images/$(basename "$KEPT")"
     [ ! -f "$KEPT" ] && { [ ! -f "$IMAGES/package.md5" ] || [ ! -f "$IMAGES/boot.img" ]; } || return 0
     if ! HAS_COMPLETE_AP "$1"; then
-        if grep -q "<!-- AP_NOTES:$1 -->" "$WORK/previous_body.md" &&
-                grep -q "will attach to this release shortly" "$WORK/previous_body.md"; then
+        if awk -v start="<!-- AP_NOTES:$1 -->" -v end="<!-- /AP_NOTES:$1 -->" '
+                index($0, start) { inside = 1 }
+                inside && index($0, "will attach to this release shortly") { found = 1 }
+                index($0, end) { inside = 0 }
+                END { exit(found ? 0 : 1) }
+            ' "$WORK/previous_body.md"; then
             echo "Previous release $PREVIOUS_TAG still has an unfinished Odin AP for $1: refusing to build without an OTA base." >&2
             exit 1
         fi
@@ -551,34 +558,60 @@ ATTACH_AP()
 
 # FINALIZE_AP: folds all attached state-ap-*.tar into TAG (updating release notes on a published
 # release, or updating state-<model>.tar on a candidate/deferred draft, or deleting a dry-run draft).
+# Idempotent across retries even if an earlier attempt partially deleted state-ap-*.tar.
 FINALIZE_AP()
 {
-    local FILE MODEL MODELS IS_DRAFT
+    local FILE MODEL MODELS IS_DRAFT AP_COUNT=0
     WORK_DIR_FOR_STEP
     IS_DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
     gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$WORK/draft"
-    if ! grep -q '^state-ap-.*\.tar$' "$WORK/draft"; then
-        echo "No state-ap-*.tar found on $TAG." >&2
-        exit 1
+    if grep -q '^state-ap-.*\.tar$' "$WORK/draft"; then
+        RETRY gh release download "$TAG" --repo "$REPO" --pattern 'state-ap-*.tar' --clobber --dir "$WORK"
+        for FILE in "$WORK"/state-ap-*.tar; do
+            tar -xf "$FILE" -C "$STATE"
+        done
     fi
-    RETRY gh release download "$TAG" --repo "$REPO" --pattern 'state-ap-*.tar' --clobber --dir "$WORK"
-    for FILE in "$WORK"/state-ap-*.tar; do
-        tar -xf "$FILE" -C "$STATE"
-    done
 
-    # Verify every model in firmware.json attached its AP and every expected asset is uploaded.
     MODELS="$(MODELS)"
     sort -u "$WORK/draft" > "$WORK/uploaded"
+    [ "$IS_DRAFT" != true ] || LOAD_STATE "$TAG"
+    [ "$IS_DRAFT" = true ] || RETRY gh release view "$TAG" --repo "$REPO" --json body --jq .body > "$WORK/body.md"
+
+    # Verify every model either has state-ap-<model>.tar (with all listed assets uploaded) OR was
+    # already finalized in an earlier attempt (complete AP uploaded + no pending placeholder).
     for MODEL in $MODELS; do
-        [ -f "$STATE/$MODEL.ap-assets" ] || { echo "Missing state-ap-$MODEL.tar on $TAG" >&2; exit 1; }
-        while IFS= read -r ASSET; do
-            [ -n "$ASSET" ] || continue
-            grep -qxF "$ASSET" "$WORK/uploaded" || { echo "Missing AP asset on $TAG: $ASSET" >&2; exit 1; }
-        done < "$STATE/$MODEL.ap-assets"
+        if [ -f "$STATE/$MODEL.ap-assets" ]; then
+            while IFS= read -r ASSET; do
+                [ -n "$ASSET" ] || continue
+                grep -qxF "$ASSET" "$WORK/uploaded" || { echo "Missing AP asset on $TAG: $ASSET" >&2; exit 1; }
+                AP_COUNT=$((AP_COUNT + 1))
+            done < "$STATE/$MODEL.ap-assets"
+        else
+            local AP_BASE
+            AP_BASE="$(sed -n "s/^\(Onigiri_AP_${MODEL}_.*\.tar\.md5\)\.0$/\1/p" "$WORK/uploaded" | head -n 1)"
+            if [ -z "$AP_BASE" ] || ! grep -qxF "$AP_BASE.sha256" "$WORK/uploaded"; then
+                echo "Missing state-ap-$MODEL.tar and complete AP on $TAG" >&2
+                exit 1
+            fi
+            if [ "$IS_DRAFT" = true ]; then
+                [ -f "$STATE/$MODEL.assets" ] && grep -qxF "$AP_BASE.sha256" "$STATE/$MODEL.assets" || {
+                    echo "Missing state-ap-$MODEL.tar before candidate/draft fold on $TAG" >&2
+                    exit 1
+                }
+            elif awk -v start="<!-- AP_NOTES:$MODEL -->" -v end="<!-- /AP_NOTES:$MODEL -->" '
+                    index($0, start) { inside = 1 }
+                    inside && index($0, "will attach to this release shortly") { found = 1 }
+                    index($0, end) { inside = 0 }
+                    END { exit(found ? 0 : 1) }
+                ' "$WORK/body.md"; then
+                echo "Missing state-ap-$MODEL.tar while placeholder still present on $TAG" >&2
+                exit 1
+            fi
+        fi
     done
 
     if [ "${ONIGIRI_DRY_RUN:-}" = true ]; then
-        echo "- Dry run: Odin AP assets verified on $TAG ($(wc -l < <(cat "$STATE"/*.ap-assets)) AP files); deleting draft."
+        echo "- Dry run: Odin AP assets verified on $TAG ($AP_COUNT AP files); deleting draft."
         gh release delete "$TAG" --repo "$REPO" --yes
         return 0
     fi
@@ -586,9 +619,8 @@ FINALIZE_AP()
     if [ "$IS_DRAFT" = true ]; then
         # Candidate or deferred AP-only draft: fold AP notes & assets into state-<model>.tar
         # idempotently (sort -u) so retries never create duplicate entries.
-        LOAD_STATE "$TAG"
         for MODEL in $MODELS; do
-            [ -f "$STATE/$MODEL.assets" ] || continue
+            [ -f "$STATE/$MODEL.ap-assets" ] && [ -f "$STATE/$MODEL.assets" ] || continue
             { cat "$STATE/$MODEL.assets"; cat "$STATE/$MODEL.ap-assets"; } | sort -u > "$STATE/$MODEL.assets.new"
             mv "$STATE/$MODEL.assets.new" "$STATE/$MODEL.assets"
             python3 - "$STATE/$MODEL.notes.md" "$STATE/$MODEL.ap-notes.md" "$MODEL" << 'PY'
@@ -606,8 +638,8 @@ PY
         done
     else
         # Published release: replace the AP placeholder blocks in the live release body.
-        gh release view "$TAG" --repo "$REPO" --json body --jq .body > "$WORK/body.md"
-        python3 - "$WORK/body.md" "$STATE" << 'PY'
+        if ls "$STATE"/*.ap-notes.md > /dev/null 2>&1; then
+            python3 - "$WORK/body.md" "$STATE" << 'PY'
 import re, sys
 from pathlib import Path
 body_p, state_dir = Path(sys.argv[1]), Path(sys.argv[2])
@@ -622,10 +654,12 @@ for ap_p in sorted(state_dir.glob("*.ap-notes.md")):
         body = body.rstrip() + "\n\n" + ap_block + "\n"
 body_p.write_text(body)
 PY
-        RETRY gh release edit "$TAG" --repo "$REPO" --notes-file "$WORK/body.md"
+            RETRY gh release edit "$TAG" --repo "$REPO" --notes-file "$WORK/body.md"
+        fi
     fi
 
     for FILE in "$WORK"/state-ap-*.tar; do
+        [ -f "$FILE" ] || continue
         RETRY gh release delete-asset "$TAG" "$(basename "$FILE")" --repo "$REPO" --yes
     done
     echo "- Finalized Odin AP notes on $TAG"

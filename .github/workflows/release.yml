@@ -117,13 +117,15 @@ jobs:
             done
           fi
 
-      # A candidate must not start while a tag release's async odin_ap is still attaching its
-      # Odin APs to releases/latest, or it could build without an OTA base.
+      # A candidate must not start while an earlier tag release's async odin_ap is still attaching
+      # its Odin APs to releases/latest, or it could build without an OTA base. Exclude runs for
+      # this same GITHUB_SHA so pushing main and its tag together never deadlocks with Wait for candidate.
       - name: Wait for active release
         if: steps.preflight.outputs.ready != 'false' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
         run: |
           RUN="$(gh run list --workflow release.yml --event push \
-            --json databaseId,status,headBranch --jq '[.[] | select(.status != "completed" and .headBranch != "main")][0].databaseId // empty')" || RUN=""
+            --json databaseId,status,headBranch,headSha | \
+            jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.status != "completed" and .headBranch != "main" and .headSha != $sha)][0].databaseId // empty')" || RUN=""
           if [ -n "$RUN" ]; then
             echo "Waiting for active tag release run $RUN to finish attaching Odin APs"
             while STATUS="$(gh run view "$RUN" --json status --jq .status)" && [ "$STATUS" != completed ]; do
@@ -176,9 +178,13 @@ jobs:
           fi
           # Pin build timestamp and pre-publish previous tag once so build (--images-only) and
           # async odin_ap produce 100% byte-identical images and reuse the same base release.
+          # Only HTTP 404 (no published release yet) maps to "none"; real API errors fail loudly.
           BUILD_TIMESTAMP="$(date +%s)"
-          PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> /dev/null || true)"
-          [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG=""
+          if ! PREVIOUS_TAG="$(gh api "repos/$ONIGIRI_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/prev.err")"; then
+            grep -q "HTTP 404" "$RUNNER_TEMP/prev.err" || { cat "$RUNNER_TEMP/prev.err" >&2; exit 1; }
+            PREVIOUS_TAG="none"
+          fi
+          [ "$PREVIOUS_TAG" != "$RELEASE_TAG" ] || PREVIOUS_TAG="none"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "need_ap=$NEED_AP" >> "$GITHUB_OUTPUT"
@@ -202,6 +208,7 @@ jobs:
           VENDORHASH="$({ echo "$FWHASH"; echo "$TOOLS"
             git ls-files -s scripts/build_odin.sh scripts/internal/create_work_dir.sh \
               scripts/internal/apply_modules.sh scripts/utils/module_utils.sh \
+              scripts/utils/common_utils.sh \
               onigiri/configs/firmware.json onigiri/debloat.sh \
               onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
               onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
@@ -599,14 +606,16 @@ jobs:
           df -h / out
 
       # Pass the 1 KB per-model image SHA-256 manifest to odin_ap so it proves byte-for-byte
-      # identity between OTA images and the Odin AP before attaching.
+      # identity between OTA images and the Odin AP before attaching. Uses a non-hidden filename
+      # and if-no-files-found: error so upload-artifact@v4 never silently drops it.
       - name: Upload image hash manifest
         if: needs.setup.outputs.need_ap == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: image-hashes-${{ matrix.model }}
-          path: out/.last_image_hashes
-          retention-days: 1
+          path: out/image-hashes.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away.
       # Shared build-cache writes only run on real pushes/tags (never on dry runs from PR branches).
@@ -759,7 +768,7 @@ jobs:
           ONIGIRI_PREVIOUS_TAG: ${{ needs.setup.outputs.previous_tag }}
         run: |
           set -eo pipefail
-          cp "$RUNNER_TEMP/image-hashes/.last_image_hashes" "$GITHUB_WORKSPACE/out/expected-image-hashes.sha256"
+          cp "$RUNNER_TEMP/image-hashes/image-hashes.sha256" "$GITHUB_WORKSPACE/out/expected-image-hashes.sha256"
           ONIGIRI_VERIFY_IMAGE_HASHES="$GITHUB_WORKSPACE/out/expected-image-hashes.sha256"
           gh release view build-cache --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/cache-assets"
 

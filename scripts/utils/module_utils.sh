@@ -162,15 +162,19 @@ BUILD_JAVA()
 
 _ENSURE_DECODED_CACHE()
 {
-    local MARKER="$OUT_DIR/cache/apktool/.decoded-fetched"
+    local MARKER="$OUT_DIR/cache/apktool/.decoded-fetched" STAGE
     [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$MARKER" ] || return 0
     mkdir -p "$OUT_DIR/cache/apktool"
     touch "$MARKER"
     LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-    if ! "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$OUT_DIR/cache/apktool"; then
+    STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+    if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$STAGE"; then
+        find "$STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+    else
         touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
         LOGW "Could not fetch decoded apktool cache: decoding from scratch."
     fi
+    rm -rf "$STAGE"
 }
 
 # APK_IS_CACHED <partition> <file>: true when make_rom.sh (or DECODE_APK) already found a matching

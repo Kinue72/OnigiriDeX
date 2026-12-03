@@ -185,7 +185,7 @@ if $IMAGES_ONLY; then
         cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
     done
     cp "$STAGE/image-hashes.sha256" "$IMAGES/image-hashes.sha256"
-    cp "$STAGE/image-hashes.sha256" "$OUT_DIR/.last_image_hashes"
+    cp "$STAGE/image-hashes.sha256" "$OUT_DIR/image-hashes.sha256"
     echo "images-only" > "$IMAGES/package.md5"
     printf '%s\n' "$OUTPUT" > "$OUT_DIR/.last_ap_path"
     LOG "- Flip5 partition images ready: $IMAGES"
