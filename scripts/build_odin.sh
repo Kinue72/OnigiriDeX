@@ -2,6 +2,13 @@
 
 set -eo pipefail
 
+IMAGES_ONLY=false
+if [ "${1:-}" = "--images-only" ]; then
+    IMAGES_ONLY=true
+    shift
+fi
+[ "$#" -eq 0 ] || { echo "Usage: build_odin [--images-only]" >&2; exit 1; }
+
 source "$SRC_DIR/scripts/utils/build_utils.sh"
 CHECK_BUILD_DEPENDENCIES
 "$SRC_DIR/scripts/make_rom.sh"
@@ -18,7 +25,7 @@ set +o allexport
 
 # release.sh and make_ota.sh read the model from this name.
 OUTPUT="$OUT_DIR/Onigiri_AP_${TARGET_MODEL}_${TARGET_FIRMWARE_VERSION%%/*}_${ROM_VERSION}_$(date +%Y%m%d).tar.md5"
-if [ -e "$OUTPUT" ]; then
+if ! $IMAGES_ONLY && [ -e "$OUTPUT" ]; then
     LOGE "Output already exists: $OUTPUT"
     exit 1
 fi
@@ -33,10 +40,14 @@ SUPER_COMMAND=(lpmake --metadata-size 65536 --super-name super --metadata-slots 
     --output "$STAGE/super_empty.img")
 OCCUPIED=0
 
-# Check if our patched mkfs.erofs supports --reuse-from (reuses exact lz4hc,9 compressed extents
-# from a previous image after byte-for-byte verification).
+# Check if our patched mkfs.erofs supports --reuse-from (and --reuse-trust-list for skipping
+# 12 GB re-reads on files proven reflink-identical to stock firmware).
 REUSE_DIR=""
+HAS_TRUST=false
 if python3 -c 'import shutil, sys; p = shutil.which("mkfs.erofs"); sys.exit(0 if p and b"reuse-from\0" in open(p, "rb").read() else 1)'; then
+    if python3 -c 'import shutil, sys; p = shutil.which("mkfs.erofs"); sys.exit(0 if p and b"reuse-trust-list\0" in open(p, "rb").read() else 1)'; then
+        HAS_TRUST=true
+    fi
     if [ -n "${ONIGIRI_REUSE_IMAGES_DIR:-}" ] && [ -d "$ONIGIRI_REUSE_IMAGES_DIR" ]; then
         REUSE_DIR="$ONIGIRI_REUSE_IMAGES_DIR"
     else
@@ -52,6 +63,8 @@ if python3 -c 'import shutil, sys; p = shutil.which("mkfs.erofs"); sys.exit(0 if
     fi
 fi
 
+SOURCE_FW_DIR="$FW_DIR/${SOURCE_FIRMWARE/\//_}"
+
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
     if [ "$PARTITION" = vendor ] && [ -n "${ONIGIRI_CACHED_VENDOR_IMG:-}" ] && [ -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
         LOG "- Using cached Flip5 Odin partition vendor"
@@ -64,8 +77,31 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
         MOUNT_POINT="$PARTITION"
         [ "$PARTITION" != system ] || MOUNT_POINT="/"
         REUSE_ARGS=""
+        TRUST_OUT=""
+        TRUST_FW_DIR=""
         if [ -n "$REUSE_DIR" ] && [ -f "$REUSE_DIR/$PARTITION.img" ]; then
             REUSE_ARGS="--reuse-from \"$REUSE_DIR/$PARTITION.img\""
+            if $HAS_TRUST && [ -n "${ONIGIRI_EROFS_TRUST_DIR:-}" ] && [ -n "${ONIGIRI_FWHASH:-}" ] &&
+                    [ -f "$REUSE_DIR/$PARTITION.img.blocks" ]; then
+                case "$PARTITION" in
+                    system|product|system_ext)
+                        TRUST_FW_DIR="$SOURCE_FW_DIR/$PARTITION"
+                        if [ -d "$TRUST_FW_DIR" ]; then
+                            mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
+                            TRUST_KEY="$({ echo "$ONIGIRI_FWHASH"; cat "$REUSE_DIR/$PARTITION.img.blocks"; } | sha256sum | cut -c1-16)"
+                            TRUST_CACHE="$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TRUST_KEY.txt"
+                            if [ -f "$TRUST_CACHE" ]; then
+                                TRUST_STATS="$(python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$TRUST_FW_DIR" "$WORK_DIR/$PARTITION" "$TRUST_CACHE" "$STAGE/$PARTITION.trust")"
+                                LOG "- EROFS trust list ($PARTITION): $TRUST_STATS untouched stock files"
+                                REUSE_ARGS+=" --reuse-trust-list \"$STAGE/$PARTITION.trust\""
+                            else
+                                REUSE_ARGS+=" --reuse-verified-out \"$STAGE/$PARTITION.verified\""
+                                TRUST_OUT="$TRUST_CACHE"
+                            fi
+                        fi
+                        ;;
+                esac
+            fi
         fi
         # A fixed time and UUID (a random one would make every build's images differ even when no
         # file did) keep unchanged partitions byte-identical across builds, and so out of OTAs.
@@ -74,6 +110,12 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
             --file-contexts \"$WORK_DIR/configs/file_context-$PARTITION\" -T \"1640995200\" \
             -U \"$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$MOUNT_POINT")\" \
             \"$STAGE/$PARTITION.img\" \"$WORK_DIR/$PARTITION\""
+        if [ -n "$TRUST_OUT" ] && [ -f "$STAGE/$PARTITION.verified" ]; then
+            TRUST_STATS="$(python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$TRUST_FW_DIR" "$WORK_DIR/$PARTITION" "$STAGE/$PARTITION.verified" "$TRUST_OUT.new")"
+            mv "$TRUST_OUT.new" "$TRUST_OUT"
+            basename "$TRUST_OUT" >> "$ONIGIRI_EROFS_TRUST_DIR/.new"
+            LOG "- Recorded EROFS trust list ($PARTITION): $TRUST_STATS stock files"
+        fi
     fi
     SIZE="$(stat -c '%s' "$STAGE/$PARTITION.img")"
     OCCUPIED=$((OCCUPIED + SIZE))
@@ -83,6 +125,29 @@ done
 if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
     LOGE "OS size exceeds the Flip5 dynamic partition group"
     exit 1
+fi
+
+if $IMAGES_ONLY; then
+    python3 "$SRC_DIR/scripts/sparse_image.py" hash-blocks \
+        "$STAGE"/{system,product,system_ext,vendor,odm,vendor_dlkm,system_dlkm}.img
+    rm -rf "$OUT_DIR/images/Onigiri_AP_${TARGET_MODEL}_"*
+    IMAGES="$OUT_DIR/images/$(basename "$OUTPUT")"
+    mkdir -p "$IMAGES"
+    for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
+        mv "$STAGE/$PARTITION.img" "$STAGE/$PARTITION.img.blocks" "$IMAGES/"
+    done
+    if [ -n "${ONIGIRI_VENDOR_CACHE_OUT:-}" ] && [ -f "$IMAGES/vendor.img" ]; then
+        mkdir -p "$(dirname "$ONIGIRI_VENDOR_CACHE_OUT")"
+        cp --reflink=auto "$IMAGES/vendor.img" "$ONIGIRI_VENDOR_CACHE_OUT"
+        cp --reflink=auto "$IMAGES/vendor.img.blocks" "${ONIGIRI_VENDOR_CACHE_OUT}.blocks"
+    fi
+    for IMAGE in boot init_boot vendor_boot dtbo vbmeta recovery; do
+        cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
+    done
+    echo "images-only" > "$IMAGES/package.md5"
+    printf '%s\n' "$OUTPUT" > "$OUT_DIR/.last_ap_path"
+    LOG "- Flip5 partition images ready: $IMAGES"
+    exit 0
 fi
 
 # lpmake only lays super out (given no images it writes just the metadata): the images are put

@@ -209,7 +209,11 @@ DECODE_APK()
 
     if [ ! -d "$DECODED" ]; then
         local FW_TAG RECIPE_KEY RECIPE_CACHED
-        FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
+        if [ -f "$APKTOOL_DIR/.fw-tag" ]; then
+            FW_TAG="$(cat "$APKTOOL_DIR/.fw-tag")"
+        else
+            FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
+        fi
         if [ -n "$FW_TAG" ] && [ -f "$TOOLS_DIR/apktool/framework/1-$FW_TAG.apk" ]; then
             RECIPE_KEY="$(FRAMEWORK_TAG="$FW_TAG" python3 "$SRC_DIR/scripts/apk_recipe.py" "$1" "$FILE")" || return 1
             RECIPE_CACHED="$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY"

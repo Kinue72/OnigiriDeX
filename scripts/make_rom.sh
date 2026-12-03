@@ -123,6 +123,8 @@ if $BUILD_ROM; then
     LOG_STEP_IN true "Decoding APKs/JARs"
     "$SRC_DIR/scripts/apktool.sh" install-framework || exit 1
     FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
+    mkdir -p "$APKTOOL_DIR"
+    printf '%s\n' "$FW_TAG" > "$APKTOOL_DIR/.fw-tag"
     CANDIDATES=()
     while IFS= read -r f; do
         PARTITION="${f%%/*}"

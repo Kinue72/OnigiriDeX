@@ -157,7 +157,11 @@ def read_images(archive):
 
 
 class _HashingReader:
-    """Wraps a sequential binary stream to compute md5 and sha256 concurrently in a single pass."""
+    """Wraps a sequential binary stream to compute md5 and sha256 concurrently in a single pass.
+    Buffers small tarfile reads into 8 MiB chunks before dispatching to hashing threads so Python
+    per-call future overhead stays negligible over 8.5 GB packages."""
+
+    _CHUNK = 8 << 20
 
     def __init__(self, stream):
         self._stream = stream
@@ -166,6 +170,7 @@ class _HashingReader:
         self._md5_pool = concurrent.futures.ThreadPoolExecutor(1)
         self._sha_pool = concurrent.futures.ThreadPoolExecutor(1)
         self._pending = []
+        self._buf = bytearray()
 
     def _drain(self, limit=0):
         while len(self._pending) > limit:
@@ -173,19 +178,36 @@ class _HashingReader:
             f_md5.result()
             f_sha.result()
 
+    def _flush_buf(self):
+        if not self._buf:
+            return
+        chunk = bytes(self._buf)
+        self._buf.clear()
+        self._pending.append((
+            self._md5_pool.submit(self.md5.update, chunk),
+            self._sha_pool.submit(self.sha256.update, chunk),
+        ))
+        self._drain(4)
+
     def read(self, size=-1):
         data = self._stream.read(size)
         if data:
-            self._pending.append((
-                self._md5_pool.submit(self.md5.update, data),
-                self._sha_pool.submit(self.sha256.update, data),
-            ))
-            self._drain(4)
+            if not self._buf and len(data) >= self._CHUNK:
+                self._pending.append((
+                    self._md5_pool.submit(self.md5.update, data),
+                    self._sha_pool.submit(self.sha256.update, data),
+                ))
+                self._drain(4)
+            else:
+                self._buf.extend(data)
+                if len(self._buf) >= self._CHUNK:
+                    self._flush_buf()
         return data
 
     def finish(self):
-        while self.read(1 << 23):
+        while self.read(self._CHUNK):
             pass
+        self._flush_buf()
         self._drain(0)
         self._md5_pool.shutdown(wait=True)
         self._sha_pool.shutdown(wait=True)

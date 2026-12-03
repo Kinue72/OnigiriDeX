@@ -249,7 +249,12 @@ def unpack_super(stream, directory=None):
             else:
                 # A hole inside a partition reads as zeros, a piece at a time.
                 step = min(length, first + size - offset, 1 << 23)
-                piece = bytes(step) if data is None else data[:step]
+                if data is None:
+                    piece = bytes(step)
+                elif step == len(data) and isinstance(data, bytes):
+                    piece = data
+                else:
+                    piece = bytes(data[:step])
                 entry = found[name]
                 entry[0] += step
                 if entry[2]:
@@ -257,20 +262,20 @@ def unpack_super(stream, directory=None):
                     if step % BLOCK:
                         raise SystemExit(f"Unexpected super layout: {name}")
                     entry[2].write(piece)
-                    pending.append((entry[3], pool.submit(block_hashes, bytes(piece))))
+                    pending.append((entry[3], pool.submit(block_hashes, piece)))
                     drain(4)
                 else:
                     # Verify-only mode: overlap SHA-256 hashing with streaming from lz4 -dc.
-                    pending.append((None, pool.submit(entry[1].update, bytes(piece))))
+                    pending.append((None, pool.submit(entry[1].update, piece)))
                     drain(4)
             offset, length = offset + step, length - step
             if data is not None:
-                data = data[step:]
+                data = b"" if step == len(data) else data[step:]
 
     try:
         for offset, data, length in _sparse_data(stream):
             if runs is not None:
-                feed(offset, None if data is None else memoryview(data), length)
+                feed(offset, data, length)
                 continue
             # The geometry (two copies) and the first metadata slot come before any partition.
             metadata = LP_GEOMETRY_OFFSET + 2 * 4096
@@ -310,6 +315,33 @@ def unpack_super(stream, directory=None):
     return result
 
 
+def write_block_hashes(paths):
+    """Writes <path>.blocks (4 KiB SHA-256 per block) for every image path lacking a valid one,
+    hashing chunks across CPU cores so build_odin --images-only stays fast."""
+    todo = []
+    for p in paths:
+        size = os.path.getsize(p)
+        blocks_path = p + ".blocks"
+        if os.path.isfile(blocks_path) and os.path.getsize(blocks_path) == (size // BLOCK) * 16:
+            continue
+        todo.append((p, blocks_path, size))
+    if not todo:
+        return
+
+    chunk_size = 8 << 20
+    workers = max(1, os.cpu_count() or 1)
+    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+        for img_path, blocks_path, _ in todo:
+            pending = collections.deque()
+            with open(img_path, "rb") as src, open(blocks_path, "wb") as dst:
+                while chunk := src.read(chunk_size):
+                    pending.append(pool.submit(block_hashes, chunk))
+                    while len(pending) > workers * 2:
+                        dst.write(pending.popleft().result())
+                while pending:
+                    dst.write(pending.popleft().result())
+
+
 if __name__ == "__main__":
     import json
     import sys
@@ -318,6 +350,9 @@ if __name__ == "__main__":
         sparse_wrap(*sys.argv[2:])
     elif len(sys.argv) in (2, 3) and sys.argv[1] == "unpack":
         json.dump(unpack_super(sys.stdin.buffer, *sys.argv[2:]), sys.stdout, indent=1)
+    elif len(sys.argv) >= 3 and sys.argv[1] == "hash-blocks":
+        write_block_hashes(sys.argv[2:])
     else:
         sys.exit("Usage: sparse_image.py unpack [<folder>] < sparse super image\n"
-                 "       sparse_image.py wrap <raw image> <sparse image>")
+                 "       sparse_image.py wrap <raw image> <sparse image>\n"
+                 "       sparse_image.py hash-blocks <raw image>...")

@@ -320,5 +320,37 @@ class TestOtaReleasetoolsFastSha1(unittest.TestCase):
                     os.environ["ONIGIRI_IDENTICAL_PARTITIONS"] = old_ident
 
 
+class TestErofsTrustAndBlockHashes(unittest.TestCase):
+    def test_hash_blocks_and_erofs_trust_filter(self):
+        import erofs_trust
+        import sparse_image
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            img = root / "part.img"
+            data = os.urandom(sparse_image.BLOCK * 8)
+            img.write_bytes(data)
+            sparse_image.write_block_hashes([str(img)])
+            blocks = Path(str(img) + ".blocks").read_bytes()
+            self.assertEqual(len(blocks), 8 * 16)
+            self.assertEqual(blocks[:16], hashlib.sha256(data[:sparse_image.BLOCK]).digest()[:16])
+
+            # Hardlink shares same inode -> trusted; modified copy -> excluded.
+            fw = root / "fw"
+            wk = root / "wk"
+            fw.mkdir()
+            wk.mkdir()
+            (fw / "same.bin").write_bytes(b"A" * 8192)
+            os.link(fw / "same.bin", wk / "same.bin")
+            (fw / "diff.bin").write_bytes(b"B" * 8192)
+            (wk / "diff.bin").write_bytes(b"C" * 8192)
+            in_list = root / "in.txt"
+            out_list = root / "out.txt"
+            in_list.write_text("same.bin\ndiff.bin\nmissing.bin\n")
+            kept, total = erofs_trust.filter_paths(fw, wk, in_list, out_list)
+            self.assertEqual((kept, total), (1, 3))
+            self.assertEqual(out_list.read_text().splitlines(), ["same.bin"])
+
+
 if __name__ == "__main__":
     unittest.main()

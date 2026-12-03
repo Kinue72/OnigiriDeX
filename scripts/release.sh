@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: release <tag> <AP .tar.md5 built from this commit>...
 #        release --begin <draft> | --previous <model> | --model <draft> <AP .tar.md5>
-#        release --publish <tag> [<draft>] | --ready <draft> | --candidate
+#        release --model-ota <draft> <AP name or path> | --attach-ap <tag|draft> <AP .tar.md5>
+#        release --finalize-ap <tag|draft> | --publish <tag> [<draft>] | --ready <draft> | --candidate
 #
 # Publishes a GitHub release with one Odin AP per Flip5 model (named Onigiri_AP_<model>_..., split
 # into parts under GitHub's 2 GiB asset limit), per model OTAs, update.json and version.txt, which
@@ -32,9 +33,9 @@
 set -eo pipefail
 
 case "${1:-}" in
-    --begin|--previous|--ready) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
+    --begin|--previous|--ready|--finalize-ap) STEP="${1#--}"; [ "$#" -eq 2 ] || STEP="" ;;
     --publish) STEP=publish; [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || STEP="" ;;
-    --model) STEP=model; [ "$#" -eq 3 ] || STEP="" ;;
+    --model|--model-ota|--attach-ap) STEP="${1#--}"; [ "$#" -eq 3 ] || STEP="" ;;
     --candidate) STEP=candidate; [ "$#" -eq 1 ] || STEP="" ;;
     -*) STEP="" ;;
     *) STEP=all; [ "$#" -ge 2 ] || STEP="" ;;
@@ -254,30 +255,13 @@ CANDIDATE()
     echo "$DRAFT"
 }
 
-# MODEL <AP>
-MODEL()
+# SPLIT_AND_UPLOAD_AP <target-release> <AP path>: splits the AP into <=1900 MiB reflink parts
+# and uploads the checksum and every part in parallel, populating PARTS, UPLOADS, UPLOAD_LOGS.
+SPLIT_AND_UPLOAD_AP()
 {
-    CLEAN_TREE
-    local AP NAME MODEL KEPT OTA CHAIN CHAINED FROM FROM_TAGS PREFIX JOIN PART PID
-    local ASSETS=() OTAS=() PARTS UPLOADS=() UPLOAD_LOGS=() DL_PIDS=() CHAIN_FROMS=() NOTES=""
-    AP="$(realpath "$1")"
-    NAME="$(basename "$AP")"
-    if [[ "$NAME" != *"_${ROM_VERSION}_"* ]]; then
-        echo "$AP was not built from this commit ($ROM_VERSION)." >&2
-        exit 1
-    fi
-    MODEL="$(sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p' <<< "$NAME")"
-    WORK_DIR_FOR_STEP
-    LOAD_STATE "$TAG"
-    if [ -z "$MODEL" ] || [ -e "$STATE/$MODEL.assets" ]; then
-        echo "$NAME: expected one Onigiri_AP_<model>_... per model." >&2
-        exit 1
-    fi
-    PREVIOUS_RELEASE
-
-    # The AP is most of the upload and nothing below changes it: send it while the OTAs are made.
-    # Its parts share the AP's blocks where the filesystem can (XFS, Btrfs) instead of copying 8 GB.
-    python3 - "$AP" "$WORK/$NAME." << 'PY'
+    local TARGET_REL="$1" AP_PATH="$2" AP_NAME PART
+    AP_NAME="$(basename "$AP_PATH")"
+    python3 - "$AP_PATH" "$WORK/$AP_NAME." << 'PY'
 import os
 import sys
 
@@ -293,19 +277,57 @@ with open(sys.argv[1], "rb") as source:
                     raise SystemExit("The AP changed while it was being split")
                 offset += copied
 PY
-    PARTS=("$WORK/$NAME".[0-9])
-    # Upload every AP part and its checksum in parallel so a single slow stream can't stall the build.
-    for PART in "$AP.sha256" "${PARTS[@]}"; do
+    PARTS=("$WORK/$AP_NAME".[0-9])
+    for PART in "$AP_PATH.sha256" "${PARTS[@]}"; do
         UPLOAD_LOGS+=("$WORK/upload-$(basename "$PART").log")
-        RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$PART" \
+        RETRY gh release upload "$TARGET_REL" --repo "$REPO" --clobber "$PART" \
             > "$WORK/upload-$(basename "$PART").log" 2>&1 &
         UPLOADS+=("$!")
     done
+}
 
+WAIT_UPLOADS()
+{
+    local UPLOAD_FAILED=false idx
+    for idx in "${!UPLOADS[@]}"; do
+        if ! wait "${UPLOADS[$idx]}"; then
+            cat "${UPLOAD_LOGS[$idx]}" >&2
+            UPLOAD_FAILED=true
+        fi
+    done
+    UPLOADS=()
+    UPLOAD_LOGS=()
+    ! $UPLOAD_FAILED || exit 1
+}
+
+AP_NOTES_BLOCK()
+{
+    local MODEL="$1" NAME="$2"
+    shift 2
+    local JOIN
+    JOIN="$(printf '%s+' "$@")"
+    cat << EOF
+<!-- AP_NOTES:$MODEL -->
+**$MODEL, new install or any other build:** download every \`$NAME.N\` part, join them and flash the result as AP with Odin (see [flashing](https://github.com/$REPO/blob/main/docs/flashing.md)):
+- macOS / Linux: \`cat $NAME.? > $NAME\`
+- Windows: \`copy /b ${JOIN%+} $NAME\`
+
+Check it against \`$NAME.sha256\`.
+<!-- /AP_NOTES:$MODEL -->
+EOF
+}
+
+# BUILD_MODEL_OTAS <model> <AP path>: builds the direct OTA and chains + signs older OTAs in
+# parallel, populating ASSETS, OTAS and appending OTA instructions to NOTES.
+BUILD_MODEL_OTAS()
+{
+    local MODEL="$1" AP_PATH="$2"
+    local OTA CHAIN CHAINED FROM FROM_TAGS PREFIX PID
+    local DL_PIDS=() CHAIN_FROMS=() SIGN_PIDS=()
     OTA="$WORK/$(OTA_NAME "$MODEL" "$PREVIOUS")"
 
     if PREVIOUS_AP "$MODEL"; then
-        "$SRC_DIR/scripts/make_ota.sh" "$KEPT" "$AP" "$OTA"
+        "$SRC_DIR/scripts/make_ota.sh" "$KEPT" "$AP_PATH" "$OTA"
         if [ "$(stat -c %s "$OTA")" -le "$OTA_LIMIT" ]; then
             ASSETS+=("$OTA")
             OTAS+=("$PREVIOUS:$OTA")
@@ -323,18 +345,28 @@ PY
             for PID in "${DL_PIDS[@]}"; do
                 wait "$PID"
             done
+            # Chain and sign all older OTAs in parallel across CPU cores.
             for FROM in "${CHAIN_FROMS[@]}"; do
                 CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
-                python3 "$SRC_DIR/scripts/ota_chain.py" "$WORK/chain/unsigned.zip" "$WORK/chain/$CHAIN" "$OTA"
-                signapk -w "$SRC_DIR/security/onigiri_ota.x509.pem" "$SRC_DIR/security/onigiri_ota.pk8" \
-                    "$WORK/chain/unsigned.zip" "$WORK/$CHAIN"
-                rm "$WORK/chain/unsigned.zip" "$WORK/chain/$CHAIN"
+                (
+                    python3 "$SRC_DIR/scripts/ota_chain.py" "$WORK/chain/unsigned-$FROM.zip" "$WORK/chain/$CHAIN" "$OTA"
+                    signapk -w "$SRC_DIR/security/onigiri_ota.x509.pem" "$SRC_DIR/security/onigiri_ota.pk8" \
+                        "$WORK/chain/unsigned-$FROM.zip" "$WORK/$CHAIN"
+                    rm -f "$WORK/chain/unsigned-$FROM.zip" "$WORK/chain/$CHAIN"
+                ) &
+                SIGN_PIDS+=("$!")
+            done
+            for PID in "${SIGN_PIDS[@]}"; do
+                wait "$PID"
+            done
+            for FROM in "${CHAIN_FROMS[@]}"; do
+                CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
                 if [ "$(stat -c %s "$WORK/$CHAIN")" -le "$OTA_LIMIT" ]; then
                     ASSETS+=("$WORK/$CHAIN")
                     OTAS+=("$FROM:$WORK/$CHAIN")
                     CHAINED=$((CHAINED + 1))
                 else
-                    rm "$WORK/$CHAIN"
+                    rm -f "$WORK/$CHAIN"
                 fi
             done
             echo "- $MODEL: OTA from $PREVIOUS_TAG, chained for $CHAINED older builds"
@@ -347,26 +379,35 @@ PY
             rm "$OTA"
         fi
     fi
+}
 
-    JOIN="$(printf '%s+' "${PARTS[@]##*/}")"
-    NOTES+="$(cat << EOF
-**$MODEL, new install or any other build:** download every \`$NAME.N\` part, join them and flash the result as AP with Odin (see [flashing](https://github.com/$REPO/blob/main/docs/flashing.md)):
-- macOS / Linux: \`cat $NAME.? > $NAME\`
-- Windows: \`copy /b ${JOIN%+} $NAME\`
+# MODEL <AP>
+MODEL()
+{
+    CLEAN_TREE
+    local AP NAME MODEL KEPT
+    local ASSETS=() OTAS=() PARTS=() UPLOADS=() UPLOAD_LOGS=() NOTES=""
+    AP="$(realpath "$1")"
+    NAME="$(basename "$AP")"
+    if [[ "$NAME" != *"_${ROM_VERSION}_"* ]]; then
+        echo "$AP was not built from this commit ($ROM_VERSION)." >&2
+        exit 1
+    fi
+    MODEL="$(sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p' <<< "$NAME")"
+    WORK_DIR_FOR_STEP
+    LOAD_STATE "$TAG"
+    if [ -z "$MODEL" ] || [ -e "$STATE/$MODEL.assets" ]; then
+        echo "$NAME: expected one Onigiri_AP_<model>_... per model." >&2
+        exit 1
+    fi
+    PREVIOUS_RELEASE
 
-Check it against \`$NAME.sha256\`.
-EOF
-)"$'\n\n'
+    # The AP is most of the upload and nothing below changes it: send it while the OTAs are made.
+    SPLIT_AND_UPLOAD_AP "$TAG" "$AP"
+    BUILD_MODEL_OTAS "$MODEL" "$AP"
+    NOTES+="$(AP_NOTES_BLOCK "$MODEL" "$NAME" "${PARTS[@]##*/}")"$'\n\n'
 
-    local UPLOAD_FAILED=false idx
-    for idx in "${!UPLOADS[@]}"; do
-        if ! wait "${UPLOADS[$idx]}"; then
-            cat "${UPLOAD_LOGS[$idx]}" >&2
-            UPLOAD_FAILED=true
-        fi
-    done
-    UPLOADS=()
-    ! $UPLOAD_FAILED || exit 1
+    WAIT_UPLOADS
     [ "${#ASSETS[@]}" = 0 ] || RETRY gh release upload "$TAG" --repo "$REPO" --clobber "${ASSETS[@]}"
 
     python3 "$SRC_DIR/scripts/ota_manifest.py" updates "$STATE/$MODEL.updates.json" "$MODEL" "${OTAS[@]}"
@@ -381,6 +422,157 @@ EOF
     [ "$MODEL" = SM-F731B ] || KEPT="$RELEASES/${MODEL}_$ROM_VERSION.tar.md5"
     ln -f "$AP" "$KEPT"
     echo "- $MODEL: uploaded to the $TAG draft"
+}
+
+# MODEL_OTA <AP name or path>: OTA-first release step for CI. Uses the unpacked partition images
+# built by `build_odin --images-only` (skipping the 8.5 GB Odin AP pack + upload so OTAs ship in
+# ~2-3 minutes); the Odin AP attaches asynchronously via `--attach-ap` + `--finalize-ap`.
+MODEL_OTA()
+{
+    CLEAN_TREE
+    local AP NAME MODEL KEPT
+    local ASSETS=() OTAS=() UPLOADS=() UPLOAD_LOGS=() NOTES=""
+    AP="$(realpath -m "$1")"
+    NAME="$(basename "$AP")"
+    if [[ "$NAME" != *"_${ROM_VERSION}_"* ]]; then
+        echo "$AP was not built from this commit ($ROM_VERSION)." >&2
+        exit 1
+    fi
+    MODEL="$(sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p' <<< "$NAME")"
+    WORK_DIR_FOR_STEP
+    LOAD_STATE "$TAG"
+    if [ -z "$MODEL" ] || [ -e "$STATE/$MODEL.assets" ]; then
+        echo "$NAME: expected one Onigiri_AP_<model>_... per model." >&2
+        exit 1
+    fi
+    PREVIOUS_RELEASE
+
+    BUILD_MODEL_OTAS "$MODEL" "$AP"
+    NOTES+="$(cat << EOF
+<!-- AP_NOTES:$MODEL -->
+**$MODEL, new install or any other build:** full Odin AP is building in the background and will attach to this release shortly.
+<!-- /AP_NOTES:$MODEL -->
+EOF
+)"$'\n\n'
+
+    [ "${#ASSETS[@]}" = 0 ] || RETRY gh release upload "$TAG" --repo "$REPO" --clobber "${ASSETS[@]}"
+
+    python3 "$SRC_DIR/scripts/ota_manifest.py" updates "$STATE/$MODEL.updates.json" "$MODEL" "${OTAS[@]}"
+    printf '%s' "$NOTES" > "$STATE/$MODEL.notes.md"
+    if [ "${#ASSETS[@]}" -gt 0 ]; then
+        printf '%s\n' "${ASSETS[@]##*/}" > "$STATE/$MODEL.assets"
+    else
+        : > "$STATE/$MODEL.assets"
+    fi
+    echo "$PREVIOUS_TAG" > "$STATE/$MODEL.previous"
+    tar -cf "$WORK/state-$MODEL.tar" -C "$STATE" "$MODEL.updates.json" "$MODEL.notes.md" "$MODEL.assets" "$MODEL.previous"
+    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-$MODEL.tar"
+    echo "- $MODEL: OTA uploaded to the $TAG draft"
+}
+
+# ATTACH_AP <AP .tar.md5>: attaches one model's Odin AP parts and checksum to an existing draft
+# or already-published release TAG, leaving state-ap-<model>.tar for --finalize-ap.
+ATTACH_AP()
+{
+    CLEAN_TREE
+    local AP NAME MODEL
+    local PARTS=() UPLOADS=() UPLOAD_LOGS=()
+    AP="$(realpath "$1")"
+    NAME="$(basename "$AP")"
+    if [[ "$NAME" != *"_${ROM_VERSION}_"* ]]; then
+        echo "$AP was not built from this commit ($ROM_VERSION)." >&2
+        exit 1
+    fi
+    MODEL="$(sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p' <<< "$NAME")"
+    [ -n "$MODEL" ] || { echo "$NAME: expected Onigiri_AP_<model>_..." >&2; exit 1; }
+    WORK_DIR_FOR_STEP
+
+    SPLIT_AND_UPLOAD_AP "$TAG" "$AP"
+    WAIT_UPLOADS
+
+    AP_NOTES_BLOCK "$MODEL" "$NAME" "${PARTS[@]##*/}" > "$STATE/$MODEL.ap-notes.md"
+    printf '%s\n' "$NAME.sha256" "${PARTS[@]##*/}" > "$STATE/$MODEL.ap-assets"
+    tar -cf "$WORK/state-ap-$MODEL.tar" -C "$STATE" "$MODEL.ap-notes.md" "$MODEL.ap-assets"
+    RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-ap-$MODEL.tar"
+    echo "- $MODEL: Odin AP attached to $TAG"
+}
+
+# FINALIZE_AP: folds all attached state-ap-*.tar into TAG (updating release notes on a published
+# release, or updating state-<model>.tar on a candidate draft, or deleting a dry-run draft).
+FINALIZE_AP()
+{
+    local FILE MODEL IS_DRAFT
+    WORK_DIR_FOR_STEP
+    IS_DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"
+    gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/draft"
+    if ! grep -q '^state-ap-.*\.tar$' "$WORK/draft"; then
+        echo "No state-ap-*.tar found on $TAG." >&2
+        exit 1
+    fi
+    RETRY gh release download "$TAG" --repo "$REPO" --pattern 'state-ap-*.tar' --clobber --dir "$WORK"
+    for FILE in "$WORK"/state-ap-*.tar; do
+        tar -xf "$FILE" -C "$STATE"
+    done
+
+    # Verify every expected AP asset arrived on TAG.
+    sort -u "$WORK/draft" > "$WORK/uploaded"
+    while IFS= read -r ASSET; do
+        [ -n "$ASSET" ] || continue
+        grep -qxF "$ASSET" "$WORK/uploaded" || { echo "Missing AP asset on $TAG: $ASSET" >&2; exit 1; }
+    done < <(cat "$STATE"/*.ap-assets)
+
+    if [ "${ONIGIRI_DRY_RUN:-}" = true ]; then
+        echo "- Dry run: Odin AP assets verified on $TAG ($(wc -l < <(cat "$STATE"/*.ap-assets)) AP files); deleting draft."
+        gh release delete "$TAG" --repo "$REPO" --yes
+        return 0
+    fi
+
+    if [ "$IS_DRAFT" = true ]; then
+        # Candidate draft: fold AP notes & assets into each model's state-<model>.tar so a later
+        # tag publish sees both OTAs and APs.
+        LOAD_STATE "$TAG"
+        for FILE in "$STATE"/*.ap-assets; do
+            MODEL="$(basename "$FILE" .ap-assets)"
+            [ -f "$STATE/$MODEL.assets" ] || continue
+            cat "$STATE/$MODEL.ap-assets" >> "$STATE/$MODEL.assets"
+            python3 - "$STATE/$MODEL.notes.md" "$STATE/$MODEL.ap-notes.md" "$MODEL" << 'PY'
+import re, sys
+from pathlib import Path
+notes_p, ap_p, model = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+notes = notes_p.read_text()
+ap_block = ap_p.read_text().strip()
+pat = re.compile(rf"<!-- AP_NOTES:{re.escape(model)} -->.*?<!-- /AP_NOTES:{re.escape(model)} -->", re.S)
+updated = pat.sub(lambda _: ap_block, notes) if pat.search(notes) else notes + "\n" + ap_block + "\n"
+notes_p.write_text(updated)
+PY
+            tar -cf "$WORK/state-$MODEL.tar" -C "$STATE" "$MODEL.updates.json" "$MODEL.notes.md" "$MODEL.assets" "$MODEL.previous"
+            RETRY gh release upload "$TAG" --repo "$REPO" --clobber "$WORK/state-$MODEL.tar"
+        done
+    else
+        # Published release: replace the AP placeholder blocks in the live release body.
+        gh release view "$TAG" --repo "$REPO" --json body --jq .body > "$WORK/body.md"
+        python3 - "$WORK/body.md" "$STATE" << 'PY'
+import re, sys
+from pathlib import Path
+body_p, state_dir = Path(sys.argv[1]), Path(sys.argv[2])
+body = body_p.read_text()
+for ap_p in sorted(state_dir.glob("*.ap-notes.md")):
+    model = ap_p.name.removesuffix(".ap-notes.md")
+    ap_block = ap_p.read_text().strip()
+    pat = re.compile(rf"<!-- AP_NOTES:{re.escape(model)} -->.*?<!-- /AP_NOTES:{re.escape(model)} -->", re.S)
+    if pat.search(body):
+        body = pat.sub(lambda _: ap_block, body)
+    else:
+        body = body.rstrip() + "\n\n" + ap_block + "\n"
+body_p.write_text(body)
+PY
+        RETRY gh release edit "$TAG" --repo "$REPO" --notes-file "$WORK/body.md"
+    fi
+
+    for FILE in "$WORK"/state-ap-*.tar; do
+        gh release delete-asset "$TAG" "$(basename "$FILE")" --repo "$REPO" --yes
+    done
+    echo "- Finalized Odin AP notes on $TAG"
 }
 
 # PUBLISH [<draft>]: the draft (the one named after the tag unless given) becomes release TAG.
@@ -425,7 +617,9 @@ PUBLISH()
     if [ "${ONIGIRI_DRY_RUN:-}" = true ]; then
         echo "- Dry run: $TAG would be published with $(wc -l < "$WORK/uploaded") files and these notes:"
         cat "$WORK/body.md" "$WORK/update.json"
-        gh release delete "$DRAFT" --repo "$REPO" --yes
+        if [ "${ONIGIRI_KEEP_DRY_RUN:-}" != true ]; then
+            gh release delete "$DRAFT" --repo "$REPO" --yes
+        fi
     else
         # A candidate takes the tag's name, still a draft, so no run finds it as a candidate any
         # more. Then its ready mark has to go, and this stops if it is gone: another run removed
@@ -459,6 +653,9 @@ case "$STEP" in
     begin) BEGIN ;;
     previous) FETCH_PREVIOUS "$TAG" ;;
     model) MODEL "$1" ;;
+    model-ota) MODEL_OTA "$1" ;;
+    attach-ap) ATTACH_AP "$1" ;;
+    finalize-ap) FINALIZE_AP ;;
     publish) PUBLISH "$@" ;;
     ready) READY ;;
     candidate) CANDIDATE ;;

@@ -12,19 +12,21 @@ index c9831a7..49078ac 100644
  const char *z_erofs_list_supported_algorithms(int i, unsigned int *mask);
  const struct erofs_algorithm *z_erofs_list_available_compressors(int *i);
 diff --git a/include/erofs/config.h b/include/erofs/config.h
-index 92c1467..da03dee 100644
+index 92c1467..6c16ddd 100644
 --- a/include/erofs/config.h
 +++ b/include/erofs/config.h
-@@ -75,6 +75,7 @@ struct erofs_configure {
+@@ -75,6 +75,9 @@ struct erofs_configure {
  	char *c_src_path;
  	char *c_blobdev_path;
  	char *c_compress_hints_file;
 +	char *c_reuse_from;
++	char *c_reuse_trust_list;
++	char *c_reuse_verified_out;
  	struct erofs_compr_opts c_compr_opts[EROFS_MAX_COMPR_CFGS];
  	char c_force_inodeversion;
  	char c_force_chunkformat;
 diff --git a/lib/compress.c b/lib/compress.c
-index cd6ef2f..1ef526e 100644
+index cd6ef2f..e5da521 100644
 --- a/lib/compress.c
 +++ b/lib/compress.c
 @@ -11,9 +11,13 @@
@@ -41,29 +43,87 @@ index cd6ef2f..1ef526e 100644
  #include "erofs/print.h"
  #include "erofs/cache.h"
  #include "erofs/compress.h"
-@@ -61,6 +65,12 @@ struct z_erofs_compress_ictx {		/* inode context */
+@@ -61,6 +65,13 @@ struct z_erofs_compress_ictx {		/* inode context */
  	int nfini;
  
  	struct erofs_compress_work *mtworks;
 +	bool reuse_pending;
 +	bool reuse_match;
 +	bool reuse_uncompressed;
++	bool reuse_trusted;
 +	struct erofs_inode reuse_ref;
 +	erofs_off_t reuse_start_pa;
 +	erofs_blk_t reuse_cblks;
  #endif
  };
  
-@@ -116,6 +126,8 @@ static struct {
+@@ -116,6 +127,65 @@ static struct {
  #endif
  
  static bool z_erofs_mt_enabled;
 +static struct erofs_sb_info z_erofs_reuse_sbi;
 +static bool z_erofs_reuse_active;
++static char **z_erofs_reuse_trust;
++static size_t z_erofs_reuse_trust_cnt;
++static FILE *z_erofs_reuse_verified_fp;
++
++static int z_erofs_reuse_str_cmp(const void *a, const void *b)
++{
++	const char *sa = *(const char *const *)a;
++	const char *sb = *(const char *const *)b;
++	return strcmp(sa, sb);
++}
++
++static bool z_erofs_reuse_is_trusted(const char *relpath)
++{
++	if (!z_erofs_reuse_trust_cnt || !relpath)
++		return false;
++	return bsearch(&relpath, z_erofs_reuse_trust,
++		       z_erofs_reuse_trust_cnt, sizeof(char *),
++		       z_erofs_reuse_str_cmp) != NULL;
++}
++
++static void z_erofs_reuse_load_trust(const char *path)
++{
++	FILE *fp;
++	char *line = NULL;
++	size_t cap = 0, alloc = 0;
++	ssize_t n;
++
++	fp = fopen(path, "r");
++	if (!fp) {
++		erofs_warn("cannot open --reuse-trust-list %s", path);
++		return;
++	}
++	while ((n = getline(&line, &cap, fp)) > 0) {
++		while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
++			line[--n] = '\0';
++		if (!n)
++			continue;
++		if (z_erofs_reuse_trust_cnt == alloc) {
++			size_t nalloc = alloc ? alloc * 2 : 1024;
++			char **narr = realloc(z_erofs_reuse_trust,
++					      nalloc * sizeof(char *));
++			if (!narr)
++				break;
++			z_erofs_reuse_trust = narr;
++			alloc = nalloc;
++		}
++		z_erofs_reuse_trust[z_erofs_reuse_trust_cnt] = strdup(line);
++		if (!z_erofs_reuse_trust[z_erofs_reuse_trust_cnt])
++			break;
++		z_erofs_reuse_trust_cnt++;
++	}
++	free(line);
++	fclose(fp);
++	if (z_erofs_reuse_trust_cnt > 1)
++		qsort(z_erofs_reuse_trust, z_erofs_reuse_trust_cnt,
++		      sizeof(char *), z_erofs_reuse_str_cmp);
++}
  
  #define Z_EROFS_LEGACY_MAP_HEADER_SIZE	Z_EROFS_FULL_INDEX_ALIGN(0)
  
-@@ -1401,14 +1413,325 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
+@@ -1401,14 +1471,340 @@ int z_erofs_mt_compress(struct z_erofs_compress_ictx *ictx)
  	return 0;
  }
  
@@ -232,6 +292,14 @@ index cd6ef2f..1ef526e 100644
 +	ictx->reuse_start_pa = start_pa;
 +	ictx->reuse_cblks = total_cblks;
 +	ictx->reuse_pending = true;
++	ictx->reuse_trusted = z_erofs_reuse_is_trusted(relpath);
++	if (ictx->reuse_trusted) {
++		ictx->reuse_match = true;
++		ictx->mtworks = NULL;
++		ictx->seg_num = 0;
++		ictx->nfini = 0;
++		return true;
++	}
 +	ictx->reuse_match = false;
 +	ictx->seg_num = 1;
 +	ictx->nfini = 0;
@@ -330,21 +398,28 @@ index cd6ef2f..1ef526e 100644
  	int ret;
  
 +	if (ictx->reuse_pending) {
-+		pthread_mutex_lock(&ictx->mutex);
-+		while (ictx->nfini < ictx->seg_num)
-+			pthread_cond_wait(&ictx->cond, &ictx->mutex);
-+		pthread_mutex_unlock(&ictx->mutex);
-+		pthread_mutex_destroy(&ictx->mutex);
-+		pthread_cond_destroy(&ictx->cond);
++		if (!ictx->reuse_trusted) {
++			pthread_mutex_lock(&ictx->mutex);
++			while (ictx->nfini < ictx->seg_num)
++				pthread_cond_wait(&ictx->cond, &ictx->mutex);
++			pthread_mutex_unlock(&ictx->mutex);
++			pthread_mutex_destroy(&ictx->mutex);
++			pthread_cond_destroy(&ictx->cond);
 +
-+		cur = ictx->mtworks;
-+		ictx->mtworks = NULL;
-+		pthread_mutex_lock(&z_erofs_mt_ctrl.mutex);
-+		cur->next = z_erofs_mt_ctrl.idle;
-+		z_erofs_mt_ctrl.idle = cur;
-+		pthread_mutex_unlock(&z_erofs_mt_ctrl.mutex);
++			cur = ictx->mtworks;
++			ictx->mtworks = NULL;
++			pthread_mutex_lock(&z_erofs_mt_ctrl.mutex);
++			cur->next = z_erofs_mt_ctrl.idle;
++			z_erofs_mt_ctrl.idle = cur;
++			pthread_mutex_unlock(&z_erofs_mt_ctrl.mutex);
++		}
 +
 +		if (ictx->reuse_match) {
++			if (z_erofs_reuse_verified_fp && ictx->inode->i_srcpath) {
++				const char *rp = erofs_fspath(ictx->inode->i_srcpath);
++				if (rp && rp[0])
++					fprintf(z_erofs_reuse_verified_fp, "%s\n", rp);
++			}
 +			if (ictx->reuse_uncompressed) {
 +				ictx->inode->compressmeta = NULL;
 +				ret = -ENOSPC;
@@ -390,18 +465,19 @@ index cd6ef2f..1ef526e 100644
  	pthread_mutex_lock(&ictx->mutex);
  	while (ictx->nfini < ictx->seg_num)
  		pthread_cond_wait(&ictx->cond, &ictx->mutex);
-@@ -1544,6 +1867,10 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1544,6 +1940,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	init_list_head(&ictx->extents);
  	ictx->fix_dedupedfrag = false;
  	ictx->fragemitted = false;
 +#ifdef EROFS_MT_ENABLED
 +	ictx->reuse_pending = false;
 +	ictx->reuse_match = false;
++	ictx->reuse_trusted = false;
 +#endif
  
  	if (cfg.c_all_fragments && !erofs_is_packed_inode(inode) &&
  	    !inode->fragment_size) {
-@@ -1553,9 +1880,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
+@@ -1553,9 +1954,11 @@ void *erofs_begin_compressed_file(struct erofs_inode *inode, int fd, u64 fpos)
  	}
  #ifdef EROFS_MT_ENABLED
  	if (ictx != &g_ictx) {
@@ -416,7 +492,7 @@ index cd6ef2f..1ef526e 100644
  	}
  #endif
  	return ictx;
-@@ -1843,6 +2172,57 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
+@@ -1843,6 +2246,72 @@ int z_erofs_compress_init(struct erofs_sb_info *sbi, struct erofs_buffer_head *s
  	return 0;
  }
  
@@ -457,6 +533,10 @@ index cd6ef2f..1ef526e 100644
 +		erofs_dev_close(&z_erofs_reuse_sbi);
 +		return -EINVAL;
 +	}
++	if (cfg.c_reuse_trust_list)
++		z_erofs_reuse_load_trust(cfg.c_reuse_trust_list);
++	if (cfg.c_reuse_verified_out)
++		z_erofs_reuse_verified_fp = fopen(cfg.c_reuse_verified_out, "w");
 +	z_erofs_reuse_active = true;
 +	return 0;
 +#endif
@@ -464,6 +544,17 @@ index cd6ef2f..1ef526e 100644
 +
 +void z_erofs_reuse_close(void)
 +{
++	size_t i;
++
++	if (z_erofs_reuse_verified_fp) {
++		fclose(z_erofs_reuse_verified_fp);
++		z_erofs_reuse_verified_fp = NULL;
++	}
++	for (i = 0; i < z_erofs_reuse_trust_cnt; i++)
++		free(z_erofs_reuse_trust[i]);
++	free(z_erofs_reuse_trust);
++	z_erofs_reuse_trust = NULL;
++	z_erofs_reuse_trust_cnt = 0;
 +	if (!z_erofs_reuse_active)
 +		return;
 +	z_erofs_reuse_active = false;
@@ -475,28 +566,36 @@ index cd6ef2f..1ef526e 100644
  {
  	int i, ret;
 diff --git a/mkfs/main.c b/mkfs/main.c
-index cad87de..9e5c186 100644
+index cad87de..40a2dae 100644
 --- a/mkfs/main.c
 +++ b/mkfs/main.c
-@@ -86,6 +86,7 @@ static struct option long_options[] = {
+@@ -86,6 +86,9 @@ static struct option long_options[] = {
  	{"all-time", no_argument, NULL, 526},
  	{"sort", required_argument, NULL, 527},
  	{"hard-dereference", no_argument, NULL, 528},
 +	{"reuse-from", required_argument, NULL, 530},
++	{"reuse-trust-list", required_argument, NULL, 531},
++	{"reuse-verified-out", required_argument, NULL, 532},
  	{0, 0, 0, 0},
  };
  
-@@ -873,6 +874,9 @@ static int mkfs_parse_options_cfg(int argc, char *argv[])
+@@ -873,6 +876,15 @@ static int mkfs_parse_options_cfg(int argc, char *argv[])
  		case 528:
  			cfg.c_hard_dereference = true;
  			break;
 +		case 530:
 +			cfg.c_reuse_from = optarg;
 +			break;
++		case 531:
++			cfg.c_reuse_trust_list = optarg;
++			break;
++		case 532:
++			cfg.c_reuse_verified_out = optarg;
++			break;
  		case 'V':
  			version();
  			exit(0);
-@@ -1387,6 +1391,9 @@ int main(int argc, char **argv)
+@@ -1387,6 +1399,9 @@ int main(int argc, char **argv)
  		}
  	}
  
@@ -506,7 +605,7 @@ index cad87de..9e5c186 100644
  	erofs_inode_manager_init();
  
  	if (tar_mode) {
-@@ -1481,6 +1488,7 @@ int main(int argc, char **argv)
+@@ -1481,6 +1496,7 @@ int main(int argc, char **argv)
  exit:
  	if (root)
  		erofs_iput(root);

@@ -66,21 +66,24 @@ the same way:
    the keybox, builds the tools and the kernel if their sources changed, and starts the draft. The
    checks from `check.yml` (shell, Python, patch and config checks, which also run on every pull
    request and push to main) run next to the build; publishing waits for them;
-2. one job per model, side by side. Each builds that model's AP, then runs
-   `scripts/release.sh --model`, which
-   - starts uploading the AP, split into parts under GitHub's 2 GiB asset limit, with its `.sha256`;
+2. one job per model, side by side (OTA-first). Each builds the model's raw partition images
+   (`build_odin --images-only`), then runs `scripts/release.sh --model-ota`, which
    - makes the model's OTA from the previous release's AP with `scripts/make_ota.sh` (Samsung's
      `ota_from_target_files`, from that model's firmware), when the previous release has one: a
      model's first release is AP only;
-   - chains it after each of the previous release's OTAs of that model, signs those and uploads
-     the OTAs;
+   - chains it after each of the previous release's OTAs of that model in parallel, signs those
+     and uploads the OTAs (~5–33 MB, without blocking on the 8.5 GB Odin AP);
    - uploads `state-<model>.tar`, what publishing needs to know about the model (its packages,
      its notes, its files), which also marks the model complete in the draft;
-3. a last job, after the checks and every model: for a tag it runs `scripts/release.sh
-   --publish`, which writes `version.txt` and `update.json` for all models, checks that the
-   draft holds exactly the files the model jobs made, removes the state files and makes it
-   public; for a candidate it runs `--ready`, which marks the draft as one a tag can take. If a
-   job fails, the draft is deleted and nothing is published.
+3. for a tag, `publish` runs immediately after the checks and every model's OTA (`scripts/release.sh
+   --publish`): it writes `version.txt` and `update.json` for all models, checks that every OTA
+   arrived, removes the state files and makes the release public so phones get the OTA right away;
+4. non-blocking background `odin_ap` + `finalize_ap` jobs then pack and upload each model's full
+   8.5 GB Odin AP (split into parts under GitHub's 2 GiB asset limit, with its `.sha256`) via
+   `scripts/release.sh --attach-ap` and `--finalize-ap`, updating the published release's notes with
+   the AP join instructions (or, for a candidate, folding them into `state-<model>.tar` and
+   marking the draft `--ready` so a tag can take both OTAs and APs at once). If a job fails before
+   publishing, the draft is deleted and nothing is published.
 
 Only tags publish. A push to main without the signing key secret builds no candidate and says so
 in a warning; the tag is where a missing secret stops the release. (A push to main while the
