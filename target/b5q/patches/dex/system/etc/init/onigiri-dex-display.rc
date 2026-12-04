@@ -41,7 +41,7 @@ on property:persist.sys.onigiri.dex_high_refresh= && property:persist.sys.onigir
 
 # Off (the default): the monitor is treated as SDR and the phone converts HDR video for it, so the
 # monitor never switches into its own HDR mode. On: a monitor that advertises HDR over DisplayPort
-# gets HDR video untouched. Takes effect on the next plug-in.
+# has HDR video passed through. Takes effect on the next plug-in.
 on property:persist.sys.onigiri.dex_hdr=true
     write /sys/module/msm_drm/parameters/secdp_hdr 1
 

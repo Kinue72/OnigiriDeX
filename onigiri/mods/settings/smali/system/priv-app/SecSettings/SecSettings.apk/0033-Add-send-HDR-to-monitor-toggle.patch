@@ -2,8 +2,9 @@ From: Onigiri
 Subject: [PATCH] Add a default-off Send HDR to monitor toggle
 
 The switch stores persist.sys.onigiri.dex_hdr. Off, the monitor is treated as SDR and the phone
-converts HDR video for it. On, a monitor that advertises HDR over DisplayPort gets it untouched,
-and how bright it looks is up to the monitor.
+converts HDR video for it. On, a monitor that advertises HDR over DisplayPort has HDR video passed
+through, and how bright it looks is up to the monitor. Like the high refresh rate switch, it is
+hidden without the kernel parameter and says to reconnect the monitor.
 
 diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
 --- a/res/values-vi/strings.xml
@@ -38,7 +39,7 @@ diff --git a/smali_classes5/moe/foss/onigiri/settings/DexHdrPreferenceController
 new file mode 100644
 --- /dev/null
 +++ b/smali_classes5/moe/foss/onigiri/settings/DexHdrPreferenceController.smali
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,64 @@
 +.class public Lmoe/foss/onigiri/settings/DexHdrPreferenceController;
 +.super Lcom/android/settings/core/TogglePreferenceController;
 +.source "DexHdrPreferenceController.java"
@@ -50,8 +51,17 @@ new file mode 100644
 +.end method
 +
 +.method public getAvailabilityStatus()I
-+    .locals 0
++    .locals 1
++    new-instance p0, Ljava/io/File;
++    const-string v0, "/sys/module/msm_drm/parameters/secdp_hdr"
++    invoke-direct {p0, v0}, Ljava/io/File;-><init>(Ljava/lang/String;)V
++    invoke-virtual {p0}, Ljava/io/File;->exists()Z
++    move-result p0
++    if-eqz p0, :unsupported
 +    const/4 p0, 0x0
++    return p0
++    :unsupported
++    const/4 p0, 0x3
 +    return p0
 +.end method
 +
@@ -71,15 +81,22 @@ new file mode 100644
 +.end method
 +
 +.method public setChecked(Z)Z
-+    .locals 1
++    .locals 3
 +    :try_start
-+    const-string p0, "persist.sys.onigiri.dex_hdr"
++    const-string v0, "persist.sys.onigiri.dex_hdr"
 +    invoke-static {p1}, Ljava/lang/Boolean;->toString(Z)Ljava/lang/String;
-+    move-result-object v0
-+    invoke-static {p0, v0}, Landroid/os/SemSystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++    move-result-object v1
++    invoke-static {v0, v1}, Landroid/os/SemSystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
 +    :try_end
 +    .catch Ljava/lang/IllegalArgumentException; {:try_start .. :try_end} :failed
 +    .catch Ljava/lang/SecurityException; {:try_start .. :try_end} :failed
++    # onigiri_external_reconnect
++    iget-object v0, p0, Lcom/android/settingslib/core/AbstractPreferenceController;->mContext:Landroid/content/Context;
++    const v1, 0x7f14394b
++    const/4 v2, 0x0
++    invoke-static {v0, v1, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;II)Landroid/widget/Toast;
++    move-result-object v0
++    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
 +    const/4 p0, 0x1
 +    return p0
 +    :failed
