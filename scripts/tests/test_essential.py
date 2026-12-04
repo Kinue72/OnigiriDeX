@@ -171,6 +171,38 @@ class BootStateTest(unittest.TestCase):
         self.assertEqual(self.prop('sys.onigiri.hma.state'), 'unavailable')
         self.assertFalse((self.data / 'hma/guard').exists())
 
+    def test_safemode_properties_prevent_loading(self):
+        for prop_name in ('persist.sys.safemode', 'ro.sys.safemode'):
+            with self.subTest(prop=prop_name):
+                self.prop('persist.sys.safemode', '')
+                self.prop('ro.sys.safemode', '')
+                self.prop(prop_name, '1')
+                self.prepare()
+                self.assertEqual(self.prop('sys.onigiri.hma.state'), 'unavailable')
+                self.assertFalse((self.data / 'hma/guard').exists())
+
+    def test_malformed_pending_digest_is_ignored(self):
+        # A short hex string in pending must not populate pending_version.
+        short = 'deadbeef'
+        rel = self.data / 'hma/releases' / short
+        rel.mkdir()
+        (rel / 'version.properties').write_text('version=bad-short\ncode=9\nadapter=1\n')
+        (self.data / 'hma/pending').write_text(short)
+        # Keep the pending file from being activated by setting guard so prepare inspects pending.
+        (self.data / 'hma/guard').touch()
+        self.prepare()
+        self.assertEqual(self.prop('sys.onigiri.hma.pending_version'), '')
+
+    def test_keybox_refresh_only_skips_on_literal_false(self):
+        launcher = self.root / 'system/bin/app_process'
+        launcher.write_text('#!/bin/sh\ntouch "$PROPS/app_process.ran"\nexit 0\n')
+        launcher.chmod(0o755)
+        self.prepare()
+        self.prop('persist.sys.onigiri.keybox_update', '0')
+        result = subprocess.run(['bash', str(self.script), 'keybox'], env=self.env, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue((self.props / 'app_process.ran').exists())
+
     def test_brene_hides_module_mounts_from_apps(self):
         susfs = self.rom / 'brene/susfs'
         susfs.write_text('#!/bin/sh\necho "$*" >> "$PROPS/susfs.calls"\n')

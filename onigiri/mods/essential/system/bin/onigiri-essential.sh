@@ -146,7 +146,8 @@ prepare() {
         setprop "sys.onigiri.$ID.version" "$(value "$PAYLOAD/version.properties" version)"
         if [ -f "$DATA/$ID/pending" ]; then
             HASH=$(cat "$DATA/$ID/pending")
-            case "$HASH" in ''|*[!a-f0-9]*) continue;; esac
+            [ "${#HASH}" = 64 ] || continue
+            case "$HASH" in *[!a-f0-9]*) continue;; esac
             setprop "sys.onigiri.$ID.pending_version" "$(value "$DATA/$ID/releases/$HASH/version.properties" version)"
         fi
     done

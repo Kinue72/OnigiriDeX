@@ -71,7 +71,7 @@ def write_tar_zst(base_dir: Path, members: list[str], out_path: Path, level: int
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(out_path.suffix + ".tmp")
     with tempfile.TemporaryDirectory() as extra_dir:
-        tar_cmd = ["tar", "--no-recursion"]
+        tar_cmd = ["tar", "--hard-dereference", "--no-recursion"]
         if extra_files:
             extra_root = Path(extra_dir)
             for rel, content in sorted(extra_files.items()):

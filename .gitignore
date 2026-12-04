@@ -13,5 +13,5 @@ __pycache__/
 /security/.signing.*/
 
 # Third-party attestation keybox, with the staging files the fetcher leaves on a crash. Not
-# published: see docs/releasing.md.
+# tracked in git: fetched at build time via scripts/fetch_keybox.py.
 onigiri/mods/essential/*keybox*
