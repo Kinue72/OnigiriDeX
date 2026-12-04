@@ -1,0 +1,40 @@
+From: Onigiri
+Subject: [PATCH] Convert HDR video on the phone unless the monitor is sent HDR
+
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
+--- a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
+@@ -7,6 +7,7 @@
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
+ #include <drm/drm_edid.h>
+ #include <linux/hdmi.h>
++#include <linux/moduleparam.h>
+ 
+ #include "sde_kms.h"
+ #include "sde_edid_parser.h"
+@@ -29,6 +30,14 @@
+ #if defined(CONFIG_SECDP)
+ bool secdp_panel_hdr_supported(void);
+ void secdp_logger_hex_dump(void *buf, void *pref, size_t size);
++
++/* Off: every monitor is treated as SDR, so the composer converts HDR video on the phone and the
++ * monitor never switches into its own HDR mode. On: a monitor that advertises HDR over
++ * DisplayPort gets it untouched, and how bright it looks is up to the monitor.
++ */
++static bool secdp_hdr;
++module_param(secdp_hdr, bool, 0644);
++MODULE_PARM_DESC(secdp_hdr, "Send HDR to monitors that support it; reconnect to apply");
+ #endif
+ 
+ static u8 *sde_find_edid_extension(struct edid *edid, int ext_id)
+@@ -338,8 +347,8 @@
+ 		return;
+ 
+ #if defined(CONFIG_SECDP)
+-	if (!secdp_panel_hdr_supported()) {
+-		SDE_EDID_DEBUG("connected dongle does not support HDR\n");
++	if (!READ_ONCE(secdp_hdr) || !secdp_panel_hdr_supported()) {
++		SDE_EDID_DEBUG("HDR is off or the dongle does not support it\n");
+ 		return;
+ 	}
+ #endif

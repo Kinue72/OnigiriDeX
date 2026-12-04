@@ -11,6 +11,9 @@ on early-boot && property:persist.sys.onigiri.dex_high_refresh=true
 on early-boot && property:persist.sys.onigiri.mirror_high_refresh=true
     write /sys/module/msm_drm/parameters/secdp_prefer_high_refresh 1
 
+on early-boot && property:persist.sys.onigiri.dex_hdr=true
+    write /sys/module/msm_drm/parameters/secdp_hdr 1
+
 on property:persist.sys.onigiri.dex_output=*
     setprop vendor.display.hdmi_cfg_idx ${persist.sys.onigiri.dex_output}
 
@@ -35,3 +38,12 @@ on property:persist.sys.onigiri.dex_high_refresh=false && property:persist.sys.o
 
 on property:persist.sys.onigiri.dex_high_refresh= && property:persist.sys.onigiri.mirror_high_refresh=false
     write /sys/module/msm_drm/parameters/secdp_prefer_high_refresh 0
+
+# Off (the default): the monitor is treated as SDR and the phone converts HDR video for it, so the
+# monitor never switches into its own HDR mode. On: a monitor that advertises HDR over DisplayPort
+# gets HDR video untouched. Takes effect on the next plug-in.
+on property:persist.sys.onigiri.dex_hdr=true
+    write /sys/module/msm_drm/parameters/secdp_hdr 1
+
+on property:persist.sys.onigiri.dex_hdr=false
+    write /sys/module/msm_drm/parameters/secdp_hdr 0
