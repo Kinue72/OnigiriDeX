@@ -4,10 +4,43 @@ Subject: [PATCH] Convert HDR video on the phone unless the monitor is sent HDR
 With secdp_hdr off (the default) the HDR and HDR10+ blocks of the monitor's EDID are ignored, so
 the composer tone maps HDR video and the monitor stays in SDR.
 
-The HDR fields of the connector are also reset at each connection. They were only cleared when a
-running stream was torn down, so a monitor unplugged while the phone slept handed its HDR
-capability to the next one, and the early returns here would keep it.
+The HDR state is also reset at each connection. It was only cleared when a running stream was torn
+down, so a monitor unplugged while the phone slept handed its HDR capability and its last HDR
+packet to the next one.
 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+@@ -1946,6 +1946,7 @@ static int dp_panel_read_edid(struct dp_
+ {
+ 	int ret = 0;
+ 	struct dp_panel_private *panel;
++	struct sde_connector *sde_conn;
+ 	struct edid *edid;
+ 
+ 	if (!dp_panel) {
+@@ -1955,6 +1956,21 @@ static int dp_panel_read_edid(struct dp_
+ 
+ 	panel = container_of(dp_panel, struct dp_panel_private, dp_panel);
+ 
++	/* dp_panel_deinit_panel_info() keeps its state for a monitor unplugged after the stream
++	 * was already off (phone asleep). Start each connection without HDR, or this monitor
++	 * inherits the last one's HDR capability and is sent its last HDR packet.
++	 */
++	sde_conn = to_sde_connector(connector);
++	sde_conn->hdr_eotf = 0;
++	sde_conn->hdr_metadata_type_one = 0;
++	sde_conn->hdr_max_luminance = 0;
++	sde_conn->hdr_avg_luminance = 0;
++	sde_conn->hdr_min_luminance = 0;
++	sde_conn->hdr_supported = false;
++	sde_conn->hdr_plus_app_ver = 0;
++	memset(&panel->catalog->hdr_meta, 0, sizeof(panel->catalog->hdr_meta));
++	panel->hdr_state = HDR_DISABLED;
++
+ #if defined(CONFIG_SECDP)
+ 	secdp_timing_init();
+ #endif
 diff --git a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
 --- a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
 +++ b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
@@ -58,22 +91,3 @@ diff --git a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c b/vend
  		return;
  	}
  #endif
-@@ -642,6 +657,18 @@ void sde_get_edid(struct drm_connector *
- 				  struct i2c_adapter *adapter, void **input)
- {
- 	struct sde_edid_ctrl *edid_ctrl = (struct sde_edid_ctrl *)(*input);
-+	struct sde_connector *c_conn = to_sde_connector(connector);
-+
-+	/* A monitor unplugged after its stream was already off (phone asleep) is not cleaned up,
-+	 * and the parsers only ever set these, so start each connection without HDR.
-+	 */
-+	c_conn->hdr_eotf = 0;
-+	c_conn->hdr_metadata_type_one = 0;
-+	c_conn->hdr_max_luminance = 0;
-+	c_conn->hdr_avg_luminance = 0;
-+	c_conn->hdr_min_luminance = 0;
-+	c_conn->hdr_supported = false;
-+	c_conn->hdr_plus_app_ver = 0;
- 
- 	edid_ctrl->edid = drm_get_edid(connector, adapter);
- #if defined(CONFIG_SECDP)
