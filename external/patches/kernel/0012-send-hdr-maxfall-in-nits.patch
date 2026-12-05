@@ -1,0 +1,21 @@
+From: Onigiri
+Subject: [PATCH] Send HDR MaxFALL to the monitor in nits
+
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+@@ -3072,6 +3072,14 @@ static int dp_panel_setup_hdr(struct dp_
+ 	if (panel->hdr_state) {
+ 		memcpy(catalog_hdr_meta, hdr_meta,
+ 			   sizeof(struct drm_msm_ext_hdr_metadata));
++		/* On the composer's path MaxFALL arrives in 0.0001 cd/m2 and was cut to the
++		 * packet's 16 bits, so 400 cd/m2 went out as 2304. Nothing tags the unit and other
++		 * paths may send cd/m2, so tell by size: in cd/m2 it stays below PQ's 10000 cd/m2
++		 * peak, while 1 cd/m2 in the small unit is already 10000 (the one ambiguous value).
++		 */
++		if (catalog_hdr_meta->max_average_light_level >= 10000)
++			catalog_hdr_meta->max_average_light_level = DIV_ROUND_CLOSEST(
++					catalog_hdr_meta->max_average_light_level, 10000);
+ 	} else {
+ 		memset(catalog_hdr_meta, 0,
+ 			sizeof(struct drm_msm_ext_hdr_metadata));

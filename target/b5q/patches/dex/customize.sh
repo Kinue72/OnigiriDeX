@@ -16,7 +16,7 @@ SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_COMMON_SUPPORT_KNOX_DESKTOP" "
 if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ]; then
     # Reuse the display sysfs label that already permits init and system_server writes and Settings
     # reads.
-    for PARAM in secdp_high_refresh secdp_prefer_high_refresh secdp_ddc_brightness; do
+    for PARAM in secdp_high_refresh secdp_prefer_high_refresh secdp_ddc_brightness secdp_hdr; do
         DEX_LABEL="(genfscon sysfs \"/module/msm_drm/parameters/$PARAM\" (u object_r sysfs_ss_writable ((s0) (s0))))"
         if ! grep -qFx "$DEX_LABEL" "$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"; then
             printf '%s\n' "$DEX_LABEL" >> "$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"

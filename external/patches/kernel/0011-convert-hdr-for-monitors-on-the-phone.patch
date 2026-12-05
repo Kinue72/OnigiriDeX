@@ -1,0 +1,93 @@
+From: Onigiri
+Subject: [PATCH] Convert HDR video on the phone unless the monitor is sent HDR
+
+With secdp_hdr off (the default) the HDR and HDR10+ blocks of the monitor's EDID are ignored, so
+the composer tone maps HDR video and the monitor stays in SDR.
+
+The HDR state is also reset at each connection. It was only cleared when a running stream was torn
+down, so a monitor unplugged while the phone slept handed its HDR capability and its last HDR
+packet to the next one.
+
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_panel.c
+@@ -1946,6 +1946,7 @@ static int dp_panel_read_edid(struct dp_
+ {
+ 	int ret = 0;
+ 	struct dp_panel_private *panel;
++	struct sde_connector *sde_conn;
+ 	struct edid *edid;
+ 
+ 	if (!dp_panel) {
+@@ -1955,6 +1956,21 @@ static int dp_panel_read_edid(struct dp_
+ 
+ 	panel = container_of(dp_panel, struct dp_panel_private, dp_panel);
+ 
++	/* dp_panel_deinit_panel_info() keeps its state for a monitor unplugged after the stream
++	 * was already off (phone asleep). Start each connection without HDR, or this monitor
++	 * inherits the last one's HDR capability and is sent its last HDR packet.
++	 */
++	sde_conn = to_sde_connector(connector);
++	sde_conn->hdr_eotf = 0;
++	sde_conn->hdr_metadata_type_one = 0;
++	sde_conn->hdr_max_luminance = 0;
++	sde_conn->hdr_avg_luminance = 0;
++	sde_conn->hdr_min_luminance = 0;
++	sde_conn->hdr_supported = false;
++	sde_conn->hdr_plus_app_ver = 0;
++	memset(&panel->catalog->hdr_meta, 0, sizeof(panel->catalog->hdr_meta));
++	panel->hdr_state = HDR_DISABLED;
++
+ #if defined(CONFIG_SECDP)
+ 	secdp_timing_init();
+ #endif
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
+--- a/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde_edid_parser.c
+@@ -7,6 +7,7 @@
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
+ #include <drm/drm_edid.h>
+ #include <linux/hdmi.h>
++#include <linux/moduleparam.h>
+ 
+ #include "sde_kms.h"
+ #include "sde_edid_parser.h"
+@@ -29,6 +30,14 @@ enum data_block_types {
+ #if defined(CONFIG_SECDP)
+ bool secdp_panel_hdr_supported(void);
+ void secdp_logger_hex_dump(void *buf, void *pref, size_t size);
++
++/* Off: every monitor is treated as SDR, so the composer converts HDR video on the phone and the
++ * monitor never switches into its own HDR mode. On: a monitor that advertises HDR over
++ * DisplayPort has HDR video passed through, and how bright it looks is up to the monitor.
++ */
++static bool secdp_hdr;
++module_param(secdp_hdr, bool, 0644);
++MODULE_PARM_DESC(secdp_hdr, "Send HDR to monitors that support it; reconnect to apply");
+ #endif
+ 
+ static u8 *sde_find_edid_extension(struct edid *edid, int ext_id)
+@@ -303,6 +312,12 @@ static void sde_edid_parse_vsvdb_info(st
+ 	if (db_len < 5)
+ 		return;
+ 
++#if defined(CONFIG_SECDP)
++	/* HDR10+ is HDR too. */
++	if (!READ_ONCE(secdp_hdr))
++		return;
++#endif
++
+ 	/* Bytes 2-4: IEEE 24-bit code, LSB first */
+ 	ieee_code = db[2] | (db[3] << 8) | (db[4] << 16);
+ 
+@@ -338,8 +353,8 @@ sde_edid_parse_hdr_db(struct drm_connect
+ 		return;
+ 
+ #if defined(CONFIG_SECDP)
+-	if (!secdp_panel_hdr_supported()) {
+-		SDE_EDID_DEBUG("connected dongle does not support HDR\n");
++	if (!READ_ONCE(secdp_hdr) || !secdp_panel_hdr_supported()) {
++		SDE_EDID_DEBUG("HDR is off or the dongle does not support it\n");
+ 		return;
+ 	}
+ #endif
