@@ -25,7 +25,8 @@ BUILD()
                 vendor="${folder##*/}"
                 patches=("$folder"/*.patch)
                 case "$vendor" in
-                    libbase) patches+=("$SRC_DIR/external/patches/android-tools/0007-Include-fixed-width-integer-types.patch") ;;
+                    libbase) patches+=("$SRC_DIR/external/patches/android-tools/0007-Include-fixed-width-integer-types.patch"
+                                       "$SRC_DIR/external/patches/android-tools/0008-Keep-libbase-logging-macros-with-newer-protobuf.patch") ;;
                     libziparchive) patches+=("$SRC_DIR/external/patches/android-tools/0002-Include-fixed-width-types-in-zip-writer.patch") ;;
                 esac
                 apply_source_patches "$DIR/vendor/$vendor" "${patches[@]}" || exit 1
@@ -36,6 +37,7 @@ BUILD()
             ;;
         erofs-utils)
             apply_source_patches "$DIR" "$SRC_DIR"/external/patches/erofs-utils/*.patch || exit 1
+            apply_source_patches "$DIR/src/logging" "$SRC_DIR"/external/patches/erofs-utils/logging/*.patch || exit 1
             ;;
     esac
     for CMD in "${CMDS[@]}"; do

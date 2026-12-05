@@ -1787,7 +1787,7 @@ diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali b/smali_classes4
 new file mode 100644
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
-@@ -0,0 +1,542 @@
+@@ -0,0 +1,548 @@
 +.class public Lmoe/foss/onigiri/pif/PIFUtils;
 +.super Ljava/lang/Object;
 +.source "PIFUtils.java"
@@ -1806,7 +1806,7 @@ new file mode 100644
 +
 +.field private static final TAG:Ljava/lang/String; = "PIFUtils"
 +
-+.field private static final URL:Ljava/lang/String; = "https://raw.githubusercontent.com/salvogiangri/UN1CA/main/pif/pif.json"
++.field private static final URL:Ljava/lang/String; = "https://raw.githubusercontent.com/UN1CA/static_resources/refs/heads/sixteen/pif/pif.json"
 +
 +
 +# direct methods
@@ -1886,7 +1886,7 @@ new file mode 100644
 +
 +    new-instance v0, Ljava/net/URL;
 +
-+    const-string v1, "https://raw.githubusercontent.com/salvogiangri/UN1CA/main/pif/pif.json"
++    const-string v1, "https://raw.githubusercontent.com/UN1CA/static_resources/refs/heads/sixteen/pif/pif.json"
 +
 +    invoke-direct {v0, v1}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
 +
@@ -2084,17 +2084,13 @@ new file mode 100644
 +
 +    if-ge v2, v3, :cond_0
 +
-+    invoke-virtual {p1, v0}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
-+
-+    move-result-object v0
-+
-+    invoke-static {v1, v0}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++    const-string v2, "null"
 +
 +    const-string v0, "persist.sys.pif.product"
 +
 +    const-string v1, "PRODUCT"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2104,7 +2100,7 @@ new file mode 100644
 +
 +    const-string v1, "DEVICE"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2114,7 +2110,7 @@ new file mode 100644
 +
 +    const-string v1, "MANUFACTURER"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2124,7 +2120,7 @@ new file mode 100644
 +
 +    const-string v1, "BRAND"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2134,7 +2130,7 @@ new file mode 100644
 +
 +    const-string v1, "MODEL"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2144,7 +2140,7 @@ new file mode 100644
 +
 +    const-string v1, "RELEASE"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2154,7 +2150,7 @@ new file mode 100644
 +
 +    const-string v1, "INCREMENTAL"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2164,7 +2160,7 @@ new file mode 100644
 +
 +    const-string v1, "ID"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2174,7 +2170,7 @@ new file mode 100644
 +
 +    const-string v1, "FINGERPRINT"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2184,7 +2180,7 @@ new file mode 100644
 +
 +    const-string v1, "SECURITY_PATCH"
 +
-+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
 +
@@ -2194,11 +2190,21 @@ new file mode 100644
 +
 +    const-string v1, "DEVICE_INITIAL_SDK_INT"
 +
++    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++
++    const-string v0, "persist.sys.pif.version"
++
++    const-string v1, "VERSION"
++
 +    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 +
-+    move-result-object p1
++    move-result-object v1
 +
-+    invoke-static {v0, p1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
 +
 +    const/4 p1, 0x1
 +
