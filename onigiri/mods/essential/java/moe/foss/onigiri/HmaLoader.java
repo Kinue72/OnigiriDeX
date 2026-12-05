@@ -44,7 +44,8 @@ public final class HmaLoader implements Runnable {
             }
             if (data == null) throw new IllegalStateException("HMA configuration not prepared");
             String config = new String(Files.readAllBytes(data.resolve("config.json")), StandardCharsets.UTF_8);
-            if (!Pattern.compile("\"configVersion\"\\s*:\\s*93\\s*[,}]").matcher(config).find()) {
+            // oss-177 reads schema 93 and rewrites it as 95 on load.
+            if (!Pattern.compile("\"configVersion\"\\s*:\\s*(93|95)\\s*[,}]").matcher(config).find()) {
                 throw new IllegalStateException("HMA configuration needs migration");
             }
             // This file is disposable runtime status. Config, rules and caches stay intact.
