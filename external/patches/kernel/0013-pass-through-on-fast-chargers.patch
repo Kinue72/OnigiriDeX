@@ -1,7 +1,7 @@
 From: Onigiri
 Subject: [PATCH] Keep pass-through at 9V and allow it on 15W fast chargers
-
 diff --git a/build.sh b/build.sh
+index c0706f3f074795111f6ae6aef62b0244d77ddaba..0956c5e705610a5721a46eb2f62b83fb500e5b4f 100755
 --- a/build.sh
 +++ b/build.sh
 @@ -183,6 +183,7 @@ import_nomount
@@ -14,6 +14,7 @@ diff --git a/build.sh b/build.sh
  "${SCRIPTS_DIR}/build_kernel.sh"
 diff --git a/patches/0003-Onigiri-pass-through-fast-chargers.patch b/patches/0003-Onigiri-pass-through-fast-chargers.patch
 new file mode 100644
+index 0000000000000000000000000000000000000000..ea64285999805309693155187811c40911e688c1
 --- /dev/null
 +++ b/patches/0003-Onigiri-pass-through-fast-chargers.patch
 @@ -0,0 +1,50 @@
@@ -68,6 +69,7 @@ new file mode 100644
 + 		} else {
 + 			iv = SEC_INPUT_VOLTAGE_APDO;
 diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
+index 3b73563a76c3fff4d1d6e48de5c9bc91a237154b..f6b5f534ee4e105677671b1bedf4bd9c13426513 100644
 --- a/scripts/source_preparation.sh
 +++ b/scripts/source_preparation.sh
 @@ -58,6 +58,7 @@ SUSFS_KERNEL_PATCH_APPLIED=0
@@ -78,7 +80,7 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
  
  die() {
      echo "error: $*" >&2
-@@ -256,6 +257,11 @@ apply_usb_water_patch() {
+@@ -261,6 +262,11 @@ apply_usb_water_patch() {
      USB_WATER_PATCH_APPLIED=1
  }
  
@@ -90,7 +92,7 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
  restore_msm_state() {
      local msm_dir="${KERNEL_PLATFORM}/msm-kernel"
      local wlan_link="${msm_dir}/.wlan-qcacld"
-@@ -406,6 +412,11 @@ cleanup_sources() {
+@@ -407,6 +413,11 @@ cleanup_sources() {
      local build_status=$?
      local cleanup_status=0
      trap - EXIT
