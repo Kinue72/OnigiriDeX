@@ -1,0 +1,104 @@
+From: Onigiri
+Subject: [PATCH] Keep pass-through at 9V and allow it on 15W fast chargers
+
+diff --git a/build.sh b/build.sh
+--- a/build.sh
++++ b/build.sh
+@@ -183,6 +183,7 @@ import_nomount
+ apply_common_feature_patches
+ apply_kernel_release_patch
+ apply_usb_water_patch
++apply_pass_through_patch
+ "${SCRIPTS_DIR}/prepare_toolchain.sh"
+ 
+ "${SCRIPTS_DIR}/build_kernel.sh"
+diff --git a/patches/0003-Onigiri-pass-through-fast-chargers.patch b/patches/0003-Onigiri-pass-through-fast-chargers.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/0003-Onigiri-pass-through-fast-chargers.patch
+@@ -0,0 +1,50 @@
++diff --git a/msm-kernel/drivers/battery/common/sb_pass_through.c b/msm-kernel/drivers/battery/common/sb_pass_through.c
++--- a/msm-kernel/drivers/battery/common/sb_pass_through.c
+++++ b/msm-kernel/drivers/battery/common/sb_pass_through.c
++@@ -119,6 +119,15 @@ static int set_dc_ta_volt(struct sb_pt *pt, int value)
++ 		POWER_SUPPLY_EXT_PROP_PASS_THROUGH_MODE_TA_VOL, val);
++ }
++ 
+++/*
+++ * Onigiri: allow every fast wired charger, not only PPS. Without PPS the direct charger never
+++ * runs, so these always take the switching path: buck on, battery charging off.
+++ */
+++static bool is_pt_cable_type(int cable_type)
+++{
+++	return is_pd_wire_type(cable_type) || is_hv_wire_type(cable_type);
+++}
+++
++ /* don't call the mutex lock in static functions */
++ static bool check_state(struct sb_pt *pt)
++ {
++@@ -131,7 +140,7 @@ static bool check_state(struct sb_pt *pt)
++ 	if (pt->user_mode == PTM_NONE)
++ 		return false;
++ 
++-	if (!is_pd_apdo_wire_type(pt->cable_type))
+++	if (!is_pt_cable_type(pt->cable_type))
++ 		return false;
++ 
++ 	if (pt->batt_status != POWER_SUPPLY_STATUS_CHARGING)
++@@ -560,7 +569,7 @@ int sb_pt_psy_set_property(struct sb_pt *pt, enum power_supply_property psp, con
++ 		pt->cable_type = value->intval;
++ 
++ 		mutex_lock(&pt->mlock);
++-		if (!is_pd_apdo_wire_type(pt->cable_type) &&
+++		if (!is_pt_cable_type(pt->cable_type) &&
++ 			(pt->step != PT_STEP_NONE))
++ 			clear_state(pt, PT_STEP_NONE);
++ 		mutex_unlock(&pt->mlock);
++@@ -686,7 +695,11 @@ int sb_pt_monitor(struct sb_pt *pt, int chg_src)
++ 		pt->step = PT_STEP_ADJUST;
++ 
++ 		if (chg_src == SEC_CHARGING_SOURCE_SWITCHING) {
++-			iv = SEC_INPUT_VOLTAGE_5V;
+++			/*
+++			 * Onigiri: stay at 9V. At 5V the input current limit caps the charger
+++			 * at about 6W and the battery covers the rest of a heavy load.
+++			 */
+++			iv = SEC_INPUT_VOLTAGE_9V;
++ 			icl = fcc = pt->max_icl;
++ 		} else {
++ 			iv = SEC_INPUT_VOLTAGE_APDO;
+diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
+--- a/scripts/source_preparation.sh
++++ b/scripts/source_preparation.sh
+@@ -58,6 +58,7 @@ SUSFS_KERNEL_PATCH_APPLIED=0
+ COMMON_FEATURE_PATCHES_APPLIED=0
+ KERNEL_RELEASE_PATCH_APPLIED=0
+ USB_WATER_PATCH_APPLIED=0
++PASS_THROUGH_PATCH_APPLIED=0
+ 
+ die() {
+     echo "error: $*" >&2
+@@ -256,6 +257,11 @@ apply_usb_water_patch() {
+     USB_WATER_PATCH_APPLIED=1
+ }
+ 
++apply_pass_through_patch() {
++    apply_one_patch "${KERNEL_PLATFORM}" "${SOURCE_DIR}/patches/0003-Onigiri-pass-through-fast-chargers.patch" 0 "Pass-through"
++    PASS_THROUGH_PATCH_APPLIED=1
++}
++
+ restore_msm_state() {
+     local msm_dir="${KERNEL_PLATFORM}/msm-kernel"
+     local wlan_link="${msm_dir}/.wlan-qcacld"
+@@ -406,6 +412,11 @@ cleanup_sources() {
+     local build_status=$?
+     local cleanup_status=0
+     trap - EXIT
++    if (( PASS_THROUGH_PATCH_APPLIED == 1 )); then
++        (cd "${KERNEL_PLATFORM}" && patch --batch --fuzz=0 --no-backup-if-mismatch -R -p1 \
++            <"${SOURCE_DIR}/patches/0003-Onigiri-pass-through-fast-chargers.patch") || cleanup_status=1
++        PASS_THROUGH_PATCH_APPLIED=0
++    fi
+     if (( USB_WATER_PATCH_APPLIED == 1 )); then
+         (cd "${KERNEL_PLATFORM}" && patch --batch --fuzz=0 --no-backup-if-mismatch -R -p1 \
+             <"${SOURCE_DIR}/patches/0002-Onigiri-ignore-usb-c-water.patch") || cleanup_status=1
