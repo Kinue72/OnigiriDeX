@@ -48,7 +48,17 @@ For `SM-F731N` or `SM-F7310`, import its firmware and run `source ./buildenv.sh 
 
 - **Signing keys**: Back up `security/onigiri_{platform,ota}.{pk8,x509.pem}` and reuse the same keys for updates (losing the OTA key requires reflashing recovery with Odin). Upload as a flat archive to CI:
   `tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem | base64 -w0 | gh secret set ONIGIRI_SIGNING_KEYS --repo Kinue72/OnigiriDeX`
-- **CI firmware draft**: Never publish the private `firmware` or `build-cache` drafts; refresh `firmware` with `scripts/upload_ci_firmware.sh --all` during an exclusive window (no concurrent `release.yml` runs, uploads, or release edits from any host; old `firmware-prev-*` and failed `firmware-staging-*` drafts are preserved for manual cleanup after verifying CI).
+- **CI firmware draft**: Never publish the private `firmware` or `build-cache` drafts. After extracting firmware locally, pack `onigiri-fw.tar.zst.NN` (donor + `SM-F731B` + `SM-S921B_XXV/software`) and one `onigiri-fw-<model>.tar.zst.NN` per extra model, then replace the draft:
+  ```sh
+  jq -r '(.targets[], .donor) | "\(.model)/\(.csc)"' onigiri/configs/firmware.json | while read -r F; do python3 scripts/verify_fw.py "$F" "out/fw/${F/\//_}" || exit 1; done
+  rm -rf out/tmp/fw && mkdir -p out/tmp/fw
+  tar -C out -cf - fw/SM-F946B_XXV fw/SM-F731B_XXV fw/SM-S921B_XXV/software | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw.tar.zst.
+  tar -C out -cf - fw/SM-F731N_KOO | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F731N.tar.zst.
+  tar -C out -cf - fw/SM-F7310_BRI | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F7310.tar.zst.
+  gh release delete firmware --repo Kinue72/OnigiriDeX --yes
+  gh release create firmware --repo Kinue72/OnigiriDeX --draft --title "Firmware for CI (never publish)" \
+    --notes "Pre-extracted pinned Samsung firmware for .github/workflows/release.yml." out/tmp/fw/onigiri-fw*.tar.zst.*
+  ```
 - **Releasing & dry runs**: Push a release tag (anything except `candidate-*`, `dry-run-*`, `firmware`, `build-cache`) to publish via `.github/workflows/release.yml`, or trigger **Actions → Release → Run workflow** manually for a dry run.
 - **PR titles**: Write PR titles for phone users (`feat` → New, `fix`/`perf` → Fixed in Software update).
 
