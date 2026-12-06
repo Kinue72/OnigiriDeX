@@ -1,1 +1,2 @@
 system/bin/onigiri-alarm-sleep 0 2000 755 capabilities=0x0
+system/bin/va48 0 2000 755 capabilities=0x0
