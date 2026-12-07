@@ -29,7 +29,7 @@ assert required <= manifest.keys(), "Incomplete Onigiri kernel artifacts"
 config = (root / "gki.config").read_text()
 if "CONFIG_SECURITY_PROCA=y" in config.splitlines():
     raise SystemExit("The Onigiri kernel must disable PROCA at build time.")
-for option in ("CONFIG_KSU=y", "CONFIG_KSU_SUSFS=y", "CONFIG_MODVERSIONS=y", *(root / "susfs.config").read_text().splitlines()):
+for option in ("CONFIG_KSU=y", "CONFIG_KSU_SUSFS=y", "CONFIG_MODVERSIONS=y", "CONFIG_ARM64_VA_BITS=48", "CONFIG_ARM64_VA39_MAP_WINDOW=y", *(root / "susfs.config").read_text().splitlines()):
     if option.startswith("CONFIG_") and option + "\n" not in config:
         raise SystemExit("Required kernel configuration missing: " + option)
 assert (root / "kernel.release").read_text().strip() == sys.argv[2], "Kernel release does not match the kernel sources; run build_kernel"
