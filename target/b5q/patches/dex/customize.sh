@@ -46,3 +46,8 @@ done
 { BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes3" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
     BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER"; } || \
     ABORT "Cannot build Onigiri zones"
+
+# DeX desktop sizes from the connected monitor, and the "Display resolution" screen listing them.
+{ BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$MODPATH/java/resolution_server" && \
+    BUILD_JAVA "system" "system/priv-app/KnoxDesktopLauncher/KnoxDesktopLauncher.apk" "smali" "$MODPATH/java/resolution_launcher"; } || \
+    ABORT "Cannot build DeX resolutions"

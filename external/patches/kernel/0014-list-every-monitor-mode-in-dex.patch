@@ -1,0 +1,179 @@
+From: Onigiri
+Subject: [PATCH] Give DeX every monitor mode, like a Linux desktop
+
+In DeX the DP driver kept only modes from Samsung's list (1600x900 to 3440x1440, 16:9, 16:10 and
+21:9, capped at 1920x1080 unless a Samsung DeX dock is attached). A 4:3, 5:4, 1:1 or 32:9 monitor,
+or one with an unusual native size, got a listed mode its own scaler stretched across the panel.
+DeX now takes every EDID mode mirroring takes: the link, pixel clock and mixer checks of
+mode_valid still apply, and the monitor's preferred mode, its native one, is connected at. Only
+interlaced modes and the DeX refresh limit (lifted by secdp_high_refresh) are still left out.
+
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+@@ -5391,45 +5391,6 @@ static bool secdp_check_fail_safe(struct drm_display_mode *mode)
+ 	return ret;
+ }
+ 
+-/**
+- * check if given ratio is one of dex ratios (16:9, 16:10, 21:9)
+- */
+-__visible_for_testing bool secdp_check_dex_ratio(enum mon_aspect_ratio_t ratio)
+-{
+-	bool ret = false;
+-
+-	switch (ratio) {
+-	case MON_RATIO_16_9:
+-	case MON_RATIO_16_10:
+-	case MON_RATIO_21_9:
+-		ret = true;
+-		break;
+-	default:
+-		break;
+-	}
+-
+-	return ret;
+-}
+-
+-/**
+- * check if mode's active_h, active_v are within max dex rows/cols
+- */
+-__visible_for_testing bool secdp_check_dex_rowcol(struct drm_display_mode *mode)
+-{
+-	int max_cols = DEX_DFT_COL, max_rows = DEX_DFT_ROW;
+-	bool ret = false;
+-
+-	if (secdp_get_dex_res() == DEX_RES_MAX) {
+-		max_cols = DEX_MAX_COL;
+-		max_rows = DEX_MAX_ROW;
+-	}
+-
+-	if ((mode->hdisplay <= max_cols) && (mode->vdisplay <= max_rows))
+-		ret = true;
+-
+-	return ret;
+-}
+-
+ /**
+  * check if current refresh_rate meets in dex mode
+  */
+@@ -5565,84 +5526,6 @@ end:
+ 	return ret;
+ }
+ 
+-#define __NA	(-1)	/* not available */
+-
+-static struct secdp_display_timing secdp_dex_resolution[] = {
+-	{1600,  900, __NA, false, __NA, DEX_RES_1600X900,  MON_RATIO_16_9},
+-	{1920, 1080, __NA, false, __NA, DEX_RES_1920X1080, MON_RATIO_16_9},
+-	{1920, 1200, __NA, false, __NA, DEX_RES_1920X1200, MON_RATIO_16_10},
+-	{2560, 1080, __NA, false, __NA, DEX_RES_2560X1080, MON_RATIO_21_9},
+-	{2560, 1440, __NA, false, __NA, DEX_RES_2560X1440, MON_RATIO_16_9},
+-	{2560, 1600, __NA, false, __NA, DEX_RES_2560X1600, MON_RATIO_16_10},
+-	{3440, 1440, __NA, false, __NA, DEX_RES_3440X1440, MON_RATIO_21_9},
+-};
+-
+-#define DEX_FAIL_SAFE		2073600	/* 1920x1080 */
+-
+-static bool secdp_dex_fail_safe(struct drm_display_mode *mode)
+-{
+-	if ((mode->hdisplay * mode->vdisplay) < DEX_FAIL_SAFE)
+-		return true;
+-
+-	return false;
+-}
+-
+-__visible_for_testing bool secdp_check_dex_resolution(struct dp_display_private *dp,
+-				struct drm_display_mode *mode, bool *fail_safe)
+-{
+-	struct secdp_display_timing *dex_table = secdp_dex_resolution;
+-	struct secdp_misc *sec = &dp->sec;
+-	struct secdp_prefer *prefer = &sec->prefer;
+-	struct secdp_dex *dex = &sec->dex;
+-	enum mon_aspect_ratio_t mode_ratio = secdp_get_aspect_ratio(mode);
+-	u64 i;
+-	bool mode_interlaced = !!(mode->flags & DRM_MODE_FLAG_INTERLACE);
+-	bool prefer_support = dp->parser->prefer_support;
+-	bool prefer_mode = secdp_check_prefer_resolution(dp, mode);
+-	bool ret = false;
+-
+-	if (dex->ignore_prefer_ratio && secdp_dex_fail_safe(mode)) {
+-		*fail_safe = ret = true;
+-		goto end;
+-	}
+-
+-	if (!secdp_check_dex_refresh(mode))
+-		goto end;
+-
+-	/* Link bandwidth and hardware limits are still checked by mode_valid. */
+-	if (READ_ONCE(secdp_high_refresh) && !mode_interlaced &&
+-			mode->hdisplay <= 3840 && mode->vdisplay <= 2160 &&
+-			secdp_check_dex_ratio(mode_ratio) &&
+-			(dex->ignore_prefer_ratio || mode_ratio == prefer->ratio)) {
+-		ret = true;
+-		goto end;
+-	}
+-
+-	if (prefer_support && prefer_mode &&
+-			secdp_check_dex_rowcol(mode) &&
+-			secdp_check_dex_ratio(mode_ratio)) {
+-		ret = true;
+-		goto end;
+-	}
+-
+-	for (i = 0; i < ARRAY_SIZE(secdp_dex_resolution); i++) {
+-		if ((mode_interlaced != dex_table[i].interlaced) ||
+-				(mode->hdisplay != dex_table[i].active_h) ||
+-				(mode->vdisplay != dex_table[i].active_v))
+-			continue;
+-
+-		if (!dex->ignore_prefer_ratio && dex_table[i].mon_ratio != prefer->ratio)
+-			continue;
+-
+-		if (dex_table[i].dex_res <= secdp_get_dex_res()) {
+-			ret = true;
+-			break;
+-		}
+-	}
+-end:
+-	return ret;
+-}
+-
+ #if defined(REMOVE_YUV420_AT_PREFER)
+ __visible_for_testing bool secdp_prefer_remove_yuv420(struct dp_display_private *dp,
+ 				struct drm_display_mode *mode)
+@@ -5678,7 +5561,7 @@ __visible_for_testing bool secdp_check_resolution(struct dp_display_private *dp,
+ 	struct secdp_display_timing *prf_timing, *mrr_timing, *dex_timing;
+ 	bool prefer_support = dp->parser->prefer_support;
+ 	bool prefer_mode, ret = false, dex_supported = false;
+-	bool dex_fail_safe = false, ratio_check = false;
++	bool ratio_check = false;
+ 	int mode_refresh = drm_mode_vrefresh(mode);
+ 
+ 	prf_timing = &sec->prf_timing;
+@@ -5747,14 +5630,19 @@ __visible_for_testing bool secdp_check_resolution(struct dp_display_private *dp,
+ 		goto end;
+ 	}
+ 
+-	dex_supported = secdp_check_dex_resolution(dp, mode, &dex_fail_safe);
+-	if (dex_supported && !dex_fail_safe)
++	/* Like a Linux desktop, DeX gets every EDID mode the link can drive (bandwidth, pixel
++	 * clock and mixer topology were checked by mode_valid), whatever its aspect ratio or
++	 * size, and connects at the monitor's preferred mode, which is its native one. Samsung's
++	 * 16:9, 16:10 and 21:9 list left other monitors with a mode their scaler stretched. As
++	 * before, DeX takes no interlaced mode, and its refresh limit still applies
++	 * (secdp_high_refresh lifts it).
++	 */
++	dex_supported = ratio_check && !(mode->flags & DRM_MODE_FLAG_INTERLACE) &&
++			secdp_check_dex_refresh(mode);
++	if (dex_supported)
+ 		secdp_update_max_timing(dex_timing, mode);
+ 
+-	if (!secdp_check_dex_mode())
+-		ret = ratio_check ? supported : false;
+-	else
+-		ret = dex_supported;
++	ret = secdp_check_dex_mode() ? dex_supported : ratio_check;
+ 
+ 	if (!ret && secdp_check_fail_safe(mode))
+ 		ret = true;

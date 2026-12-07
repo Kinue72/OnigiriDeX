@@ -1,0 +1,148 @@
+From: Onigiri
+Subject: [PATCH] Size the DeX desktop to the monitor, like a Linux desktop
+
+DeX snapped every monitor to the largest of eight 16:9, 16:10 and 21:9 sizes that fits in it, so
+a 4:3, 5:4, 1:1 or 32:9 monitor, or one of an unusual size, got a desktop of another shape. The
+default size is now the monitor's own (its native mode, which the kernel connects at), and the
+monitor's sizes that fit in it are listed, largest first, in the DeX setting
+onigiri_resolution_modes for the "Display resolution" screen. A picked size is saved as
+"<width>x<height>"; stock names (FHD, WQHD...) saved before still work. A desktop of another
+shape than the monitor is shown with black bars, never stretched.
+
+Changing the setting to a value the table did not know (or to the empty value a settings reset
+writes) crashed system_server; such a value now falls back to the native size.
+
+diff --git a/smali/com/android/server/desktopmode/MultiResolutionManager$1.smali b/smali/com/android/server/desktopmode/MultiResolutionManager$1.smali
+--- a/smali/com/android/server/desktopmode/MultiResolutionManager$1.smali
++++ b/smali/com/android/server/desktopmode/MultiResolutionManager$1.smali
+@@ -175,30 +175,14 @@
+     goto :goto_3
+ 
+     :cond_7
+-    sget-object p0, Lcom/android/server/desktopmode/MultiResolutionManager;->RESOLUTION_TABLE:Ljava/util/Map;
+-
+-    check-cast p0, Ljava/util/LinkedHashMap;
++    # Onigiri: the picked size ("<width>x<height>" or a stock name) when the monitor can show it,
++    # else its native size. Stock skipped the null check, so an unknown value crashed system_server.
++    iget-object p0, v1, Lcom/android/server/desktopmode/MultiResolutionManager;->mMaxSupportedResolution:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
+-    invoke-virtual {p0, p1}, Ljava/util/LinkedHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
++    invoke-static {p1, p0}, Lcom/android/server/desktopmode/OnigiriResolution;->select(Ljava/lang/String;Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;)Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
+     move-result-object p0
+ 
+-    check-cast p0, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+-
+-    iget-object p1, v1, Lcom/android/server/desktopmode/MultiResolutionManager;->mMaxSupportedResolution:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+-
+-    invoke-virtual {p0, p1}, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;->isSupportedOn(Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;)Z
+-
+-    move-result p1
+-
+-    if-eqz p1, :cond_8
+-
+-    goto :goto_2
+-
+-    :cond_8
+-    iget-object p0, v1, Lcom/android/server/desktopmode/MultiResolutionManager;->mMaxSupportedResolution:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+-
+-    :goto_2
+     iget-object p1, v1, Lcom/android/server/desktopmode/MultiResolutionManager;->mSelectedDisplayMetrics:Lcom/android/server/desktopmode/MultiResolutionManager$DisplayMetrics;
+ 
+     iget p1, p1, Lcom/android/server/desktopmode/MultiResolutionManager$DisplayMetrics;->density:I
+diff --git a/smali/com/android/server/desktopmode/MultiResolutionManager.smali b/smali/com/android/server/desktopmode/MultiResolutionManager.smali
+--- a/smali/com/android/server/desktopmode/MultiResolutionManager.smali
++++ b/smali/com/android/server/desktopmode/MultiResolutionManager.smali
+@@ -628,53 +628,12 @@
+     invoke-virtual {v0, p0, v1}, Landroid/graphics/Point;->set(II)V
+ 
+     :cond_2
+-    sget-object p0, Lcom/android/server/desktopmode/MultiResolutionManager;->RESOLUTION_TABLE:Ljava/util/Map;
+-
+-    check-cast p0, Ljava/util/LinkedHashMap;
+-
+-    invoke-virtual {p0}, Ljava/util/LinkedHashMap;->entrySet()Ljava/util/Set;
+-
+-    move-result-object p0
+-
+-    invoke-interface {p0}, Ljava/util/Set;->iterator()Ljava/util/Iterator;
++    # Onigiri: the monitor's own size, not the largest 16:9, 16:10 or 21:9 entry that fits in it.
++    invoke-static {v0, p1}, Lcom/android/server/desktopmode/OnigiriResolution;->max(Landroid/graphics/Point;Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;)Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
+     move-result-object p0
+ 
+-    :cond_3
+-    invoke-interface {p0}, Ljava/util/Iterator;->hasNext()Z
+-
+-    move-result v1
+-
+-    if-eqz v1, :cond_4
+-
+-    invoke-interface {p0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+-
+-    move-result-object v1
+-
+-    check-cast v1, Ljava/util/Map$Entry;
+-
+-    invoke-interface {v1}, Ljava/util/Map$Entry;->getValue()Ljava/lang/Object;
+-
+-    move-result-object v1
+-
+-    check-cast v1, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+-
+-    iget v2, v0, Landroid/graphics/Point;->x:I
+-
+-    iget v3, v1, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;->width:I
+-
+-    if-lt v2, v3, :cond_3
+-
+-    iget v2, v0, Landroid/graphics/Point;->y:I
+-
+-    iget v3, v1, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;->height:I
+-
+-    if-lt v2, v3, :cond_3
+-
+-    return-object v1
+-
+-    :cond_4
+-    return-object p1
++    return-object p0
+ 
+     :cond_5
+     sget-object p0, Lcom/android/server/desktopmode/MultiResolutionManager;->DUAL_MODE_DEFAULT:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+@@ -962,6 +921,9 @@
+     :cond_0
+     iput-object p1, p0, Lcom/android/server/desktopmode/MultiResolutionManager;->mMaxSupportedResolution:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
++    # Onigiri: list the monitor's sizes for the "Display resolution" screen.
++    invoke-static {p0}, Lcom/android/server/desktopmode/OnigiriResolution;->publish(Lcom/android/server/desktopmode/MultiResolutionManager;)V
++
+     iget-object p0, p0, Lcom/android/server/desktopmode/MultiResolutionManager;->mResolver:Landroid/content/ContentResolver;
+ 
+     const-string/jumbo v0, "resolution_max"
+@@ -987,8 +949,6 @@
+     invoke-static {v0, v1}, Lcom/android/server/desktopmode/Log;->d(Ljava/lang/String;Ljava/lang/String;)V
+ 
+     :cond_0
+-    sget-object v0, Lcom/android/server/desktopmode/MultiResolutionManager;->RESOLUTION_TABLE:Ljava/util/Map;
+-
+     iget-object v1, p0, Lcom/android/server/desktopmode/MultiResolutionManager;->mResolver:Landroid/content/ContentResolver;
+ 
+     sget v2, Lcom/android/server/desktopmode/DesktopModeSettings;->sCurrentUserId:I
+@@ -1001,14 +961,11 @@
+ 
+     move-result-object v1
+ 
+-    check-cast v0, Ljava/util/LinkedHashMap;
+-
+-    invoke-virtual {v0, v1}, Ljava/util/LinkedHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
++    # Onigiri: a size the monitor offers ("<width>x<height>") or a stock name.
++    invoke-static {v1}, Lcom/android/server/desktopmode/OnigiriResolution;->parse(Ljava/lang/String;)Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
+     move-result-object v0
+ 
+-    check-cast v0, Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+-
+     iput-object v0, p0, Lcom/android/server/desktopmode/MultiResolutionManager;->mUserSettingResolution:Lcom/android/server/desktopmode/MultiResolutionManager$Resolution;
+ 
+     iget-object v0, p0, Lcom/android/server/desktopmode/MultiResolutionManager;->mSelectedDisplayMetrics:Lcom/android/server/desktopmode/MultiResolutionManager$DisplayMetrics;

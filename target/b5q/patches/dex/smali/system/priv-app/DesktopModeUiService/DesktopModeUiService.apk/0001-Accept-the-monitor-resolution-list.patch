@@ -1,0 +1,26 @@
+From: Onigiri
+Subject: [PATCH] Accept the monitor's resolution list in the DeX settings provider
+
+The DeX settings provider rejects keys it does not predefine. system_server writes the connected
+monitor's sizes to onigiri_resolution_modes, for the "Display resolution" screen of the DeX
+launcher, so the key is added to the predefined ones.
+
+diff --git a/smali/u4/k.smali b/smali/u4/k.smali
+--- a/smali/u4/k.smali
++++ b/smali/u4/k.smali
+@@ -343,6 +343,15 @@
+ 
+     invoke-virtual {v0}, Lu4/h;->a()Lu4/g;
+ 
++    # The connected monitor's sizes, written by system_server for the "Display resolution" screen.
++    const-string v0, "onigiri_resolution_modes"
++
++    invoke-static {v0}, Lu4/k;->d(Ljava/lang/String;)Lu4/h;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Lu4/h;->a()Lu4/g;
++
+     const-string v0, "resolution_max"
+ 
+     invoke-static {v0}, Lu4/k;->d(Ljava/lang/String;)Lu4/h;
