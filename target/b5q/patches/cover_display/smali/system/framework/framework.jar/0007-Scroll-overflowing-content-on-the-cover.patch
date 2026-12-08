@@ -1,0 +1,336 @@
+From: Onigiri
+Subject: [PATCH] Scroll overflowing non-scrollable content on the cover
+
+The 748x720 cover (352x339 dp, or 308x352 dp with Hide camera cutout on) is
+shorter than fixed-height verification and dialog screens built without a
+ScrollView, such as VCB Digibank's Smart OTP PIN screen. Their inner
+LinearLayout overflows vertically, clipping the top icon and pushing the Confirm
+button off the bottom with no way to scroll to it.
+
+Hook android.R.id.content (FrameLayout and AppCompat ContentFrameLayout) on the
+cover display for normal app and dialog windows. When its single visible subtree
+has no scrollable containers, surfaces, vertical weights, or match_parent
+RelativeLayout/ConstraintLayout roots and overflows vertically, measure the
+child unconstrained and scroll it via FrameLayout's own mScrollY without
+changing the view hierarchy (see OnigiriCoverScroll).
+
+diff --git a/smali_classes4/android/widget/FrameLayout.smali b/smali_classes4/android/widget/FrameLayout.smali
+index 877661c..f68bd35 100644
+--- a/smali_classes4/android/widget/FrameLayout.smali
++++ b/smali_classes4/android/widget/FrameLayout.smali
+@@ -21,6 +21,8 @@
+ 
+ 
+ # instance fields
++.field private blacklist mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
+ .field private greylist mForegroundPaddingBottom:I
+     .annotation runtime Landroid/view/ViewDebug$ExportedProperty;
+         category = "padding"
+@@ -722,6 +724,25 @@
+ 
+     invoke-virtual/range {v0 .. v5}, Landroid/widget/FrameLayout;->layoutChildren(IIIIZ)V
+ 
++    # Onigiri: keep overflowing cover content aligned, initialize scrollbars from the
++    # window theme (android.R.id.content inflates without android:scrollbars), and hint once.
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_layout_done
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->afterLayout(Landroid/widget/FrameLayout;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_layout_done
++
++    const/4 v0, 0x0
++
++    invoke-virtual {p0, v0}, Landroid/widget/FrameLayout;->initializeScrollbars(Landroid/content/res/TypedArray;)V
++
++    invoke-virtual {p0}, Landroid/widget/FrameLayout;->awakenScrollBars()Z
++
++    :onigiri_layout_done
+     return-void
+ .end method
+ 
+@@ -1193,6 +1214,15 @@
+     goto/16 :goto_6
+ 
+     :cond_b
++    # Onigiri: let overflowing non-scrollable content scroll on the near-square cover.
++    iget-object v0, v6, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    invoke-static {v6, v0, v7, v8}, Landroid/widget/OnigiriCoverScroll;->afterMeasure(Landroid/widget/FrameLayout;Landroid/widget/OnigiriCoverScroll;II)Landroid/widget/OnigiriCoverScroll;
++
++    move-result-object v0
++
++    iput-object v0, v6, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
+     return-void
+ .end method
+ 
+@@ -1325,7 +1355,264 @@
+ .method public whitelist shouldDelayChildPressedState()Z
+     .locals 1
+ 
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_no_delay
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_no_delay
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_no_delay
+     const/4 v0, 0x0
+ 
+     return v0
+ .end method
++
++.method public whitelist canScrollVertically(I)Z
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    invoke-virtual {v0, p0, p1}, Landroid/widget/OnigiriCoverScroll;->canScrollVertically(Landroid/widget/FrameLayout;I)Z
++
++    move-result v0
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0, p1}, Landroid/view/ViewGroup;->canScrollVertically(I)Z
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public whitelist computeScroll()V
++    .locals 1
++
++    invoke-super {p0}, Landroid/view/ViewGroup;->computeScroll()V
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_done
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->computeScroll(Landroid/widget/FrameLayout;)V
++
++    :onigiri_done
++    return-void
++.end method
++
++.method protected whitelist computeVerticalScrollExtent()I
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->computeVerticalScrollExtent(Landroid/widget/FrameLayout;)I
++
++    move-result v0
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0}, Landroid/view/ViewGroup;->computeVerticalScrollExtent()I
++
++    move-result v0
++
++    return v0
++.end method
++
++.method protected whitelist computeVerticalScrollOffset()I
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->computeVerticalScrollOffset(Landroid/widget/FrameLayout;)I
++
++    move-result v0
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0}, Landroid/view/ViewGroup;->computeVerticalScrollOffset()I
++
++    move-result v0
++
++    return v0
++.end method
++
++.method protected whitelist computeVerticalScrollRange()I
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->computeVerticalScrollRange(Landroid/widget/FrameLayout;)I
++
++    move-result v0
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0}, Landroid/view/ViewGroup;->computeVerticalScrollRange()I
++
++    move-result v0
++
++    return v0
++.end method
++
++.method protected whitelist onDetachedFromWindow()V
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_done
++
++    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->onDetached(Landroid/widget/FrameLayout;)V
++
++    :onigiri_done
++    invoke-super {p0}, Landroid/view/ViewGroup;->onDetachedFromWindow()V
++
++    return-void
++.end method
++
++.method public whitelist onInterceptTouchEvent(Landroid/view/MotionEvent;)Z
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0, p0, p1}, Landroid/widget/OnigiriCoverScroll;->onInterceptTouchEvent(Landroid/widget/FrameLayout;Landroid/view/MotionEvent;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0, p1}, Landroid/view/ViewGroup;->onInterceptTouchEvent(Landroid/view/MotionEvent;)Z
++
++    move-result v0
++
++    return v0
++.end method
++
++.method protected whitelist onScrollChanged(IIII)V
++    .locals 1
++
++    invoke-super {p0, p1, p2, p3, p4}, Landroid/view/ViewGroup;->onScrollChanged(IIII)V
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_done
++
++    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_done
++
++    invoke-virtual {p0}, Landroid/widget/FrameLayout;->awakenScrollBars()Z
++
++    :onigiri_done
++    return-void
++.end method
++
++.method public whitelist onTouchEvent(Landroid/view/MotionEvent;)Z
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0, p0, p1}, Landroid/widget/OnigiriCoverScroll;->onTouchEvent(Landroid/widget/FrameLayout;Landroid/view/MotionEvent;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0, p1}, Landroid/view/ViewGroup;->onTouchEvent(Landroid/view/MotionEvent;)Z
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public whitelist requestChildRectangleOnScreen(Landroid/view/View;Landroid/graphics/Rect;Z)Z
++    .locals 1
++
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++
++    if-eqz v0, :onigiri_super
++
++    invoke-virtual {v0, p0, p1, p2, p3}, Landroid/widget/OnigiriCoverScroll;->requestChildRectangleOnScreen(Landroid/widget/FrameLayout;Landroid/view/View;Landroid/graphics/Rect;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_super
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_super
++    invoke-super {p0, p1, p2, p3}, Landroid/view/ViewGroup;->requestChildRectangleOnScreen(Landroid/view/View;Landroid/graphics/Rect;Z)Z
++
++    move-result v0
++
++    return v0
++.end method
