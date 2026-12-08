@@ -1,0 +1,726 @@
+From: Onigiri
+Subject: [PATCH] List every monitor resolution in DeX settings
+
+"Display resolution" listed eight fixed sizes grouped as 16:9, 16:10 and 21:9. It now lists every
+size the connected monitor offers, largest first and ungrouped, from the DeX setting
+onigiri_resolution_modes that system_server writes, with the monitor's native size marked
+"(Recommended)". The screen's XML holds 32 rows; ResolutionList fills the ones needed and hides
+the rest, and Done saves the checked row's size as "<width>x<height>". The summary in DeX settings
+shows the size in use.
+
+diff --git a/res/xml/screen_resolution_settings.xml b/res/xml/screen_resolution_settings.xml
+--- a/res/xml/screen_resolution_settings.xml
++++ b/res/xml/screen_resolution_settings.xml
+@@ -2,15 +2,36 @@
+ <androidx.preference.PreferenceScreen
+   xmlns:android="http://schemas.android.com/apk/res/android">
+     <androidx.preference.Preference android:title="@string/screen_resolution_msg_1" android:selectable="false" android:key="screen_resolution_description" android:singleLineTitle="false" />
+-    <androidx.preference.PreferenceCategory android:title="16:9" android:key="16:9" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="UHD(4K) (3840 x 2160)" android:key="UHD" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="WQHD (2560 x 1440)" android:key="WQHD" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="FHD (1920 x 1080)" android:key="FHD" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="HD+ (1600 x 900)" android:key="HD" />
+-    <androidx.preference.PreferenceCategory android:title="16:10" android:key="16:10" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="WQXGA (2560 x 1600)" android:key="WQXGA" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="WUXGA (1920 x 1200)" android:key="WUXGA" />
+-    <androidx.preference.PreferenceCategory android:title="21:9" android:key="21:9" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="UWQHD (3440 x 1440)" android:key="UWQHD" />
+-    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:title="UWFHD (2560 x 1080)" android:key="UWFHD" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_0" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_1" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_2" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_3" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_4" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_5" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_6" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_7" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_8" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_9" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_10" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_11" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_12" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_13" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_14" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_15" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_16" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_17" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_18" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_19" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_20" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_21" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_22" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_23" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_24" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_25" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_26" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_27" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_28" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_29" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_30" android:persistent="false" />
++    <androidx.preference.CheckBoxPreference android:layout="@layout/radio_button_preference" android:key="onigiri_resolution_31" android:persistent="false" />
+ </androidx.preference.PreferenceScreen>
+diff --git a/smali/com/android/launcher3/settings/DesktopSettingsActivity$a.smali b/smali/com/android/launcher3/settings/DesktopSettingsActivity$a.smali
+--- a/smali/com/android/launcher3/settings/DesktopSettingsActivity$a.smali
++++ b/smali/com/android/launcher3/settings/DesktopSettingsActivity$a.smali
+@@ -485,165 +485,13 @@
+ 
+     check-cast v2, Ljava/lang/String;
+ 
+-    invoke-static {v1}, Ls3/k;->a(Ljava/lang/String;)Ls3/k;
+-
+-    move-result-object v4
+-
+-    invoke-static {v2}, Ls3/k;->a(Ljava/lang/String;)Ls3/k;
+-
+-    move-result-object v5
+-
+-    const-string v6, "HD"
+-
+-    invoke-virtual {v1, v6}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v7
+-
+-    if-eqz v7, :cond_b
+-
+-    iget-object v7, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    iput-boolean v3, v7, Lcom/android/launcher3/settings/DexSettingsCustomPreference;->X:Z
+-
+-    invoke-virtual {v7}, Landroidx/preference/Preference;->j()V
+-
+-    iget-object v7, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    invoke-static {v7, v3}, Loa/a;->f(Landroidx/preference/Preference;Z)V
+-
+-    iget-object v7, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    invoke-virtual {p0}, Landroidx/fragment/app/a0;->n()Landroid/content/res/Resources;
+-
+-    move-result-object v8
+-
+-    const v9, 0x7f1301f3
+-
+-    invoke-virtual {v8, v9}, Landroid/content/res/Resources;->getString(I)Ljava/lang/String;
+-
+-    move-result-object v8
+-
+-    iput-object v8, v7, Lcom/android/launcher3/settings/DexSettingsCustomPreference;->Y:Ljava/lang/String;
+-
+-    iput-boolean v0, v7, Lcom/android/launcher3/settings/DexSettingsCustomPreference;->b0:Z
+-
+-    :cond_b
+-    const-string v7, "+"
+-
+-    if-eqz v4, :cond_d
+-
+-    if-eqz v5, :cond_d
+-
+-    invoke-virtual {v5, v4}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_d
+-
+-    invoke-virtual {v1, v6}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v2
+-
+-    if-eqz v2, :cond_c
+-
+-    invoke-virtual {v1, v7}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    :cond_c
+-    iget-object v2, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    invoke-virtual {v2, v1}, Landroidx/preference/Preference;->C(Ljava/lang/CharSequence;)V
+-
+-    goto :goto_9
+-
+-    :cond_d
+-    const-string v4, "UWQHD"
+-
+-    const-string v8, "ADB"
+-
+-    if-nez v5, :cond_10
+-
+-    invoke-virtual {v1, v6}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v2
+-
+-    if-eqz v2, :cond_e
+-
+-    invoke-virtual {v1, v7}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    goto :goto_6
+-
+-    :cond_e
+-    invoke-virtual {v1, v8}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v2
+-
+-    if-eqz v2, :cond_f
+-
+-    move-object v1, v4
+-
+-    :cond_f
+-    :goto_6
+-    iget-object v2, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    invoke-virtual {v2, v1}, Landroidx/preference/Preference;->C(Ljava/lang/CharSequence;)V
+-
+-    goto :goto_9
+-
+-    :cond_10
+-    invoke-virtual {v2, v6}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v5
+-
+-    if-eqz v5, :cond_11
+-
+-    invoke-virtual {v2, v7}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v2
+-
+-    goto :goto_7
+-
+-    :cond_11
+-    invoke-virtual {v2, v8}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v5
+-
+-    if-eqz v5, :cond_12
+-
+-    move-object v2, v4
+-
+-    :cond_12
+-    :goto_7
++    # Onigiri: the picked size, or the monitor's native one, as "<width> x <height>".
+     iget-object v4, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->w0:Landroidx/fragment/app/d0;
+ 
+-    invoke-static {v4}, Lc3/r;->t(Landroid/content/Context;)Z
+-
+-    move-result v4
+-
+-    if-nez v4, :cond_14
+-
+-    iget-object v4, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->w0:Landroidx/fragment/app/d0;
++    invoke-static {v4, v1, v2}, Lmoe/foss/onigiri/dex/ResolutionList;->summary(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ 
+-    invoke-static {v4}, Ls3/h;->i(Landroid/content/Context;)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_13
+-
+-    goto :goto_8
+-
+-    :cond_13
+-    iget-object v1, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+-
+-    invoke-virtual {v1, v2}, Landroidx/preference/Preference;->C(Ljava/lang/CharSequence;)V
+-
+-    goto :goto_9
++    move-result-object v1
+ 
+-    :cond_14
+-    :goto_8
+     iget-object v2, p0, Lcom/android/launcher3/settings/DesktopSettingsActivity$a;->D0:Lcom/android/launcher3/settings/DexSettingsCustomPreference;
+ 
+     invoke-virtual {v2, v1}, Landroidx/preference/Preference;->C(Ljava/lang/CharSequence;)V
+diff --git a/smali/com/android/launcher3/settings/ScreenResolutionPreferenceActivity$a.smali b/smali/com/android/launcher3/settings/ScreenResolutionPreferenceActivity$a.smali
+--- a/smali/com/android/launcher3/settings/ScreenResolutionPreferenceActivity$a.smali
++++ b/smali/com/android/launcher3/settings/ScreenResolutionPreferenceActivity$a.smali
+@@ -53,272 +53,14 @@
+ 
+ # virtual methods
+ .method public final E()V
+-    .locals 11
++    .locals 1
+ 
+     const/4 v0, 0x1
+ 
+     iput-boolean v0, p0, Landroidx/fragment/app/a0;->I:Z
+ 
+-    iget-object v1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->x0:Landroidx/fragment/app/d0;
+-
+-    const-string v2, "resolution_max"
+-
+-    const-string v3, "FHD"
+-
+-    invoke-static {v1, v2, v3}, Ls3/h;->a(Landroid/content/Context;Ljava/lang/String;Ljava/lang/Object;)Lz2/a;
+-
+-    move-result-object v1
+-
+-    iget-object v1, v1, Lz2/a;->h:Ljava/lang/Object;
+-
+-    check-cast v1, Ljava/lang/String;
+-
+-    invoke-static {v1}, Ls3/k;->a(Ljava/lang/String;)Ls3/k;
+-
+-    move-result-object v1
+-
+-    sget-object v4, Ls3/k;->h:Ls3/k;
+-
+-    sget-object v5, Ls3/k;->k:Ls3/k;
+-
+-    sget-object v6, Ls3/k;->i:Ls3/k;
+-
+-    sget-object v7, Ls3/k;->l:Ls3/k;
+-
+-    if-eqz v1, :cond_1
+-
+-    invoke-virtual {v4, v1}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_0
+-
+-    invoke-virtual {v5, v1}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_0
+-
+-    const-string v4, "16:10"
+-
+-    invoke-virtual {p0, v4}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    :cond_0
+-    invoke-virtual {v6, v1}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_1
+-
+-    invoke-virtual {v7, v1}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v1
+-
+-    if-eqz v1, :cond_1
+-
+-    const-string v1, "21:9"
+-
+-    invoke-virtual {p0, v1}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    :cond_1
+-    iget-object v1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->x0:Landroidx/fragment/app/d0;
+-
+-    invoke-static {v1, v2, v3}, Ls3/h;->a(Landroid/content/Context;Ljava/lang/String;Ljava/lang/Object;)Lz2/a;
+-
+-    move-result-object v1
+-
+-    iget-object v1, v1, Lz2/a;->h:Ljava/lang/Object;
+-
+-    check-cast v1, Ljava/lang/String;
+-
+-    iget-object v2, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->x0:Landroidx/fragment/app/d0;
+-
+-    const-string v3, "resolution_user_setting"
+-
+-    invoke-static {v2, v3, v1}, Ls3/h;->a(Landroid/content/Context;Ljava/lang/String;Ljava/lang/Object;)Lz2/a;
+-
+-    move-result-object v2
+-
+-    iget-object v2, v2, Lz2/a;->h:Ljava/lang/Object;
+-
+-    check-cast v2, Ljava/lang/String;
+-
+-    invoke-static {v1}, Ls3/k;->a(Ljava/lang/String;)Ls3/k;
+-
+-    move-result-object v1
+-
+-    invoke-static {}, Ls3/k;->values()[Ls3/k;
+-
+-    move-result-object v3
+-
+-    array-length v4, v3
+-
+-    const/4 v5, 0x0
+-
+-    move v6, v5
+-
+-    :goto_0
+-    iget-object v7, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->C0:Ljava/util/HashMap;
+-
+-    if-ge v6, v4, :cond_5
+-
+-    aget-object v8, v3, v6
+-
+-    iget-object v9, v8, Ls3/k;->b:Ljava/lang/String;
+-
+-    const-string v10, "ADB"
+-
+-    invoke-virtual {v9, v10}, Ljava/lang/String;->contentEquals(Ljava/lang/CharSequence;)Z
+-
+-    move-result v9
+-
+-    if-eqz v9, :cond_2
+-
+-    goto :goto_2
+-
+-    :cond_2
+-    invoke-virtual {v7, v8}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    move-result-object v7
+-
+-    check-cast v7, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz v1, :cond_4
+-
+-    if-eqz v7, :cond_4
+-
+-    invoke-virtual {v8, v1}, Ls3/k;->b(Ls3/k;)Z
+-
+-    move-result v9
+-
+-    if-eqz v9, :cond_3
+-
+-    invoke-virtual {v7, v5}, Landroidx/preference/Preference;->y(Z)V
+-
+-    iget-object v8, v8, Ls3/k;->b:Ljava/lang/String;
+-
+-    invoke-virtual {p0, v8}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    goto :goto_1
+-
+-    :cond_3
+-    invoke-virtual {v7, v5}, Landroidx/preference/TwoStatePreference;->I(Z)V
+-
+-    :goto_1
+-    iget-object v8, v7, Landroidx/preference/Preference;->i:Ljava/lang/CharSequence;
+-
+-    if-eqz v8, :cond_4
+-
+-    invoke-interface {v8}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
+-
+-    move-result-object v8
+-
+-    iget-object v9, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->w0:Ljava/lang/String;
+-
+-    invoke-virtual {v8, v9}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+-
+-    move-result v8
+-
+-    if-eqz v8, :cond_4
+-
+-    iget-object v8, v7, Landroidx/preference/Preference;->i:Ljava/lang/CharSequence;
+-
+-    invoke-interface {v8}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
+-
+-    move-result-object v8
+-
+-    iget-object v9, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->w0:Ljava/lang/String;
+-
+-    const-string v10, ""
+-
+-    invoke-virtual {v8, v9, v10}, Ljava/lang/String;->replace(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+-
+-    move-result-object v8
+-
+-    invoke-virtual {v7, v8}, Landroidx/preference/Preference;->D(Ljava/lang/String;)V
+-
+-    :cond_4
+-    :goto_2
+-    add-int/lit8 v6, v6, 0x1
+-
+-    goto :goto_0
+-
+-    :cond_5
+-    invoke-virtual {v7, v1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    move-result-object v1
+-
+-    check-cast v1, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz v1, :cond_6
+-
+-    iget-object v3, v1, Landroidx/preference/Preference;->i:Ljava/lang/CharSequence;
+-
+-    invoke-interface {v3}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
+-
+-    move-result-object v3
+-
+-    iget-object v4, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->w0:Ljava/lang/String;
+-
+-    invoke-virtual {v3, v4}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+-
+-    move-result v3
+-
+-    if-nez v3, :cond_6
+-
+-    new-instance v3, Ljava/lang/StringBuilder;
+-
+-    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+-
+-    iget-object v4, v1, Landroidx/preference/Preference;->i:Ljava/lang/CharSequence;
+-
+-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+-
+-    iget-object v4, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->w0:Ljava/lang/String;
+-
+-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-
+-    move-result-object v3
+-
+-    invoke-virtual {v1, v3}, Landroidx/preference/Preference;->D(Ljava/lang/String;)V
+-
+-    :cond_6
+-    invoke-static {v2}, Ls3/k;->a(Ljava/lang/String;)Ls3/k;
+-
+-    move-result-object v3
+-
+-    invoke-virtual {v7, v3}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    move-result-object v3
+-
+-    check-cast v3, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz v3, :cond_7
+-
+-    invoke-virtual {v3}, Landroidx/preference/Preference;->h()Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_7
+-
+-    iget-boolean v4, v3, Landroidx/preference/Preference;->x:Z
+-
+-    if-eqz v4, :cond_7
+-
+-    invoke-virtual {v3, v0}, Landroidx/preference/TwoStatePreference;->I(Z)V
+-
+-    goto :goto_3
+-
+-    :cond_7
+-    if-eqz v1, :cond_8
+-
+-    invoke-virtual {v1, v0}, Landroidx/preference/TwoStatePreference;->I(Z)V
+-
+-    :cond_8
+-    :goto_3
+-    iput-object v2, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->D0:Ljava/lang/String;
++    # Onigiri: list the connected monitor's sizes and check the saved one.
++    invoke-static {p0}, Lmoe/foss/onigiri/dex/ResolutionList;->update(Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;)V
+ 
+     return-void
+ .end method
+@@ -413,196 +155,9 @@
+     iput-boolean v0, p1, Landroidx/preference/Preference;->B:Z
+ 
+     :cond_1
+-    const-string p1, "WQHD"
+-
+-    invoke-virtual {p0, p1}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    iget-object v0, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->C0:Ljava/util/HashMap;
+-
+-    if-eqz p1, :cond_2
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v1, Ls3/k;->j:Ls3/k;
+-
+-    invoke-virtual {v0, v1, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    :cond_2
+-    const-string p1, "FHD"
+-
+-    invoke-virtual {p0, p1}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_3
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v1, Ls3/k;->g:Ls3/k;
+-
+-    invoke-virtual {v0, v1, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    :cond_3
+-    const-string p1, "UHD"
+-
+-    invoke-virtual {p0, p1}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_4
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v1, Ls3/k;->e:Ls3/k;
+-
+-    invoke-virtual {v0, v1, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    :cond_4
+-    const-string p1, "HD"
+-
+-    invoke-virtual {p0, p1}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    iput-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->y0:Landroidx/preference/CheckBoxPreference;
+-
+-    const/16 v1, 0xc
+-
+-    if-eqz p1, :cond_5
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v2, Ls3/k;->f:Ls3/k;
+-
+-    invoke-virtual {v0, v2, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    iget-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->y0:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {p1, v1}, Landroidx/preference/Preference;->x(I)V
+-
+-    :cond_5
+-    sget-boolean p1, Lb3/b;->v:Z
+-
+-    const-string v2, "UWQHD"
+-
+-    const-string v3, "UWFHD"
+-
+-    const-string v4, "WQXGA"
+-
+-    const-string v5, "WUXGA"
+-
+-    if-eqz p1, :cond_9
+-
+-    invoke-virtual {p0, v5}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    iput-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->z0:Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_6
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v5, Ls3/k;->h:Ls3/k;
+-
+-    invoke-virtual {v0, v5, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    iget-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->z0:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {p1, v1}, Landroidx/preference/Preference;->x(I)V
+-
+-    :cond_6
+-    invoke-virtual {p0, v4}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_7
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v4, Ls3/k;->k:Ls3/k;
+-
+-    invoke-virtual {v0, v4, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    :cond_7
+-    invoke-virtual {p0, v3}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    iput-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->A0:Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_8
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v3, Ls3/k;->i:Ls3/k;
+-
+-    invoke-virtual {v0, v3, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    iget-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->A0:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {p1, v1}, Landroidx/preference/Preference;->x(I)V
+-
+-    :cond_8
+-    invoke-virtual {p0, v2}, Lb1/t;->W(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object p1
+-
+-    check-cast p1, Landroidx/preference/CheckBoxPreference;
+-
+-    iput-object p1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->B0:Landroidx/preference/CheckBoxPreference;
+-
+-    if-eqz p1, :cond_a
+-
+-    iput-object p0, p1, Landroidx/preference/Preference;->g:Lb1/n;
+-
+-    sget-object v1, Ls3/k;->l:Ls3/k;
+-
+-    invoke-virtual {v0, v1, p1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    sget-object p1, Ls3/k;->m:Ls3/k;
+-
+-    iget-object v1, p0, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->B0:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {v0, p1, v1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    goto :goto_1
+-
+-    :cond_9
+-    const-string p1, "16:10"
+-
+-    invoke-virtual {p0, p1}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    invoke-virtual {p0, v5}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    invoke-virtual {p0, v4}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    const-string p1, "21:9"
+-
+-    invoke-virtual {p0, p1}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    invoke-virtual {p0, v3}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
+-
+-    invoke-virtual {p0, v2}, Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;->a0(Ljava/lang/String;)V
++    # Onigiri: rows for the monitor's sizes, in place of the fixed 16:9, 16:10 and 21:9 ones.
++    invoke-static {p0}, Lmoe/foss/onigiri/dex/ResolutionList;->bind(Lcom/android/launcher3/settings/ScreenResolutionPreferenceActivity$a;)V
+ 
+-    :cond_a
+-    :goto_1
+     return-void
+ .end method
+ 
+diff --git a/smali/f/y.smali b/smali/f/y.smali
+--- a/smali/f/y.smali
++++ b/smali/f/y.smali
+@@ -764,7 +764,10 @@
+ 
+     const-string p2, "resolution_user_setting"
+ 
+-    iget-object v2, v2, Landroidx/preference/Preference;->m:Ljava/lang/String;
++    # Onigiri: the row's size ("<width>x<height>"), not its key.
++    invoke-static {v2}, Lmoe/foss/onigiri/dex/ResolutionList;->value(Landroidx/preference/CheckBoxPreference;)Ljava/lang/String;
++
++    move-result-object v2
+ 
+     goto :goto_3
+ 

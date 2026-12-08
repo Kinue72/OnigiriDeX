@@ -1,0 +1,40 @@
+From: Onigiri
+Subject: [PATCH] Size DeX icons for the desktop display
+
+The launcher's device profile, which sizes the desktop icons, is made when the app starts and is
+measured on the display c3/h.k picks: the DeX desktop once the DeX display mode is known, else
+display 0, the cover screen (748 px high). The app looked the mode up only after making the
+profile, so each DeX start measured the cover screen and got icons a third of their size; only a
+configuration change arriving before the launcher activity made the profile again. The mode is
+now looked up first.
+
+diff --git a/smali/com/android/launcher3/LauncherApplication.smali b/smali/com/android/launcher3/LauncherApplication.smali
+index 1dc767e..ea36bc9 100644
+--- a/smali/com/android/launcher3/LauncherApplication.smali
++++ b/smali/com/android/launcher3/LauncherApplication.smali
+@@ -121,6 +121,12 @@
+ 
+     invoke-static {p0}, Ld8/x;->i0(Landroid/content/Context;)V
+ 
++    invoke-static {}, Lb3/f;->e()Lb3/f;
++
++    move-result-object v0
++
++    invoke-virtual {v0, p0}, Lb3/f;->f(Landroid/content/Context;)V
++
+     invoke-static {}, Ld8/x;->W()V
+ 
+     invoke-static {}, Lcom/samsung/android/feature/SemFloatingFeature;->getInstance()Lcom/samsung/android/feature/SemFloatingFeature;
+@@ -160,12 +166,6 @@
+     invoke-static {v0}, Landroid/os/Process;->killProcess(I)V
+ 
+     :cond_1
+-    invoke-static {}, Lb3/f;->e()Lb3/f;
+-
+-    move-result-object v0
+-
+-    invoke-virtual {v0, p0}, Lb3/f;->f(Landroid/content/Context;)V
+-
+     invoke-static {p0}, Lb3/b;->c(Landroid/content/Context;)V
+ 
+     invoke-static {p0}, Lc3/r;->q(Landroid/content/Context;)V
