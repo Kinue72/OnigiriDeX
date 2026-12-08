@@ -1,10 +1,10 @@
 From: Onigiri
 Subject: [PATCH] Ignore USB-C water detection
-
 diff --git a/build.sh b/build.sh
+index c7c9ab9715d7d4cd791b5dabf18d8f62cdfe9262..c0706f3f074795111f6ae6aef62b0244d77ddaba 100755
 --- a/build.sh
 +++ b/build.sh
-@@ -181,6 +181,7 @@ apply_susfs_patches
+@@ -182,6 +182,7 @@ apply_susfs_patches
  import_nomount
  apply_common_feature_patches
  apply_kernel_release_patch
@@ -71,9 +71,10 @@ index 0000000000000000000000000000000000000000..7bf2eb9332c2835dfc79c149b5bb103a
 + 
 + 	return 0;
 diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
+index d4234c8ae73a3f476d4500784b537e3b13a2b528..3b73563a76c3fff4d1d6e48de5c9bc91a237154b 100644
 --- a/scripts/source_preparation.sh
 +++ b/scripts/source_preparation.sh
-@@ -56,6 +56,7 @@ SUSFS_PROFILE_PATCH_APPLIED=0
+@@ -57,6 +57,7 @@ SUSFS_PROFILE_PATCH_APPLIED=0
  SUSFS_KERNEL_PATCH_APPLIED=0
  COMMON_FEATURE_PATCHES_APPLIED=0
  KERNEL_RELEASE_PATCH_APPLIED=0
@@ -81,7 +82,7 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
  
  die() {
      echo "error: $*" >&2
-@@ -242,6 +243,11 @@ apply_kernel_release_patch() {
+@@ -255,6 +256,11 @@ apply_kernel_release_patch() {
      KERNEL_RELEASE_PATCH_APPLIED=1
  }
  
@@ -93,7 +94,7 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
  restore_msm_state() {
      local msm_dir="${KERNEL_PLATFORM}/msm-kernel"
      local wlan_link="${msm_dir}/.wlan-qcacld"
-@@ -392,6 +398,11 @@ cleanup_sources() {
+@@ -401,6 +407,11 @@ cleanup_sources() {
      local build_status=$?
      local cleanup_status=0
      trap - EXIT
