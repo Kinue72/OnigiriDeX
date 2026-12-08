@@ -25,3 +25,7 @@ done
 # The cover Home grid steppers, next to ScreenGridPanel.
 BUILD_JAVA "system" "system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk" "smali_classes3" "$MODPATH/java/grid" || \
     ABORT "Cannot build the cover Home grid controls"
+
+# Scroll overflowing non-scrollable content on the cover screen.
+BUILD_JAVA "system" "system/framework/framework.jar" "smali_classes6" "$MODPATH/java/coverscroll" || \
+    ABORT "Cannot build the cover overflow scroll helper"
