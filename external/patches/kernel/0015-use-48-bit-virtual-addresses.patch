@@ -1,0 +1,278 @@
+From: Onigiri
+Subject: [PATCH] Use 48-bit VA with a 39-bit default layout
+
+diff --git a/build.sh b/build.sh
+--- a/build.sh
++++ b/build.sh
+@@ -184,6 +184,7 @@ import_nomount
+ apply_common_feature_patches
+ apply_kernel_release_patch
+ apply_usb_water_patch
++apply_va48_patch
+ "${SCRIPTS_DIR}/prepare_toolchain.sh"
+ 
+ "${SCRIPTS_DIR}/build_kernel.sh"
+diff --git a/custom_defconfigs/gorhanhee_defconfig b/custom_defconfigs/gorhanhee_defconfig
+--- a/custom_defconfigs/gorhanhee_defconfig
++++ b/custom_defconfigs/gorhanhee_defconfig
+@@ -15,6 +15,11 @@ CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,integrity,selinux,baseband_
+ # Disable Werror
+ CONFIG_WERROR=n
+ 
++# 48-bit user VA. Tasks keep the 39-bit layout; only an mmap hint above
++# 512GB maps higher.
++CONFIG_ARM64_VA_BITS_48=y
++CONFIG_ARM64_VA39_MAP_WINDOW=y
++
+ # NoMount path redirection
+ CONFIG_NOMOUNT=y
+ 
+diff --git a/patches/0004-Onigiri-va48-map-window.patch b/patches/0004-Onigiri-va48-map-window.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/0004-Onigiri-va48-map-window.patch
+@@ -0,0 +1,192 @@
++diff --git a/common/arch/arm64/Kconfig b/common/arch/arm64/Kconfig
++--- a/common/arch/arm64/Kconfig
+++++ b/common/arch/arm64/Kconfig
++@@ -263,6 +263,7 @@ config ARCH_MMAP_RND_BITS_MIN
++ # max bits determined by the following formula:
++ #  VA_BITS - PAGE_SHIFT - 3
++ config ARCH_MMAP_RND_BITS_MAX
+++       default 24 if ARM64_VA39_MAP_WINDOW
++        default 19 if ARM64_VA_BITS=36
++        default 24 if ARM64_VA_BITS=39
++        default 27 if ARM64_VA_BITS=42
++@@ -1173,6 +1174,19 @@ config ARM64_VA_BITS_52
++ 
++ endchoice
++ 
+++config ARM64_VA39_MAP_WINDOW
+++	bool "Keep the 39-bit userspace layout by default"
+++	depends on ARM64_VA_BITS_48 && ARM64_4K_PAGES
+++	help
+++	  Lay out userspace as a 39-bit kernel would: the stack, the mmap
+++	  base and the ELF load address stay below 512GB. Only an mmap hint
+++	  above that limit maps up to 48 bits, so allocators that place their
+++	  heaps by hint (tcmalloc, the Go runtime, ZGC) can use the whole
+++	  address space while every other task keeps the 39-bit layout.
+++
+++	  This also caps ARCH_MMAP_RND_BITS_MAX at 24, the 39-bit value, as
+++	  more randomisation does not fit in the 39-bit window.
+++
++ config ARM64_FORCE_52BIT
++ 	bool "Force 52-bit virtual addresses for userspace"
++ 	depends on ARM64_VA_BITS_52 && EXPERT
++diff --git a/common/arch/arm64/include/asm/elf.h b/common/arch/arm64/include/asm/elf.h
++--- a/common/arch/arm64/include/asm/elf.h
+++++ b/common/arch/arm64/include/asm/elf.h
++@@ -130,7 +130,7 @@
++ #ifdef CONFIG_ARM64_FORCE_52BIT
++ #define ELF_ET_DYN_BASE		(2 * TASK_SIZE_64 / 3)
++ #else
++-#define ELF_ET_DYN_BASE		(2 * DEFAULT_MAP_WINDOW_64 / 3)
+++#define ELF_ET_DYN_BASE		(2 * USER_MAP_WINDOW_64 / 3)
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++ #ifndef __ASSEMBLY__
++diff --git a/common/arch/arm64/include/asm/processor.h b/common/arch/arm64/include/asm/processor.h
++--- a/common/arch/arm64/include/asm/processor.h
+++++ b/common/arch/arm64/include/asm/processor.h
++@@ -55,6 +55,16 @@
++ #define TASK_SIZE_64		(UL(1) << vabits_actual)
++ #define TASK_SIZE_MAX		(UL(1) << VA_BITS)
++ 
+++#ifdef CONFIG_ARM64_VA39_MAP_WINDOW
+++/*
+++ * Lay out userspace as a 39-bit kernel would. Only an mmap hint above the
+++ * window reaches TASK_SIZE, through arch_get_mmap_end().
+++ */
+++#define USER_MAP_WINDOW_64	(UL(1) << 39)
+++#else
+++#define USER_MAP_WINDOW_64	DEFAULT_MAP_WINDOW_64
+++#endif
+++
++ #ifdef CONFIG_COMPAT
++ #if defined(CONFIG_ARM64_64K_PAGES) && defined(CONFIG_KUSER_HELPERS)
++ /*
++@@ -70,17 +80,17 @@
++ #define TASK_SIZE_OF(tsk)	(test_tsk_thread_flag(tsk, TIF_32BIT) ? \
++ 				TASK_SIZE_32 : TASK_SIZE_64)
++ #define DEFAULT_MAP_WINDOW	(test_thread_flag(TIF_32BIT) ? \
++-				TASK_SIZE_32 : DEFAULT_MAP_WINDOW_64)
+++				TASK_SIZE_32 : USER_MAP_WINDOW_64)
++ #else
++ #define TASK_SIZE		TASK_SIZE_64
++-#define DEFAULT_MAP_WINDOW	DEFAULT_MAP_WINDOW_64
+++#define DEFAULT_MAP_WINDOW	USER_MAP_WINDOW_64
++ #endif /* CONFIG_COMPAT */
++ 
++ #ifdef CONFIG_ARM64_FORCE_52BIT
++ #define STACK_TOP_MAX		TASK_SIZE_64
++ #define TASK_UNMAPPED_BASE	(PAGE_ALIGN(TASK_SIZE / 4))
++ #else
++-#define STACK_TOP_MAX		DEFAULT_MAP_WINDOW_64
+++#define STACK_TOP_MAX		USER_MAP_WINDOW_64
++ #define TASK_UNMAPPED_BASE	(PAGE_ALIGN(DEFAULT_MAP_WINDOW / 4))
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++@@ -97,8 +107,9 @@
++ 				DEFAULT_MAP_WINDOW)
++ 
++ #define arch_get_mmap_base(addr, base) ((addr > DEFAULT_MAP_WINDOW) ? \
++-					base + TASK_SIZE - DEFAULT_MAP_WINDOW :\
++-					base)
+++					min_t(unsigned long, \
+++					      base + TASK_SIZE - DEFAULT_MAP_WINDOW, \
+++					      TASK_SIZE) : base)
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++ extern phys_addr_t arm64_dma_phys_limit;
++diff --git a/msm-kernel/arch/arm64/Kconfig b/msm-kernel/arch/arm64/Kconfig
++--- a/msm-kernel/arch/arm64/Kconfig
+++++ b/msm-kernel/arch/arm64/Kconfig
++@@ -264,6 +264,7 @@ config ARCH_MMAP_RND_BITS_MIN
++ # max bits determined by the following formula:
++ #  VA_BITS - PAGE_SHIFT - 3
++ config ARCH_MMAP_RND_BITS_MAX
+++       default 24 if ARM64_VA39_MAP_WINDOW
++        default 19 if ARM64_VA_BITS=36
++        default 24 if ARM64_VA_BITS=39
++        default 27 if ARM64_VA_BITS=42
++@@ -1124,6 +1125,19 @@ config ARM64_VA_BITS_52
++ 
++ endchoice
++ 
+++config ARM64_VA39_MAP_WINDOW
+++	bool "Keep the 39-bit userspace layout by default"
+++	depends on ARM64_VA_BITS_48 && ARM64_4K_PAGES
+++	help
+++	  Lay out userspace as a 39-bit kernel would: the stack, the mmap
+++	  base and the ELF load address stay below 512GB. Only an mmap hint
+++	  above that limit maps up to 48 bits, so allocators that place their
+++	  heaps by hint (tcmalloc, the Go runtime, ZGC) can use the whole
+++	  address space while every other task keeps the 39-bit layout.
+++
+++	  This also caps ARCH_MMAP_RND_BITS_MAX at 24, the 39-bit value, as
+++	  more randomisation does not fit in the 39-bit window.
+++
++ config ARM64_FORCE_52BIT
++ 	bool "Force 52-bit virtual addresses for userspace"
++ 	depends on ARM64_VA_BITS_52 && EXPERT
++diff --git a/msm-kernel/arch/arm64/include/asm/elf.h b/msm-kernel/arch/arm64/include/asm/elf.h
++--- a/msm-kernel/arch/arm64/include/asm/elf.h
+++++ b/msm-kernel/arch/arm64/include/asm/elf.h
++@@ -130,7 +130,7 @@
++ #ifdef CONFIG_ARM64_FORCE_52BIT
++ #define ELF_ET_DYN_BASE		(2 * TASK_SIZE_64 / 3)
++ #else
++-#define ELF_ET_DYN_BASE		(2 * DEFAULT_MAP_WINDOW_64 / 3)
+++#define ELF_ET_DYN_BASE		(2 * USER_MAP_WINDOW_64 / 3)
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++ #ifndef __ASSEMBLY__
++diff --git a/msm-kernel/arch/arm64/include/asm/processor.h b/msm-kernel/arch/arm64/include/asm/processor.h
++--- a/msm-kernel/arch/arm64/include/asm/processor.h
+++++ b/msm-kernel/arch/arm64/include/asm/processor.h
++@@ -55,6 +55,16 @@
++ #define TASK_SIZE_64		(UL(1) << vabits_actual)
++ #define TASK_SIZE_MAX		(UL(1) << VA_BITS)
++ 
+++#ifdef CONFIG_ARM64_VA39_MAP_WINDOW
+++/*
+++ * Lay out userspace as a 39-bit kernel would. Only an mmap hint above the
+++ * window reaches TASK_SIZE, through arch_get_mmap_end().
+++ */
+++#define USER_MAP_WINDOW_64	(UL(1) << 39)
+++#else
+++#define USER_MAP_WINDOW_64	DEFAULT_MAP_WINDOW_64
+++#endif
+++
++ #ifdef CONFIG_COMPAT
++ #if defined(CONFIG_ARM64_64K_PAGES) && defined(CONFIG_KUSER_HELPERS)
++ /*
++@@ -70,17 +80,17 @@
++ #define TASK_SIZE_OF(tsk)	(test_tsk_thread_flag(tsk, TIF_32BIT) ? \
++ 				TASK_SIZE_32 : TASK_SIZE_64)
++ #define DEFAULT_MAP_WINDOW	(test_thread_flag(TIF_32BIT) ? \
++-				TASK_SIZE_32 : DEFAULT_MAP_WINDOW_64)
+++				TASK_SIZE_32 : USER_MAP_WINDOW_64)
++ #else
++ #define TASK_SIZE		TASK_SIZE_64
++-#define DEFAULT_MAP_WINDOW	DEFAULT_MAP_WINDOW_64
+++#define DEFAULT_MAP_WINDOW	USER_MAP_WINDOW_64
++ #endif /* CONFIG_COMPAT */
++ 
++ #ifdef CONFIG_ARM64_FORCE_52BIT
++ #define STACK_TOP_MAX		TASK_SIZE_64
++ #define TASK_UNMAPPED_BASE	(PAGE_ALIGN(TASK_SIZE / 4))
++ #else
++-#define STACK_TOP_MAX		DEFAULT_MAP_WINDOW_64
+++#define STACK_TOP_MAX		USER_MAP_WINDOW_64
++ #define TASK_UNMAPPED_BASE	(PAGE_ALIGN(DEFAULT_MAP_WINDOW / 4))
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++@@ -97,8 +107,9 @@
++ 				DEFAULT_MAP_WINDOW)
++ 
++ #define arch_get_mmap_base(addr, base) ((addr > DEFAULT_MAP_WINDOW) ? \
++-					base + TASK_SIZE - DEFAULT_MAP_WINDOW :\
++-					base)
+++					min_t(unsigned long, \
+++					      base + TASK_SIZE - DEFAULT_MAP_WINDOW, \
+++					      TASK_SIZE) : base)
++ #endif /* CONFIG_ARM64_FORCE_52BIT */
++ 
++ extern phys_addr_t arm64_dma_phys_limit;
+diff --git a/scripts/build_kernel.sh b/scripts/build_kernel.sh
+--- a/scripts/build_kernel.sh
++++ b/scripts/build_kernel.sh
+@@ -59,6 +59,13 @@ for kernel_config in "${OUT_DIR}/gki_kernel/common/.config" "${OUT_DIR}/msm-kern
+             exit 2
+             ;;
+     esac
++    # GKI image and MSM modules must agree on the page table layout.
++    for option in CONFIG_ARM64_VA_BITS=48 CONFIG_ARM64_VA39_MAP_WINDOW=y CONFIG_ARCH_MMAP_RND_BITS_MAX=24; do
++        grep -qx "${option}" "${kernel_config}" || {
++            echo "error: ${option} is missing from ${kernel_config}" >&2
++            exit 1
++        }
++    done
+ done
+ 
+ required_config=(CONFIG_KSU=y CONFIG_KSU_SUSFS=y CONFIG_MODVERSIONS=y)
+diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
+--- a/scripts/source_preparation.sh
++++ b/scripts/source_preparation.sh
+@@ -58,6 +58,7 @@ SUSFS_KERNEL_PATCH_APPLIED=0
+ COMMON_FEATURE_PATCHES_APPLIED=0
+ KERNEL_RELEASE_PATCH_APPLIED=0
+ USB_WATER_PATCH_APPLIED=0
++VA48_PATCH_APPLIED=0
+ 
+ die() {
+     echo "error: $*" >&2
+@@ -261,6 +262,11 @@ apply_usb_water_patch() {
+     USB_WATER_PATCH_APPLIED=1
+ }
+ 
++apply_va48_patch() {
++    apply_one_patch "${KERNEL_PLATFORM}" "${SOURCE_DIR}/patches/0004-Onigiri-va48-map-window.patch" 0 "48-bit VA"
++    VA48_PATCH_APPLIED=1
++}
++
+ restore_msm_state() {
+     local msm_dir="${KERNEL_PLATFORM}/msm-kernel"
+     local wlan_link="${msm_dir}/.wlan-qcacld"
+@@ -407,6 +413,11 @@ cleanup_sources() {
+     local build_status=$?
+     local cleanup_status=0
+     trap - EXIT
++    if (( VA48_PATCH_APPLIED == 1 )); then
++        (cd "${KERNEL_PLATFORM}" && patch --batch --fuzz=0 --no-backup-if-mismatch -R -p1 \
++            <"${SOURCE_DIR}/patches/0004-Onigiri-va48-map-window.patch") || cleanup_status=1
++        VA48_PATCH_APPLIED=0
++    fi
+     if (( USB_WATER_PATCH_APPLIED == 1 )); then
+         (cd "${KERNEL_PLATFORM}" && patch --batch --fuzz=0 --no-backup-if-mismatch -R -p1 \
+             <"${SOURCE_DIR}/patches/0002-Onigiri-ignore-usb-c-water.patch") || cleanup_status=1

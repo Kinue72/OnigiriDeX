@@ -8,7 +8,7 @@ set -eo pipefail
 # from each model's stock firmware.
 KERNEL_DIR="$OUT_DIR/target/b5q/kernel"
 
-python3 - "$KERNEL_DIR" "$SRC_DIR/external/kernel/custom_defconfigs/susfs_defconfig" "$KERNEL_RELEASE" <<'PY'
+python3 - "$KERNEL_DIR" "$KERNEL_RELEASE" <<'PY'
 import hashlib
 import json
 import sys
@@ -24,15 +24,15 @@ for name, expected in manifest.items():
     with path.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     assert checksum == expected["sha256"] and path.stat().st_size == expected["bytes"], "Kernel payload checksum mismatch: " + name
-required = {"boot.img", "vendor_boot.img", "vendor_dlkm.img", "system_dlkm.img", "gki.config", "kernel.release"}
+required = {"boot.img", "vendor_boot.img", "vendor_dlkm.img", "system_dlkm.img", "gki.config", "kernel.release", "susfs.config"}
 assert required <= manifest.keys(), "Incomplete Onigiri kernel artifacts"
 config = (root / "gki.config").read_text()
 if "CONFIG_SECURITY_PROCA=y" in config.splitlines():
     raise SystemExit("The Onigiri kernel must disable PROCA at build time.")
-for option in ("CONFIG_KSU=y", "CONFIG_KSU_SUSFS=y", "CONFIG_MODVERSIONS=y", *Path(sys.argv[2]).read_text().splitlines()):
+for option in ("CONFIG_KSU=y", "CONFIG_KSU_SUSFS=y", "CONFIG_MODVERSIONS=y", "CONFIG_ARM64_VA_BITS=48", "CONFIG_ARM64_VA39_MAP_WINDOW=y", *(root / "susfs.config").read_text().splitlines()):
     if option.startswith("CONFIG_") and option + "\n" not in config:
         raise SystemExit("Required kernel configuration missing: " + option)
-assert (root / "kernel.release").read_text().strip() == sys.argv[3], "Kernel release does not match the kernel sources; run build_kernel"
+assert (root / "kernel.release").read_text().strip() == sys.argv[2], "Kernel release does not match the kernel sources; run build_kernel"
 for name in ("boot.img", "vendor_boot.img"):
     assert (root / name).stat().st_size <= 100663296, name
 PY
