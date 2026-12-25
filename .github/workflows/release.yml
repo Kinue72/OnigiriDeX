@@ -4,24 +4,24 @@
 # tar.gz via `tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8
 # onigiri_ota.x509.pem | base64 -w0`) and the private "firmware" draft (see README.md).
 #
-# - A push to main builds that commit's release candidate: the draft candidate-<commit>, kept
-#   until a newer one replaces it or a release is published.
+# - Run by hand on main with "candidate" ticked it builds that commit's release candidate: the
+#   draft candidate-<commit>, kept until a newer one replaces it or a release is published. Do it
+#   ahead of a tag that should go out in a minute; other commits on main build nothing.
 # - A pushed tag publishes. When its commit's candidate is ready (and was made against what is
 #   still the latest release, with the signing keys and keybox a build would get now), the
 #   candidate becomes the release in under a minute. Otherwise the tag builds first: the checks
 #   in check.yml and the model jobs, then update.json and version.txt, and the draft goes public.
 # - Run by hand (Actions > Release > Run workflow, on any branch) it is a dry run: the same jobs
 #   and uploads, into a draft named dry-run-<run id> that is deleted at the end instead of
-#   published. With "candidate" ticked it leaves that commit's candidate instead.
+#   published.
 name: Release
+# "Wait for the candidate" finds a commit's candidate run by this name; the others keep GitHub's.
+run-name: ${{ inputs.candidate && format('Release candidate {0}', github.sha) || '' }}
 
 on:
   push:
     # Not the names of the drafts this workflow keeps: a run would take one for its own.
     tags: ["*", "!candidate-*", "!dry-run-*", "!firmware", "!build-cache"]
-    branches: [main]
-    # Tags build whatever changed; a candidate is only worth it when the ROM did.
-    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
       candidate:
@@ -37,18 +37,17 @@ permissions:
   contents: write
   actions: read
 
-# One release at a time, and one candidate (pushed or started by hand): a newer push to main
-# replaces the build of an older.
+# One release at a time, and one candidate: a newer one replaces the build of an older.
 concurrency:
-  group: ${{ (github.event_name == 'push' && github.ref_type == 'tag') && 'release' || (github.event_name == 'push' || inputs.candidate) && 'release-candidate' || format('release-dry-run-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
+  group: ${{ github.event_name == 'push' && 'release' || inputs.candidate && 'release-candidate' || format('release-dry-run-{0}', github.ref) }}
+  cancel-in-progress: ${{ inputs.candidate == true }}
 
 env:
   GH_TOKEN: ${{ github.token }}
   ONIGIRI_REPO: ${{ github.repository }}
   ONIGIRI_DRY_RUN: ${{ github.event_name != 'push' && !inputs.candidate }}
   # The draft the model jobs upload to.
-  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || (github.event_name == 'push' || inputs.candidate) && format('candidate-{0}', github.sha) || format('dry-run-{0}', github.run_id) }}
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.candidate && format('candidate-{0}', github.sha) || format('dry-run-{0}', github.run_id) }}
 
 jobs:
   # Everything the model jobs share: the names of the cached build tools, kernel, ROM build
@@ -74,22 +73,13 @@ jobs:
       vendorhash: ${{ steps.versions.outputs.vendorhash }}
       secrets: ${{ steps.keybox.outputs.secrets }}
     steps:
-      # Everything a release needs, checked before building. A push to main without the secret or
-      # the firmware only says so and builds no candidate: the tag is where it has to work.
+      # Everything a release needs, checked before building.
       - name: Preflight
         id: preflight
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
         run: |
-          MISSING() {
-            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" != tag ]; then
-              echo "::warning::No release candidate for this commit: $1"
-              echo "ready=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::error::$1"
-            exit 1
-          }
+          MISSING() { echo "::error::$1"; exit 1; }
           [ -n "$KEYS" ] || MISSING "Set the ONIGIRI_SIGNING_KEYS secret (tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem | base64 -w0 | gh secret set ONIGIRI_SIGNING_KEYS)."
           PARTS="$(gh release view firmware --repo "$ONIGIRI_REPO" --json assets --jq '[.assets[] | select(.name | startswith("onigiri-fw.tar.zst."))] | length')" || PARTS=0
           [ "$PARTS" -gt 0 ] || MISSING "The private 'firmware' draft release is missing onigiri-fw.tar.zst.* assets (see README.md)."
@@ -112,14 +102,14 @@ jobs:
 
       - uses: actions/checkout@v7
 
-      # A candidate still being built (the tag came right after the merge) is waited for: it has a
+      # A candidate still being built is waited for: it has a
       # head start on building again. Before the keybox is fetched, so the tag compares the key a
       # build would get when the wait is over.
       - name: Wait for the candidate
         if: steps.preflight.outputs.cleanup_only != 'true' && github.event_name == 'push' && github.ref_type == 'tag'
         run: |
-          RUN="$(gh run list --workflow release.yml --event push --branch main --commit "$GITHUB_SHA" \
-            --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')" || RUN=""
+          RUN="$(gh run list --workflow release.yml --event workflow_dispatch --commit "$GITHUB_SHA" \
+            --json databaseId,status,displayTitle --jq '[.[] | select(.status != "completed" and (.displayTitle | startswith("Release candidate ")))][0].databaseId // empty')" || RUN=""
           if [ -n "$RUN" ]; then
             echo "Waiting for the candidate build of this commit (run $RUN)"
             # Not "gh run watch": it also reads check annotations, which this token may not. A
@@ -135,7 +125,7 @@ jobs:
       # in_progress runs for a different SHA so neither a same-SHA tag nor a tag queued behind it
       # in the release concurrency group can deadlock with Wait for the candidate.
       - name: Wait for active release
-        if: steps.preflight.outputs.ready != 'false' && steps.preflight.outputs.cleanup_only != 'true' && (github.event_name == 'push' && github.ref_type != 'tag' || inputs.candidate)
+        if: inputs.candidate
         run: |
           RUN="$(gh run list --workflow release.yml --event push \
             --json databaseId,status,headBranch,headSha | \
@@ -151,7 +141,7 @@ jobs:
       # release before the caches are built, not after; the file is thrown away with the runner.
       - name: Keybox
         id: keybox
-        if: steps.preflight.outputs.ready != 'false' && steps.preflight.outputs.cleanup_only != 'true'
+        if: steps.preflight.outputs.cleanup_only != 'true'
         env:
           KEYS: ${{ secrets.ONIGIRI_SIGNING_KEYS }}
           TEE_KEYBOX: ${{ secrets.TEE_KEYBOX }}
@@ -172,7 +162,6 @@ jobs:
       # A tag takes its commit's candidate when there is one.
       - name: Mode
         id: mode
-        if: steps.preflight.outputs.ready != 'false'
         env:
           ONIGIRI_SECRETS: ${{ steps.keybox.outputs.secrets }}
         run: |

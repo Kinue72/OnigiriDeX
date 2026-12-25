@@ -440,8 +440,8 @@ class RepoInvariantsTest(unittest.TestCase):
         for excluded in ("!candidate-*", "!dry-run-*", "!firmware", "!build-cache"):
             self.assertIn(excluded, workflow, f"release.yml must exclude {excluded} tag")
         self.assertIn("uses: ./.github/workflows/check.yml", workflow)
-        self.assertRegex(workflow, r"paths-ignore:[\s\S]*docs/\*\*")
-        self.assertRegex(workflow, r"paths-ignore:[\s\S]*\*\*\.md")
+        triggers = workflow[workflow.index("\non:\n"):workflow.index("\npermissions:")]
+        self.assertNotIn("branches:", triggers, "a merge must not build a candidate: they are made on request")
 
         # Every ONIGIRI_SIGNING_KEYS extraction step must verify all four flat key files exist.
         extract_steps = [

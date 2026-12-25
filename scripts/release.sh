@@ -23,8 +23,8 @@
 # fetches and unpacks the previous release's AP of a model ahead of --model, which the workflow
 # does while the new AP is still building.
 #
-# The draft carries all --publish needs, so it can be made long before its tag: the workflow
-# builds every push to main into the draft candidate-<commit> and, once the checks and every
+# The draft carries all --publish needs, so it can be made long before its tag: run by hand
+# for one, the workflow builds a commit into the draft candidate-<commit> and, once the checks and every
 # model have passed, marks it with --ready (which removes older candidates). A tag on that commit
 # only publishes it under its own name, "--publish <tag> <draft>", in seconds. --candidate prints
 # that draft when it is ready, was made against what is still the latest release (its OTAs start
