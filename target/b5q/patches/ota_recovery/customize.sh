@@ -10,7 +10,7 @@ fi
 mkdir -p "$TMP_DIR" "$APK_CACHE_DIR"
 REC_KEY="$(sha256sum "$RECOVERY" "$SRC_DIR/security/onigiri_ota.x509.pem" \
     "$MODPATH/customize.sh" "$MODPATH/recovery/onigiri-csc-wipe.rc" \
-    "$MODPATH/recovery/onigiri-csc-wipe.sh" "$TOOLS_DIR/bin/magiskboot" | sha256sum | cut -c1-40)"
+    "$MODPATH/recovery/onigiri-csc-wipe.sh" "$TOOLS_DIR/bin/magiskboot" | cut -d " " -f 1 | sha256sum | cut -c1-40)"
 REC_CACHED="$APK_CACHE_DIR/recovery-$REC_KEY.img"
 if [ -f "$REC_CACHED" ]; then
     LOG "- Repacking recovery.img (unchanged, from the cache)"

@@ -219,7 +219,6 @@ if $BUILD_ROM; then
         fi
         FILE_NAME="$(basename "$INPUT_FILE")"
         LOG "- Using cached /$PARTITION/$FILE (unchanged recipe)"
-        touch "$CACHED_FILE"
         cp --reflink=auto "$CACHED_FILE" "$INPUT_FILE" || exit 1
         if [ -d "${INPUT_FILE%/*}/oat" ]; then
             DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat" || exit 1

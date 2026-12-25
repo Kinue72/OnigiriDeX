@@ -179,15 +179,17 @@ _ENSURE_DECODED_CACHE()
 
 # APK_IS_CACHED <partition> <file>: true when make_rom.sh (or DECODE_APK) already found a matching
 # recipe-keyed built APK/JAR in out/cache/apktool and the stock input file has not changed since.
+# Also when the cached file has gone missing: modules before may have skipped their patches, so
+# make_rom.sh stops there instead of building the APK without them.
 APK_IS_CACHED()
 {
     local PARTITION="$1" FILE="${2#/}"
     local DECODED="$APKTOOL_DIR/$PARTITION/${FILE//system\//}"
     local MARKER="$DECODED.cached"
-    local CACHED_PATH EXPECTED_SUM
+    local EXPECTED_SUM
     [ -f "$MARKER" ] || return 1
-    { read -r CACHED_PATH; read -r EXPECTED_SUM; } < "$MARKER"
-    if [ -f "$CACHED_PATH" ] && [ -f "$WORK_DIR/$PARTITION/$FILE" ] &&
+    { read -r _; read -r EXPECTED_SUM; } < "$MARKER"
+    if [ -f "$WORK_DIR/$PARTITION/$FILE" ] &&
             [ "$(sha256sum "$WORK_DIR/$PARTITION/$FILE" | cut -d " " -f 1)" = "$EXPECTED_SUM" ]; then
         return 0
     fi
