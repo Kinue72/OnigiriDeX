@@ -2,10 +2,10 @@
   "assets": [
     {
       "path": "system/etc/onigiri-rootmods/30-hma_oss_zygisk.zip",
-      "sha256": "be364502b3d34510c856a742bbb67d91560ec033dcaef06e431991a1ba3a98ec",
-      "bytes": 2743824,
-      "source": "frknkrc44/HMA-OSS oss-173",
-      "url": "https://github.com/frknkrc44/HMA-OSS/releases/download/oss-173/HMA-OSS-ZYGISK-oss-173-release.zip",
+      "sha256": "fad6d3224398f09ad2fbbd52ee5328b9b38fc6ad65d751cb6a8e8acfec1fd770",
+      "bytes": 2597526,
+      "source": "frknkrc44/HMA-OSS oss-177",
+      "url": "https://github.com/frknkrc44/HMA-OSS/releases/download/oss-177/HMA-OSS-ZYGISK-oss-177-release.zip",
       "publisher_digest_verified": true
     },
     {
@@ -18,10 +18,10 @@
     },
     {
       "path": "system/etc/onigiri-rootmods/60-brene.zip",
-      "sha256": "2bdb02236e5e37a6585495573042daafbd8914b9ee84a3fd0f7b13d841d32709",
-      "bytes": 120224,
-      "source": "rrr333nnn333/BRENE v0.0.72",
-      "url": "https://github.com/rrr333nnn333/BRENE/releases/download/v0.0.72/BRENE-v0.0.72.zip",
+      "sha256": "e6b1383bb1324c8a88be4e4bdf1abd1f05f45c8d9fe913e19443c1f7cfb0a47e",
+      "bytes": 123997,
+      "source": "rrr333nnn333/BRENE v0.0.77",
+      "url": "https://github.com/rrr333nnn333/BRENE/releases/download/v0.0.77/BRENE-v0.0.77.zip",
       "publisher_digest_verified": true
     }
   ]

@@ -147,8 +147,8 @@ public final class KeyboxCheck {
                 entry.compress_type = zipfile.ZIP_DEFLATED
                 output.writestr(entry, path.read_bytes())
     hma_config = module / 'hma-oss.json'
-    if json.loads(hma_config.read_text())['configVersion'] != 93:
-        raise ValueError('HMA configuration is incompatible with adapter 3')
+    if json.loads(hma_config.read_text())['configVersion'] != 95:
+        raise ValueError('HMA configuration is incompatible with adapter 4')
     shutil.copyfile(hma_config, dest / 'hma-oss.json')
     manager = work / 'system/system/app/HMAOSS/HMAOSS.apk'
     manager.parent.mkdir(parents=True, exist_ok=True)

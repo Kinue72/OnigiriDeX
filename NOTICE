@@ -24,9 +24,9 @@ scripts/build_dependencies.sh (was external/make.sh): Copyright (C) 2025 Salvo G
 Upstream archives (prebuilts/rootmods, unmodified releases listed with their
 download URLs in prebuilts/rootmods/manifest.json). Each keeps its own license; their source
 code is at the matching release tag:
-HMA-OSS oss-173: AGPL-3.0, https://github.com/frknkrc44/HMA-OSS
+HMA-OSS oss-177: AGPL-3.0, https://github.com/frknkrc44/HMA-OSS
 TEESimulator v3.2: GPL-3.0, https://github.com/JingMatrix/TEESimulator
-BRENE v0.0.72: AGPL-3.0, https://github.com/rrr333nnn333/BRENE
+BRENE v0.0.77: AGPL-3.0, https://github.com/rrr333nnn333/BRENE
 
 The built-in essential integration extracts HMA-OSS's original dex and signed manager,
 TEESimulator's original dex and arm64 binaries, and BRENE's susfs binary and ROM-name list.
