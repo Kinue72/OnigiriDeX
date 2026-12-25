@@ -220,3 +220,17 @@ done
 mv "$STAGE/package.md5" "$IMAGES/"
 
 LOG "- Odin AP package created: $OUTPUT"
+
+# At 8.5 GB each they fill a disk in days. Two stay for each model: this one and the one before
+# it, which is likely what the phone runs and so what a test OTA starts from. Released APs have
+# their own link in out/releases.
+KEEP="${ONIGIRI_KEEP_APS:-2}"
+if ! [[ "$KEEP" =~ ^[1-9][0-9]*$ ]]; then
+    LOGW "ONIGIRI_KEEP_APS is not a number above 0: older APs stay"
+    exit 0
+fi
+while IFS= read -r OLD; do
+    LOG "- Removing older AP: $OLD"
+    rm -f "$OLD"
+done < <(find "$OUT_DIR" -maxdepth 1 -type f -name "Onigiri_AP_${TARGET_MODEL}_*.tar.md5" -printf '%T@ %p\n' |
+    sort -rn | tail -n "+$((KEEP + 1))" | cut -d " " -f 2-)
