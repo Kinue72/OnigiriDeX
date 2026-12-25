@@ -1,0 +1,17 @@
+From: Onigiri
+Subject: [PATCH] Compile only what changed since the last build
+
+In a folder of its own: it changes how the kernel is built, not the kernel, so it isn't part of
+the release name (onigiri/configs/version.sh).
+
+--- a/scripts/build_kernel.sh
++++ b/scripts/build_kernel.sh
+@@ -21,6 +21,8 @@
+ 
+ # build.config supplies GKI_BUILD_CONFIG. Qualcomm's build/build.sh uses it to
+ # build common into GKI_OUT_DIR first, then builds MSM against that exact tree.
++"${SRC_DIR}/scripts/keep_source_times.py" "${OUT_DIR}/source-times.json" \
++    "${SOURCE_DIR}" "${KERNEL_PLATFORM}/common" "${KERNEL_PLATFORM}/msm-kernel"
+ echo "[kernel] Building native common/MSM mixed kernel"
+ (
+     cd "${KERNEL_PLATFORM}"
