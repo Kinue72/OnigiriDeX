@@ -5,10 +5,10 @@ set -eo pipefail
 SRC_DIR="${SRC_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}"
 KERNEL_DIR="$SRC_DIR/external/kernel"
 KERNEL_REVISION="$(git -C "$SRC_DIR" rev-parse :external/kernel)"
-PATCHES=("$SRC_DIR"/external/patches/kernel/*.patch)
+PATCHES=("$SRC_DIR"/external/patches/kernel/{,build/}*.patch)
 
 source "$SRC_DIR/onigiri/configs/version.sh"
-export ROM_VERSION KERNEL_RELEASE
+export SRC_DIR ROM_VERSION KERNEL_RELEASE
 export LOCALVERSION="-$KERNEL_VERSION"
 unset BUILD_NUMBER
 

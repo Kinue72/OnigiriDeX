@@ -117,4 +117,4 @@ PY
 
 [ ! -e "$OUTPUT" ] || mv -T "$OUTPUT" "$STAGE/previous"
 mv -T "$STAGE/artifacts" "$OUTPUT"
-rm -rf "$KERNEL_DIR/out"
+# external/kernel/out (~14 GB) stays: the next build then compiles only what a patch changed.
