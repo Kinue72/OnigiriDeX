@@ -1,11 +1,9 @@
-# Fast checks for every pull request and push to main. release.yml runs them too, next to its
-# build: nothing is published and no candidate is made ready without them.
+# Fast checks for every pull request. On a push to main and for a tag release.yml runs them, next
+# to its build: nothing is published and no candidate is made ready without them.
 name: Check
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 permissions:

@@ -20,8 +20,9 @@ on:
     # Not the names of the drafts this workflow keeps: a run would take one for its own.
     tags: ["*", "!candidate-*", "!dry-run-*", "!firmware", "!build-cache"]
     branches: [main]
-    # Tags build whatever changed; a candidate is only worth it when the ROM did.
-    paths-ignore: ["docs/**", "**.md"]
+    # Tags build whatever changed; a candidate is only worth it when the ROM did. Only list what
+    # neither the ROM nor its packages are made from.
+    paths-ignore: ["docs/**", "**.md", "scripts/tests/**", "scripts/check.py", "scripts/live_push.sh", ".github/workflows/check.yml"]
   workflow_dispatch:
     inputs:
       candidate:
