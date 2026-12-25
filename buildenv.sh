@@ -25,7 +25,14 @@ export TARGET_MODEL
 export OUT_DIR="$SRC_DIR/out"
 export TMP_DIR="$OUT_DIR/tmp"
 export ODIN_DIR="$OUT_DIR/odin"
+# Git worktrees of one clone share the main checkout's out/ for the two things that are the same
+# in all of them: the stock firmware (a worktree that has its own out/fw uses that) and the
+# decoded and built APKs, kept under a hash of everything that goes into them.
+SHARED_OUT="$(git -C "$SRC_DIR" rev-parse --path-format=absolute --git-common-dir)" || return 1
+if [[ "$SHARED_OUT" == */.git ]]; then SHARED_OUT="${SHARED_OUT%/.git}/out"; else SHARED_OUT="$OUT_DIR"; fi
 export FW_DIR="$OUT_DIR/fw"
+[ -d "$FW_DIR" ] || FW_DIR="$SHARED_OUT/fw"
+export APK_CACHE_DIR="$SHARED_OUT/cache/apktool"
 export TOOLS_DIR="$OUT_DIR/tools"
 export APKTOOL_DIR="$OUT_DIR/target/b5q/$TARGET_MODEL/apktool"
 export WORK_DIR="$OUT_DIR/target/b5q/$TARGET_MODEL/work_dir"
