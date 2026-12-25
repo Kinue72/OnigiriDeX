@@ -518,19 +518,23 @@ class FetchKeyboxTest(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b'previous')
 
 
+class JavaTest(unittest.TestCase):
+    def test_updaters_and_loader_wait(self):
+        with tempfile.TemporaryDirectory(prefix='essential-javac-') as classes:
+            # The production readiness loop runs unchanged except for a virtual one-second sleep.
+            loader = ROOT / 'onigiri/mods/essential/java/moe/foss/onigiri/HmaLoader.java'
+            virtual_loader = Path(classes) / 'HmaLoader.java'
+            virtual_loader.write_text(loader.read_text().replace('Thread.sleep(1000);', 'android.os.SystemProperties.tick();'))
+            sources = [p for p in sorted((ROOT / 'onigiri/mods/essential/java').glob('**/*.java')) if p != loader]
+            subprocess.run(['javac', '--release', '8', '-Xlint:-options', '-d', classes, *map(str, sources),
+                            str(virtual_loader), str(ROOT / 'scripts/tests/SystemProperties.java'),
+                            str(ROOT / 'scripts/tests/HmaLoaderWaitTest.java'),
+                            str(ROOT / 'scripts/tests/EssentialUpdateTest.java'),
+                            str(ROOT / 'scripts/tests/KeyboxUpdateTest.java')], check=True)
+            subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.EssentialUpdateTest', str(ROOT)], check=True)
+            subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.KeyboxUpdateTest', str(ROOT)], check=True)
+            subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.HmaLoaderWaitTest'], check=True)
+
+
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='essential-javac-') as classes:
-        # The production readiness loop runs unchanged except for a virtual one-second sleep.
-        loader = ROOT / 'onigiri/mods/essential/java/moe/foss/onigiri/HmaLoader.java'
-        virtual_loader = Path(classes) / 'HmaLoader.java'
-        virtual_loader.write_text(loader.read_text().replace('Thread.sleep(1000);', 'android.os.SystemProperties.tick();'))
-        sources = [p for p in sorted((ROOT / 'onigiri/mods/essential/java').glob('**/*.java')) if p != loader]
-        subprocess.run(['javac', '--release', '8', '-Xlint:-options', '-d', classes, *map(str, sources),
-                        str(virtual_loader), str(ROOT / 'scripts/tests/SystemProperties.java'),
-                        str(ROOT / 'scripts/tests/HmaLoaderWaitTest.java'),
-                        str(ROOT / 'scripts/tests/EssentialUpdateTest.java'),
-                        str(ROOT / 'scripts/tests/KeyboxUpdateTest.java')], check=True)
-        subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.EssentialUpdateTest', str(ROOT)], check=True)
-        subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.KeyboxUpdateTest', str(ROOT)], check=True)
-        subprocess.run(['java', '-ea', '-cp', classes, 'moe.foss.onigiri.HmaLoaderWaitTest'], check=True)
     unittest.main()
