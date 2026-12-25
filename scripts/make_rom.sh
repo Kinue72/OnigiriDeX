@@ -121,6 +121,10 @@ if $BUILD_ROM; then
     # cache misses together. DECODE_APK redoes any whose file a module has replaced by the time it
     # gets there.
     LOG_STEP_IN true "Decoding APKs/JARs"
+    # One apktool per core, as long as they fit in the memory that is free now: each JVM may take
+    # 1 GB of heap (its -Xmx) and about a quarter more around it.
+    APKTOOL_JOBS="$(awk -v cores="$(nproc)" '/^MemAvailable:/ { jobs = int($2 / 1310720) }
+        END { print jobs < 1 ? 1 : jobs < cores ? jobs : cores }' /proc/meminfo)"
     "$SRC_DIR/scripts/apktool.sh" install-framework || exit 1
     FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
     mkdir -p "$APKTOOL_DIR"
@@ -177,7 +181,7 @@ if $BUILD_ROM; then
             fi
             rm -rf "$DECODED_STAGE"
         fi
-        printf '%s\n' "${DECODE[@]}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
+        printf '%s\n' "${DECODE[@]}" | xargs -P "$APKTOOL_JOBS" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
     fi
     LOG_STEP_OUT
 
@@ -230,7 +234,7 @@ if $BUILD_ROM; then
     TO_BUILD="$(find "$APKTOOL_DIR" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n' 2> /dev/null |
         sed 's|^system/|system system/|; t; s|/| |')"
     if [ -n "$TO_BUILD" ]; then
-        printf '%s\n' "$TO_BUILD" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
+        printf '%s\n' "$TO_BUILD" | xargs -P "$APKTOOL_JOBS" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
     fi
     rm -rf "$APKTOOL_DIR-tmp"
     # What apktool.sh keeps of decoded and built files is touched when used: drop what no build
