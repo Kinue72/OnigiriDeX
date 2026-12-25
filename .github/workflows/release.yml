@@ -198,7 +198,7 @@ jobs:
           # waits for half a candidate: its model jobs make both from the images they just built.
           NEED_AP=false
           if [ "$BUILD" = true ]; then
-            if [ "$MODE" = release ] || [ "${{ inputs.include_ap }}" = true ]; then
+            if [ "$MODE" = release ] || { [ "$MODE" = dry-run ] && [ "${{ inputs.include_ap }}" = true ]; }; then
               NEED_AP=true
             fi
           fi
