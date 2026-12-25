@@ -69,13 +69,14 @@ fi
 SOURCE_FW_DIR="$FW_DIR/${SOURCE_FIRMWARE/\//_}"
 
 # CI sets both (release.yml). A local build names the stock files by their version, sizes and
-# times, so an out/fw that was edited or extracted again doesn't match older trust lists.
+# change times (which cp -p can't put back), so an out/fw that was edited or extracted again
+# doesn't match older trust lists.
 LOCAL_TRUST=false
 if [ -z "${ONIGIRI_FWHASH:-}" ]; then
     LOCAL_TRUST=true
     ONIGIRI_EROFS_TRUST_DIR="$OUT_DIR/cache/erofs-trust"
     ONIGIRI_FWHASH="$({ cat "$SOURCE_FW_DIR/.extracted"
-        cd "$SOURCE_FW_DIR" && find system product system_ext -type f -printf '%p %s %T@\n' | LC_ALL=C sort; } | sha256sum | cut -c1-16)"
+        cd "$SOURCE_FW_DIR" && find system product system_ext -type f -printf '%p %s %C@\n' | LC_ALL=C sort; } | sha256sum | cut -c1-16)"
 fi
 
 # TRUST_LIST <partition> <images folder>: the list of stock files known to be in that image.
