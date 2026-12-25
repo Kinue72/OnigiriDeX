@@ -152,8 +152,9 @@ if $BUILD_ROM; then
             f="${REST#* }"
             DECODED="$APKTOOL_DIR/$PARTITION/${f//system\//}"
             mkdir -p "$(dirname "$DECODED")"
-            if [ -f "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY" ]; then
-                { echo "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
+            # Touched now, not when it is copied: another worktree's build may prune meanwhile.
+            if touch -c "$APK_CACHE_DIR/recipe-$RECIPE_KEY" && [ -f "$APK_CACHE_DIR/recipe-$RECIPE_KEY" ]; then
+                { echo "$APK_CACHE_DIR/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
                 CACHED_HITS=$((CACHED_HITS + 1))
             else
                 printf '%s\n' "$RECIPE_KEY" > "$DECODED.recipe"
@@ -164,15 +165,15 @@ if $BUILD_ROM; then
     fi
     LOG "- Recipe cache: $CACHED_HITS unchanged (skipped decode/patch/build), ${#DECODE[@]} to decode"
     if [ "${#DECODE[@]}" -gt 0 ]; then
-        if [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$OUT_DIR/cache/apktool/.decoded-fetched" ]; then
-            mkdir -p "$OUT_DIR/cache/apktool"
-            touch "$OUT_DIR/cache/apktool/.decoded-fetched"
+        if [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$APK_CACHE_DIR/.decoded-fetched" ]; then
+            mkdir -p "$APK_CACHE_DIR"
+            touch "$APK_CACHE_DIR/.decoded-fetched"
             LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-            DECODED_STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+            DECODED_STAGE="$(mktemp -d "$APK_CACHE_DIR/.decoded-stage.XXXXXX")"
             if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$DECODED_STAGE"; then
-                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$APK_CACHE_DIR" {} +
             else
-                touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
+                touch "$APK_CACHE_DIR/.decoded-fetch-failed"
                 LOGW "Could not fetch decoded apktool cache: decoding from scratch."
             fi
             rm -rf "$DECODED_STAGE"
@@ -235,7 +236,7 @@ if $BUILD_ROM; then
     rm -rf "$APKTOOL_DIR-tmp"
     # What apktool.sh keeps of decoded and built files is touched when used: drop what no build
     # has needed for two weeks.
-    find "$OUT_DIR/cache/apktool" -type f -mtime +14 -delete
+    find "$APK_CACHE_DIR" -type f -mtime +14 -delete
     LOG_STEP_OUT
 
     echo -n "$(GET_WORK_DIR_HASH)" > "$WORK_DIR/.completed"

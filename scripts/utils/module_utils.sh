@@ -107,7 +107,7 @@ BUILD_JAVA()
         return 0
     fi
 
-    local CACHE_DIR="$OUT_DIR/cache/apktool"
+    local CACHE_DIR="$APK_CACHE_DIR"
     local JAVA_KEY JAVA_CACHED TARGET_DEX
     mkdir -p "$CACHE_DIR" || return 1
     TARGET_DEX="$APKTOOL_DIR/$PARTITION/${FILE//system\//}/$DEX"
@@ -162,16 +162,16 @@ BUILD_JAVA()
 
 _ENSURE_DECODED_CACHE()
 {
-    local MARKER="$OUT_DIR/cache/apktool/.decoded-fetched" STAGE
+    local MARKER="$APK_CACHE_DIR/.decoded-fetched" STAGE
     [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$MARKER" ] || return 0
-    mkdir -p "$OUT_DIR/cache/apktool"
+    mkdir -p "$APK_CACHE_DIR"
     touch "$MARKER"
     LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-    STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+    STAGE="$(mktemp -d "$APK_CACHE_DIR/.decoded-stage.XXXXXX")"
     if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$STAGE"; then
-        find "$STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+        find "$STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$APK_CACHE_DIR" {} +
     else
-        touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
+        touch "$APK_CACHE_DIR/.decoded-fetch-failed"
         LOGW "Could not fetch decoded apktool cache: decoding from scratch."
     fi
     rm -rf "$STAGE"
@@ -222,9 +222,9 @@ DECODE_APK()
         fi
         if [ -n "$FW_TAG" ] && [ -f "$TOOLS_DIR/apktool/framework/1-$FW_TAG.apk" ]; then
             RECIPE_KEY="$(FRAMEWORK_TAG="$FW_TAG" python3 "$SRC_DIR/scripts/apk_recipe.py" "$1" "$FILE")" || return 1
-            RECIPE_CACHED="$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY"
+            RECIPE_CACHED="$APK_CACHE_DIR/recipe-$RECIPE_KEY"
             mkdir -p "$(dirname "$DECODED")"
-            if [ -f "$RECIPE_CACHED" ]; then
+            if touch -c "$RECIPE_CACHED" && [ -f "$RECIPE_CACHED" ]; then
                 LOG "- Using cached /$1/$FILE (unchanged recipe)"
                 { echo "$RECIPE_CACHED"; sha256sum "$WORK_DIR/$1/$FILE" | cut -d " " -f 1; } > "$DECODED.cached"
                 return 0

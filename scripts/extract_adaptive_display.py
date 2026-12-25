@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import resource
 import shutil
 import stat
@@ -188,7 +189,7 @@ def main():
     parser = argparse.ArgumentParser(description='Extract pinned Android 15 S24 adaptive-colour software without importing its boot or vendor images')
     parser.add_argument('archive', type=Path)
     args = parser.parse_args()
-    output = ROOT / 'out/fw/SM-S921B_XXV/software'
+    output = Path(os.environ.get('FW_DIR', ROOT / 'out/fw')) / 'SM-S921B_XXV/software'
     try:
         extract_software(args.archive, output, ROOT / 'out/tools/bin')
     except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError, subprocess.SubprocessError) as error:
