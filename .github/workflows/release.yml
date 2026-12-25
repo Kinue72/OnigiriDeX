@@ -195,9 +195,11 @@ jobs:
               BUILD=false
             fi
           fi
+          # A tag's OTAs go out before its APs, which a second set of jobs builds (odin_ap). Nobody
+          # waits for half a candidate: its model jobs make both from the images they just built.
           NEED_AP=false
           if [ "$BUILD" = true ]; then
-            if [ "$MODE" != dry-run ] || [ "${{ inputs.include_ap }}" = true ]; then
+            if [ "$MODE" = release ] || { [ "$MODE" = dry-run ] && [ "${{ inputs.include_ap }}" = true ]; }; then
               NEED_AP=true
             fi
           fi
@@ -457,6 +459,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:
+      MODE: ${{ needs.setup.outputs.mode }}
       MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v7
@@ -500,7 +503,8 @@ jobs:
       # container in parallel, starts unpacking the previous release's AP as soon as runtime loads
       # (~12 s), runs make_rom, builds raw partition images with mkfs.erofs --reuse-from + trust
       # list (~5 s instead of minutes), and skips the 8.5 GB Odin AP pack/upload so OTAs ship in
-      # ~2-3 minutes. Full Odin APs attach asynchronously in the odin_ap job below.
+      # ~2-3 minutes. Full Odin APs attach asynchronously in the odin_ap job below. A candidate
+      # packs its AP here instead of building the same ROM again there.
       - name: Fetch caches and build OTA images
         env:
           TOOLS: ${{ needs.setup.outputs.tools }}
@@ -644,7 +648,11 @@ jobs:
             done
           fi
 
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin --images-only' < /dev/null
+          if [ "$MODE" = candidate ]; then
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin' < /dev/null
+          else
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin --images-only' < /dev/null
+          fi
           df -h / out
 
       # Pass the 1 KB per-model image SHA-256 manifest to odin_ap so it proves byte-for-byte
@@ -660,7 +668,8 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away.
+      # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away;
+      # for a candidate also its AP, while the OTAs are made.
       # Shared build-cache writes only run on real pushes/tags (never on dry runs from PR branches).
       - name: OTA and upload
         env:
@@ -711,7 +720,11 @@ jobs:
               CACHE_PIDS+=("$!")
             fi
           fi
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model-ota "$RELEASE_TAG" "$(cat out/.last_ap_path)"'
+          if [ "$MODE" = candidate ]; then
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5'
+          else
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model-ota "$RELEASE_TAG" "$(cat out/.last_ap_path)"'
+          fi
           for PID in "${CACHE_PIDS[@]}"; do
             wait "$PID" || echo "::warning::A build cache upload failed (non-fatal): $(tail -n 3 "$RUNNER_TEMP/cache.log" "$RUNNER_TEMP/vendor-cache.log" "$RUNNER_TEMP/trust-cache.log" 2> /dev/null || true)"
           done
@@ -753,7 +766,7 @@ jobs:
           echo "published=true" >> "$GITHUB_OUTPUT"
 
   # Non-blocking background Odin AP build: runs after publish (so OTAs are already live on phones)
-  # for tag releases, candidates, or dry runs with include_ap=true. Builds each model's full 8.5 GB
+  # for tag releases or dry runs with include_ap=true. Builds each model's full 8.5 GB
   # Odin AP using the exact same build timestamp & base release, verifies 100% byte-for-byte
   # partition/boot hash match against build, and attaches it directly to the release/draft.
   odin_ap:
@@ -940,10 +953,16 @@ jobs:
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --attach-ap "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5' < /dev/null
 
   # Updates release notes with Odin AP flash instructions once all 3 models' APs have attached;
-  # publishes deferred AP-only tag releases; or marks a candidate ready after folding AP state.
+  # publishes deferred AP-only tag releases; or marks a candidate ready, once the checks and every
+  # model passed and its APs are all there.
   finalize_ap:
-    needs: [setup, publish, odin_ap]
-    if: always() && needs.setup.result == 'success' && needs.odin_ap.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') && needs.setup.outputs.build == 'true' && needs.setup.outputs.need_ap == 'true'
+    needs: [setup, check, build, publish, odin_ap]
+    if: >-
+      always() && needs.setup.outputs.build == 'true' &&
+      needs.check.result == 'success' && needs.build.result == 'success' &&
+      (needs.setup.outputs.mode == 'candidate' ||
+      (needs.setup.outputs.need_ap == 'true' && needs.odin_ap.result == 'success' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
