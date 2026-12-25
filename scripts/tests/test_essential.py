@@ -58,6 +58,12 @@ class BootStateTest(unittest.TestCase):
             path.write_text(value)
         return path.read_text() if path.exists() else ''
 
+    def skip_sleeps(self):
+        """Make the script's `sleep` return at once: its loops and retry counts stay real."""
+        stub = self.bin / 'sleep'
+        stub.write_text('#!/bin/sh\nexit 0\n')
+        stub.chmod(0o755)
+
     def prepare(self):
         subprocess.run(['bash', str(self.script), 'prepare'], env=self.env, check=True, capture_output=True)
 
@@ -250,6 +256,7 @@ class BootStateTest(unittest.TestCase):
             stub = self.bin / name
             stub.write_text(body)
             stub.chmod(0o755)
+        self.skip_sleeps()
         self.prepare()
         subprocess.run(['bash', str(self.script), 'tee'], env=self.env, check=True, capture_output=True)
         store = self.root / 'data/adb/tricky_store'
@@ -301,9 +308,7 @@ case "$1" in
 esac
 ''')
         pm.chmod(0o755)
-        # Keep the real monitor loop, but skip wall-clock delays in this manager-sync test.
-        (self.bin / 'sleep').write_text('#!/bin/sh\nexit 0\n')
-        (self.bin / 'sleep').chmod(0o755)
+        self.skip_sleeps()
         for name in ('tee', 'brene'):
             self.prop(f'persist.sys.onigiri.{name}', 'false')
         config = self.root / 'data/misc/hide_my_applist_existing/config.json'
@@ -360,8 +365,7 @@ esac
         pm.write_text('#!/bin/sh\necho "$1" >> "$PROPS/pm.calls"\n/bin/sleep 2\n'
                       'touch "$PROPS/pm.finished"\necho Success\n')
         pm.chmod(0o755)
-        (self.bin / 'sleep').write_text('#!/bin/sh\nexit 0\n')
-        (self.bin / 'sleep').chmod(0o755)
+        self.skip_sleeps()
         subprocess.run(['bash', str(self.script), 'boot-complete'], env=self.env,
                        check=True, capture_output=True, timeout=10)
         self.assertEqual(self.prop('sys.onigiri.hma.state'), 'unavailable')
@@ -415,6 +419,7 @@ esac
         (self.bin / 'logcat').chmod(0o755)
         (self.rom / 'tee/keybox.xml').write_text('rom-key\n')
         (self.rom / 'tee/target.txt').write_text('com.example\n')
+        self.skip_sleeps()
         self.prepare()
         self.prop('sys.onigiri.tee.state', 'ready')
         subprocess.run(['bash', str(self.script), 'tee'], env=self.env, check=True, capture_output=True)
