@@ -23,8 +23,8 @@ BL_TAR=""
 AP_TAR=""
 
 # Next to the output, not in /tmp: that is often RAM, and system alone is 8 GB.
-mkdir -p "$TMP_DIR"
-TMP_DIR="$(mktemp -d "$TMP_DIR/extract_fw.XXXXXX")"
+mkdir -p "$TMP_DIR" || exit 1
+TMP_DIR="$(mktemp -d "$TMP_DIR/extract_fw.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 EXTRACT_AVB_BINARIES()
