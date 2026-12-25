@@ -118,8 +118,8 @@ EXTRACT_OS_PARTITIONS()
 
 # Worktrees share out/fw (buildenv.sh): a second build waits here, then finds it extracted.
 mkdir -p "$FW_DIR"
-exec {LOCK}> "$FW_DIR/.lock"
-flock "$LOCK"
+exec {LOCK}> "$FW_DIR/.lock" || exit 1
+flock "$LOCK" || exit 1
 
 for FIRMWARE in "$SOURCE_FIRMWARE:$SOURCE_FIRMWARE_VERSION" "$TARGET_FIRMWARE:$TARGET_FIRMWARE_VERSION"; do
     REQUIRED_FIRMWARE="${FIRMWARE#*:}"
@@ -131,7 +131,7 @@ for FIRMWARE in "$SOURCE_FIRMWARE:$SOURCE_FIRMWARE_VERSION" "$TARGET_FIRMWARE:$T
 
     if [ -f "$FW_DIR/${MODEL}_${CSC}/.extracted" ]; then
         if [[ "$(cat "$FW_DIR/${MODEL}_${CSC}/.extracted")" != "$REQUIRED_FIRMWARE" ]]; then
-            LOGE "Extracted firmware differs from the pinned version. Preserve or move it before extracting, or \"mkdir out/fw\" to give this worktree its own."
+            LOGE "Extracted firmware differs from the pinned version. Preserve or move it before extracting, or run \"mkdir out/fw\" and source buildenv.sh again to give this worktree its own."
             exit 1
         fi
         if ! $FORCE; then

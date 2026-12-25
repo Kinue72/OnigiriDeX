@@ -153,7 +153,7 @@ if $BUILD_ROM; then
             DECODED="$APKTOOL_DIR/$PARTITION/${f//system\//}"
             mkdir -p "$(dirname "$DECODED")"
             # Touched now, not when it is copied: another worktree's build may prune meanwhile.
-            if touch -c "$APK_CACHE_DIR/recipe-$RECIPE_KEY" && [ -f "$APK_CACHE_DIR/recipe-$RECIPE_KEY" ]; then
+            if touch -c "$APK_CACHE_DIR/recipe-$RECIPE_KEY" && [ -s "$APK_CACHE_DIR/recipe-$RECIPE_KEY" ]; then
                 { echo "$APK_CACHE_DIR/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
                 CACHED_HITS=$((CACHED_HITS + 1))
             else
@@ -207,7 +207,11 @@ if $BUILD_ROM; then
         [[ "$PARTITION" != "system" ]] || FILE="system/$FILE"
         { read -r CACHED_FILE; read -r EXPECTED_SUM; } < "$MARKER"
         rm -f "$MARKER"
-        [ -f "$CACHED_FILE" ] || continue
+        # Its patches were skipped, so without the cached file the stock one would ship.
+        if [ ! -s "$CACHED_FILE" ]; then
+            LOGE "The cached /$PARTITION/$FILE is gone: run make_rom again."
+            exit 1
+        fi
         INPUT_FILE="$WORK_DIR/$PARTITION/$FILE"
         if [ ! -f "$INPUT_FILE" ] || [ "$(sha256sum "$INPUT_FILE" | cut -d " " -f 1)" != "$EXPECTED_SUM" ]; then
             LOGE "Stock file changed while cached marker was active: /$PARTITION/$FILE"

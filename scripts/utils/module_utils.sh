@@ -224,7 +224,7 @@ DECODE_APK()
             RECIPE_KEY="$(FRAMEWORK_TAG="$FW_TAG" python3 "$SRC_DIR/scripts/apk_recipe.py" "$1" "$FILE")" || return 1
             RECIPE_CACHED="$APK_CACHE_DIR/recipe-$RECIPE_KEY"
             mkdir -p "$(dirname "$DECODED")"
-            if touch -c "$RECIPE_CACHED" && [ -f "$RECIPE_CACHED" ]; then
+            if touch -c "$RECIPE_CACHED" && [ -s "$RECIPE_CACHED" ]; then
                 LOG "- Using cached /$1/$FILE (unchanged recipe)"
                 { echo "$RECIPE_CACHED"; sha256sum "$WORK_DIR/$1/$FILE" | cut -d " " -f 1; } > "$DECODED.cached"
                 return 0

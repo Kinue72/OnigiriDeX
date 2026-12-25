@@ -8,7 +8,7 @@ KERNEL_DIR="$SRC_DIR/external/kernel"
 BUILD="$KERNEL_DIR/out/oneui/b5q/msm-kalama-kalama-gki-ksu"
 # Every Flip5 model shares this kernel; it is repacked from the B's stock images (the N's base
 # device trees and boot config are the same).
-STOCK="$SRC_DIR/out/fw/SM-F731B_XXV/kernel"
+STOCK="${FW_DIR:-$SRC_DIR/out/fw}/SM-F731B_XXV/kernel"
 OUTPUT="$SRC_DIR/out/target/b5q/kernel"
 
 python3 - "$BUILD" "$BIN" "$KERNEL_DIR/custom_defconfigs/susfs_defconfig" "$KERNEL_RELEASE" <<'PY'

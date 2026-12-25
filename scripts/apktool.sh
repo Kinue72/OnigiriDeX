@@ -84,7 +84,6 @@ BUILD()
         RECIPE_CACHED="$CACHE_DIR/recipe-$(cat "$OUTPUT_PATH.recipe")"
         { cp --reflink=auto "$INPUT_FILE" "$RECIPE_CACHED.$$" && mv -f "$RECIPE_CACHED.$$" "$RECIPE_CACHED"; } ||
             rm -f "$RECIPE_CACHED.$$"
-        touch "$RECIPE_CACHED" 2> /dev/null || true
         rm -f "$OUTPUT_PATH.recipe"
     fi
 
