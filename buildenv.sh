@@ -51,7 +51,7 @@ onigiri()
             "$SRC_DIR/scripts/$CMD.sh" "$@" |& tee "$OUT_DIR/target/b5q/$CMD-$(date +%Y%m%d_%H%M%S).log"
         )
     else
-        echo "Commands: extract_fw, build_dependencies, build_kernel, make_rom, build_odin, make_ota, release, apktool" >&2
+        echo "Commands: extract_fw, build_dependencies, build_kernel, make_rom, live_push, build_odin, make_ota, release, apktool" >&2
         return 1
     fi
 }
