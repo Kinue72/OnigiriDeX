@@ -68,6 +68,41 @@ fi
 
 SOURCE_FW_DIR="$FW_DIR/${SOURCE_FIRMWARE/\//_}"
 
+# CI sets both (release.yml). A local build names the stock files by their version, sizes and
+# change times (which cp -p can't put back), so an out/fw that was edited or extracted again
+# doesn't match older trust lists.
+LOCAL_TRUST=false
+if [ -z "${ONIGIRI_FWHASH:-}" ]; then
+    LOCAL_TRUST=true
+    ONIGIRI_EROFS_TRUST_DIR="$OUT_DIR/cache/erofs-trust"
+    ONIGIRI_FWHASH="$({ cat "$SOURCE_FW_DIR/.extracted"
+        cd "$SOURCE_FW_DIR" && find system product system_ext -type f -printf '%p %s %C@\n' | LC_ALL=C sort; } | sha256sum | cut -c1-16)"
+fi
+
+# TRUST_LIST <partition> <images folder>: the list of stock files known to be in that image.
+TRUST_LIST()
+{
+    echo "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$({ echo "$ONIGIRI_FWHASH"; cat "$2/$1.img.blocks"; } | sha256sum | cut -c1-16).txt"
+}
+
+# RECORD_TRUST <images folder>: the images just built hold the work dir's files, so each one that
+# still shares its blocks with the stock file is the stock file. The next build takes those from
+# the image without compressing or reading them.
+RECORD_TRUST()
+{
+    local PARTITION LIST
+    $LOCAL_TRUST && $HAS_TRUST || return 0
+    mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
+    find "$ONIGIRI_EROFS_TRUST_DIR" -type f -mtime +14 -delete
+    for PARTITION in system product system_ext; do
+        LIST="$(TRUST_LIST "$PARTITION" "$1")"
+        find "$WORK_DIR/$PARTITION" -type f -printf '%P\n' > "$STAGE/$PARTITION.files"
+        python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$SOURCE_FW_DIR/$PARTITION" "$WORK_DIR/$PARTITION" \
+            "$STAGE/$PARTITION.files" "$LIST.new" > /dev/null
+        mv "$LIST.new" "$LIST"
+    done
+}
+
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
     if [ "$PARTITION" = vendor ] && [ -n "${ONIGIRI_CACHED_VENDOR_IMG:-}" ] && [ -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
         LOG "- Using cached Flip5 Odin partition vendor"
@@ -91,8 +126,7 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
                         TRUST_FW_DIR="$SOURCE_FW_DIR/$PARTITION"
                         if [ -d "$TRUST_FW_DIR" ]; then
                             mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
-                            TRUST_KEY="$({ echo "$ONIGIRI_FWHASH"; cat "$REUSE_DIR/$PARTITION.img.blocks"; } | sha256sum | cut -c1-16)"
-                            TRUST_CACHE="$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TRUST_KEY.txt"
+                            TRUST_CACHE="$(TRUST_LIST "$PARTITION" "$REUSE_DIR")"
                             if [ -f "$TRUST_CACHE" ]; then
                                 TRUST_STATS="$(python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$TRUST_FW_DIR" "$WORK_DIR/$PARTITION" "$TRUST_CACHE" "$STAGE/$PARTITION.trust")"
                                 LOG "- EROFS trust list ($PARTITION): $TRUST_STATS untouched stock files"
@@ -218,5 +252,6 @@ for IMAGE in boot init_boot vendor_boot dtbo vbmeta recovery; do
     cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
 done
 mv "$STAGE/package.md5" "$IMAGES/"
+RECORD_TRUST "$IMAGES"
 
 LOG "- Odin AP package created: $OUTPUT"

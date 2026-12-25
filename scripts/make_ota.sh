@@ -13,8 +13,8 @@
 # build_odin.sh leaves those of the AP it built, and --unpack makes them for another one: from
 # the file, or from standard input when there is no such file, so a download doesn't have to be
 # kept (scripts/release.sh --previous, while the new AP is still building). An AP whose images
-# are there doesn't have to be: only its name is used then. The images are used once, and only
-# for the AP whose checksum they were saved with.
+# are there doesn't have to be: only its name is used then. The images are used only for the AP
+# whose checksum they were saved with; the installed AP's are removed at the end.
 
 set -eo pipefail
 
@@ -160,5 +160,6 @@ ONIGIRI_IDENTICAL_PARTITIONS="$IDENTICAL_PARTITIONS" \
         tail -n 40 "$WORK/ota.log" >&2
         exit 1
     }
-rm -rf "$OUT_DIR/images/$(basename "$SOURCE")" "$OUT_DIR/images/$(basename "$TARGET")"
+# The new AP's images stay for the next build_odin, which takes unchanged files from them.
+rm -rf "$OUT_DIR/images/$(basename "$SOURCE")"
 echo "- OTA package created: $OUTPUT ($(du -h "$OUTPUT" | cut -f 1))"
