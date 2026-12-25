@@ -15,7 +15,9 @@ EXTRACT_EROFS_PARTITION()
         exit 1
     fi
 
-    STAGE="$(mktemp -d)" || exit 1
+    # On the output's own disk: the partition moves into place by renaming it.
+    mkdir -p "$OUTPUT" || exit 1
+    STAGE="$(mktemp -d "$OUTPUT/.extract-$PARTITION.XXXXXX")" || exit 1
     trap 'rm -rf "$STAGE"' EXIT
     if ! extract.erofs -i "$IMAGE" -x -o "$STAGE" -T"$(nproc)"; then
         LOGE "Failed to extract EROFS partition: $PARTITION"
@@ -36,7 +38,6 @@ EXTRACT_EROFS_PARTITION()
     sort -u -o "$FS_CONFIG" "$FS_CONFIG" || exit 1
     sort -u -o "$FILE_CONTEXTS" "$FILE_CONTEXTS" || exit 1
 
-    mkdir -p "$OUTPUT" || exit 1
     mv -T "$STAGE/$PARTITION" "$OUTPUT/$PARTITION" || exit 1
     mv "$FS_CONFIG" "$OUTPUT/fs_config-$PARTITION" || exit 1
     mv "$FILE_CONTEXTS" "$OUTPUT/file_context-$PARTITION" || exit 1

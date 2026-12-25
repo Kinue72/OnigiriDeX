@@ -16,7 +16,7 @@ cmake -B build -DODIN4_BUILD_GUI=OFF && cmake --build build
 
 On macOS, remove Linux-only link flags (`-static-libgcc`, `-static-libstdc++`, `-z relro`, `-z now`, `-pie`) from `CMakeLists.txt`, unlock the Mac for USB accessory approval, and run with `sudo`.
 
-Keep ~9 GB free in `/tmp`. Packages up to `2026.10.20` are not shaped for `odin4` (corrupt `super` / `liblp: invalid geometry magic` boot-loop): flash a later release.
+`odin4` unpacks each image into a temporary file first, ~9 GB in all. Where `/tmp` is RAM (Debian 13, Arch, Fedora), point it at a disk: `sudo env TMPDIR=/var/tmp ./build/odin4 ...`. Packages up to `2026.10.20` are not shaped for `odin4` (corrupt `super` / `liblp: invalid geometry magic` boot-loop): flash a later release.
 
 Boot Download Mode with `adb reboot download` (or turn the phone off, hold both volume keys while plugging in USB, then press Volume Up), confirm the phone is listed with `sudo ./build/odin4 -l`, then run **one** of the commands below:
 
