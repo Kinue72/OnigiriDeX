@@ -105,6 +105,10 @@ GET_CMAKE_FLAGS()
     FLAGS+="-DCMAKE_SYSTEM_NAME=\"$(uname -s)\" "
     FLAGS+="-DCMAKE_SYSTEM_PROCESSOR=\"$(uname -m)\" "
     FLAGS+="-DCMAKE_BUILD_TYPE=\"Release\" "
+    # Without the checkout's path in them, zipalign is the same in every worktree: the APK cache
+    # goes by its hash.
+    FLAGS+="-DCMAKE_C_FLAGS=\"-ffile-prefix-map=$SRC_DIR=.\" "
+    FLAGS+="-DCMAKE_CXX_FLAGS=\"-ffile-prefix-map=$SRC_DIR=.\" "
     if type ccache &> /dev/null; then
         FLAGS+="-DCMAKE_C_COMPILER_LAUNCHER=\"ccache\" "
         FLAGS+="-DCMAKE_CXX_COMPILER_LAUNCHER=\"ccache\" "
@@ -214,7 +218,7 @@ if $ANDROID_TOOLS; then
     ANDROID_TOOLS_CMDS=(
         "cmake -B \"build\" $(GET_CMAKE_FLAGS) -DANDROID_TOOLS_PATCH_VENDOR=OFF -DANDROID_TOOLS_USE_BUNDLED_LIBUSB=ON"
         "make -C \"build\" -j\"$(nproc)\""
-        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -a {} \"$TOOLS_DIR/bin\" \;"
+        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -at \"$TOOLS_DIR/bin\" {} +"
         "cp -a \"vendor/avb/avbtool.py\" \"$TOOLS_DIR/bin/avbtool\""
         "cp -a \"vendor/mkbootimg/mkbootimg.py\" \"$TOOLS_DIR/bin/mkbootimg\""
         "cp -a \"vendor/mkbootimg/repack_bootimg.py\" \"$TOOLS_DIR/bin/repack_bootimg\""
@@ -239,7 +243,7 @@ if $EROFS_UTILS; then
     EROFS_UTILS_CMDS=(
         "cmake -S \"build/cmake\" -B \"out\" $(GET_CMAKE_FLAGS) -DRUN_ON_WSL=\"$(IS_WSL)\" -DENABLE_FULL_LTO=\"ON\" -DMAX_BLOCK_SIZE=\"4096\""
         "make -C \"out\" -j\"$(nproc)\""
-        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -a {} \"$TOOLS_DIR/bin\" \;"
+        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -at \"$TOOLS_DIR/bin\" {} +"
     )
 
     BUILD "erofs-utils" "$SRC_DIR/external/erofs-utils" "${EROFS_UTILS_CMDS[@]}" || exit 1
