@@ -165,7 +165,9 @@ if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
 fi
 
 # Record exact SHA-256 of every partition and boot image in parallel so async Odin AP builds can
-# prove 100% byte-for-byte identity with the images used to generate the OTA.
+# prove 100% byte-for-byte identity with the images used to generate the OTA. Only CI's two jobs
+# compare them: a local AP is checked against the images by odin_package.py anyway.
+if $IMAGES_ONLY || [ -n "${ONIGIRI_VERIFY_IMAGE_HASHES:-}" ]; then
 python3 - "$STAGE" "$WORK_DIR/kernel" "$STAGE/image-hashes.sha256" << 'PY'
 import concurrent.futures
 import hashlib
@@ -188,6 +190,7 @@ with concurrent.futures.ThreadPoolExecutor(min(len(items), os.cpu_count() or 4))
     lines = list(pool.map(digest, items))
 out.write_text("".join(lines))
 PY
+fi
 
 if [ -n "${ONIGIRI_VERIFY_IMAGE_HASHES:-}" ]; then
     if [ ! -f "$ONIGIRI_VERIFY_IMAGE_HASHES" ]; then
