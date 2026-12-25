@@ -12,6 +12,10 @@ BUILD()
 
     LOG "- Building $NAME..."
 
+    # Not checked out yet, or still at the commit an older checkout pinned.
+    if [ "$(git -C "$DIR" rev-parse HEAD)" != "$(git -C "$SRC_DIR" rev-parse ":external/$NAME")" ]; then
+        git -C "$SRC_DIR" submodule update --init --recursive --depth 1 "$DIR" || exit 1
+    fi
     cd "$DIR" || exit 1
     source "$SRC_DIR/scripts/utils/source_patches.sh" || exit 1
     trap 'status=$?; restore_source_patches || status=1; exit "$status"' EXIT
@@ -53,9 +57,34 @@ BUILD()
         fi
     done
     cd "$PDR"
+    TOOL_STAMP "$NAME" > "$TOOLS_DIR/.$NAME.stamp" || exit 1
 
     return 0
 )
+
+# Bump when the build commands below change what they produce.
+TOOLS_VERSION=1
+
+# TOOL_STAMP <name>: a hash of what a tool is built from, its submodule's commit and our patches.
+TOOL_STAMP()
+(
+    set -o pipefail
+    {
+        echo "$TOOLS_VERSION"
+        git -C "$SRC_DIR" rev-parse ":external/$1" || exit 1
+        [ ! -d "$SRC_DIR/external/patches/$1" ] ||
+            find "$SRC_DIR/external/patches/$1" -type f -name '*.patch' -print0 | LC_ALL=C sort -z | xargs -0 cat || exit 1
+    } | sha256sum | cut -c1-16
+)
+
+# TOOL_IS_CURRENT <name> <executable>...: they are all there, built from today's sources.
+TOOL_IS_CURRENT()
+{
+    local NAME="$1" STAMP
+    shift
+    CHECK_TOOLS "$@" && STAMP="$(TOOL_STAMP "$NAME")" &&
+        [ "$(cat "$TOOLS_DIR/.$NAME.stamp" 2> /dev/null)" = "$STAMP" ]
+}
 
 CHECK_TOOLS()
 {
@@ -76,6 +105,10 @@ GET_CMAKE_FLAGS()
     FLAGS+="-DCMAKE_SYSTEM_NAME=\"$(uname -s)\" "
     FLAGS+="-DCMAKE_SYSTEM_PROCESSOR=\"$(uname -m)\" "
     FLAGS+="-DCMAKE_BUILD_TYPE=\"Release\" "
+    # Without the checkout's path in them, zipalign is the same in every worktree: the APK cache
+    # goes by its hash.
+    FLAGS+="-DCMAKE_C_FLAGS=\"-ffile-prefix-map=$SRC_DIR=.\" "
+    FLAGS+="-DCMAKE_CXX_FLAGS=\"-ffile-prefix-map=$SRC_DIR=.\" "
     if type ccache &> /dev/null; then
         FLAGS+="-DCMAKE_C_COMPILER_LAUNCHER=\"ccache\" "
         FLAGS+="-DCMAKE_CXX_COMPILER_LAUNCHER=\"ccache\" "
@@ -115,19 +148,19 @@ ANDROID_TOOLS_EXEC=(
     "lpunpack" "make_f2fs" "mkbootfs" "mkbootimg" "mkdtboimg"
     "mke2fs.android" "repack_bootimg" "simg2img" "sload_f2fs" "unpack_bootimg" "zipalign"
 )
-CHECK_TOOLS "${ANDROID_TOOLS_EXEC[@]}" && ANDROID_TOOLS=false
+TOOL_IS_CURRENT android-tools "${ANDROID_TOOLS_EXEC[@]}" && ANDROID_TOOLS=false
 APKTOOL_EXEC=(
     "apktool" "apktool.jar"
 )
-CHECK_TOOLS "${APKTOOL_EXEC[@]}" && APKTOOL=false
+TOOL_IS_CURRENT apktool "${APKTOOL_EXEC[@]}" && APKTOOL=false
 EROFS_UTILS_EXEC=(
     "dump.erofs" "extract.erofs" "fsck.erofs" "fuse.erofs" "mkfs.erofs"
 )
-CHECK_TOOLS "${EROFS_UTILS_EXEC[@]}" && EROFS_UTILS=false
+TOOL_IS_CURRENT erofs-utils "${EROFS_UTILS_EXEC[@]}" && EROFS_UTILS=false
 SIGNAPK_EXEC=(
     "signapk" "signapk.jar"
 )
-CHECK_TOOLS "${SIGNAPK_EXEC[@]}" && SIGNAPK=false
+TOOL_IS_CURRENT signapk "${SIGNAPK_EXEC[@]}" && SIGNAPK=false
 CHECK_TOOLS magiskboot busybox r8.jar android.jar && DOWNLOADS=false
 
 if [[ "$1" == "--check-tools" ]]; then
@@ -185,7 +218,7 @@ if $ANDROID_TOOLS; then
     ANDROID_TOOLS_CMDS=(
         "cmake -B \"build\" $(GET_CMAKE_FLAGS) -DANDROID_TOOLS_PATCH_VENDOR=OFF -DANDROID_TOOLS_USE_BUNDLED_LIBUSB=ON"
         "make -C \"build\" -j\"$(nproc)\""
-        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -a {} \"$TOOLS_DIR/bin\" \;"
+        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -aft \"$TOOLS_DIR/bin\" {} +"
         "cp -a \"vendor/avb/avbtool.py\" \"$TOOLS_DIR/bin/avbtool\""
         "cp -a \"vendor/mkbootimg/mkbootimg.py\" \"$TOOLS_DIR/bin/mkbootimg\""
         "cp -a \"vendor/mkbootimg/repack_bootimg.py\" \"$TOOLS_DIR/bin/repack_bootimg\""
@@ -199,7 +232,7 @@ if $ANDROID_TOOLS; then
 fi
 if $APKTOOL; then
     APKTOOL_CMDS=(
-        "./gradlew build shadowJar"
+        "./gradlew --no-daemon shadowJar"
         "cp -a \"scripts/linux/apktool\" \"$TOOLS_DIR/bin\""
         "cp -a \"brut.apktool/apktool-cli/build/libs/apktool-cli.jar\" \"$TOOLS_DIR/bin/apktool.jar\""
     )
@@ -210,14 +243,14 @@ if $EROFS_UTILS; then
     EROFS_UTILS_CMDS=(
         "cmake -S \"build/cmake\" -B \"out\" $(GET_CMAKE_FLAGS) -DRUN_ON_WSL=\"$(IS_WSL)\" -DENABLE_FULL_LTO=\"ON\" -DMAX_BLOCK_SIZE=\"4096\""
         "make -C \"out\" -j\"$(nproc)\""
-        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -a {} \"$TOOLS_DIR/bin\" \;"
+        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -aft \"$TOOLS_DIR/bin\" {} +"
     )
 
     BUILD "erofs-utils" "$SRC_DIR/external/erofs-utils" "${EROFS_UTILS_CMDS[@]}" || exit 1
 fi
 if $SIGNAPK; then
     SIGNAPK_CMDS=(
-        "./gradlew build"
+        "./gradlew --no-daemon shadowJar"
         "cp -a \"scripts/linux/signapk\" \"$TOOLS_DIR/bin\""
         "cp -a \"signapk/build/libs/signapk-all.jar\" \"$TOOLS_DIR/bin/signapk.jar\""
     )
