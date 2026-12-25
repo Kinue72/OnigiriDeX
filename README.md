@@ -59,6 +59,7 @@ For `SM-F731N` or `SM-F7310`, import its firmware and run `source ./buildenv.sh 
   gh release create firmware --repo Kinue72/OnigiriDeX --draft --title "Firmware for CI (never publish)" \
     --notes "Pre-extracted pinned Samsung firmware for .github/workflows/release.yml." out/tmp/fw/onigiri-fw*.tar.zst.*
   ```
+- **Checks**: `scripts/check.py` runs what CI checks on every pull request, all at once (`-v` lists them, a word filters them: `scripts/check.py essential`).
 - **Releasing & dry runs**: Push a release tag (anything except `candidate-*`, `dry-run-*`, `firmware`, `build-cache`) to publish via `.github/workflows/release.yml`, or trigger **Actions → Release → Run workflow** manually for a dry run.
 - **PR titles**: Write PR titles for phone users (`feat` → New, `fix`/`perf` → Fixed in Software update).
 
