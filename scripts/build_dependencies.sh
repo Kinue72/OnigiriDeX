@@ -218,7 +218,7 @@ if $ANDROID_TOOLS; then
     ANDROID_TOOLS_CMDS=(
         "cmake -B \"build\" $(GET_CMAKE_FLAGS) -DANDROID_TOOLS_PATCH_VENDOR=OFF -DANDROID_TOOLS_USE_BUNDLED_LIBUSB=ON"
         "make -C \"build\" -j\"$(nproc)\""
-        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -at \"$TOOLS_DIR/bin\" {} +"
+        "find \"build/vendor\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -aft \"$TOOLS_DIR/bin\" {} +"
         "cp -a \"vendor/avb/avbtool.py\" \"$TOOLS_DIR/bin/avbtool\""
         "cp -a \"vendor/mkbootimg/mkbootimg.py\" \"$TOOLS_DIR/bin/mkbootimg\""
         "cp -a \"vendor/mkbootimg/repack_bootimg.py\" \"$TOOLS_DIR/bin/repack_bootimg\""
@@ -243,7 +243,7 @@ if $EROFS_UTILS; then
     EROFS_UTILS_CMDS=(
         "cmake -S \"build/cmake\" -B \"out\" $(GET_CMAKE_FLAGS) -DRUN_ON_WSL=\"$(IS_WSL)\" -DENABLE_FULL_LTO=\"ON\" -DMAX_BLOCK_SIZE=\"4096\""
         "make -C \"out\" -j\"$(nproc)\""
-        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -at \"$TOOLS_DIR/bin\" {} +"
+        "find \"out/erofs-tools\" -maxdepth 1 -type f -exec test -x {} \; -exec cp -aft \"$TOOLS_DIR/bin\" {} +"
     )
 
     BUILD "erofs-utils" "$SRC_DIR/external/erofs-utils" "${EROFS_UTILS_CMDS[@]}" || exit 1
