@@ -2,7 +2,6 @@ package moe.foss.onigiri.settings;
 
 import android.content.Context;
 import android.os.SemSystemProperties;
-import android.widget.SeekBar;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceScreen;
 import com.android.settings.core.SliderPreferenceController;
@@ -12,16 +11,14 @@ import com.android.settings.widget.SeekBarPreference;
  * The space DeX zones leave around every window, in pixels: persist.sys.onigiri.dex_zone_gap,
  * read by OnigiriZones in SystemUI and system_server (8 when unset). The row
  * (onigiri_zone_gap_seekbar) shows the value and a picture that follow the slider as it is
- * dragged; the prop is written once, when the drag ends.
+ * dragged.
  */
-public class DexZoneGapPreferenceController extends SliderPreferenceController
-        implements SeekBar.OnSeekBarChangeListener {
+public class DexZoneGapPreferenceController extends SliderPreferenceController {
     private static final String PROP = "persist.sys.onigiri.dex_zone_gap";
     private static final int DEFAULT = 8;
     private static final int MAX = 32;
 
     private DexZoneGapDemo mDemo;
-    private boolean mDragging;
 
     public DexZoneGapPreferenceController(Context context, String key) {
         super(context, key);
@@ -52,7 +49,6 @@ public class DexZoneGapPreferenceController extends SliderPreferenceController
             // The row layout puts the icon above the slider.
             slider.setIcon(mDemo);
             slider.mContinuousUpdates = true;
-            slider.mOnSeekBarChangeListener = this;
         }
     }
 
@@ -68,9 +64,7 @@ public class DexZoneGapPreferenceController extends SliderPreferenceController
 
     @Override
     public boolean setSliderPosition(int position) {
-        if (!mDragging) {
-            SemSystemProperties.set(PROP, String.valueOf(position));
-        }
+        SemSystemProperties.set(PROP, String.valueOf(position));
         return true;
     }
 
@@ -91,20 +85,5 @@ public class DexZoneGapPreferenceController extends SliderPreferenceController
         if (mDemo != null) {
             mDemo.setGap(gap);
         }
-    }
-
-    @Override
-    public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-    }
-
-    @Override
-    public void onStartTrackingTouch(SeekBar seekBar) {
-        mDragging = true;
-    }
-
-    @Override
-    public void onStopTrackingTouch(SeekBar seekBar) {
-        mDragging = false;
-        setSliderPosition(seekBar.getProgress());
     }
 }
