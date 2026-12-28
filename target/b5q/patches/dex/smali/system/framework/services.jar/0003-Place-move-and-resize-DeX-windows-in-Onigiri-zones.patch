@@ -1,24 +1,34 @@
 From: Onigiri
 Subject: [PATCH] Place, move and resize DeX windows in Onigiri zones
 
-diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManager.smali b/smali_classes2/com/android/server/policy/PhoneWindowManager.smali
-index ec0dd9a..b5ebb3e 100644
---- a/smali_classes2/com/android/server/policy/PhoneWindowManager.smali
-+++ b/smali_classes2/com/android/server/policy/PhoneWindowManager.smali
-@@ -13743,6 +13743,13 @@
+diff --git a/smali/com/android/server/input/InputManagerService.smali b/smali/com/android/server/input/InputManagerService.smali
+--- a/smali/com/android/server/input/InputManagerService.smali
++++ b/smali/com/android/server/input/InputManagerService.smali
+@@ -15686,6 +15686,24 @@
+     return-wide v8
  
-     move-object/from16 v0, p2
- 
-+    iget-object v3, v1, Lcom/android/server/policy/PhoneWindowManager;->mWindowManagerFuncs:Lcom/android/server/wm/WindowManagerService;
-+    invoke-static {v3, v2, v0}, Lcom/android/server/wm/OnigiriZoneController;->intercept(Lcom/android/server/wm/WindowManagerService;Landroid/view/KeyEvent;Landroid/os/IBinder;)Z
-+    move-result v3
-+    if-eqz v3, :stock_key
-+    return v3
+     :cond_6
++    # Onigiri: DeX zone shortcuts, ahead of the system gestures, which take Meta+Right first.
++    iget-object v4, v2, Lcom/android/server/input/KeyGestureController;->mWindowManagerCallbacks:Lcom/android/server/input/InputManagerService$WindowManagerCallbacks;
 +
-+    :stock_key
-     invoke-virtual {v2}, Landroid/view/KeyEvent;->getKeyCode()I
++    check-cast v4, Lcom/android/server/wm/InputManagerCallback;
++
++    iget-object v4, v4, Lcom/android/server/wm/InputManagerCallback;->mService:Lcom/android/server/wm/WindowManagerService;
++
++    invoke-static {v4, v1, v0}, Lcom/android/server/wm/OnigiriZoneController;->intercept(Lcom/android/server/wm/WindowManagerService;Landroid/view/KeyEvent;Landroid/os/IBinder;)Z
++
++    move-result v4
++
++    if-eqz v4, :onigiri_system_gestures
++
++    const-wide/16 v0, -0x1
++
++    return-wide v0
++
++    :onigiri_system_gestures
+     iget-object v4, v2, Lcom/android/server/input/KeyGestureController;->mInterceptStages:Ljava/util/Map;
  
-     move-result v3
+     invoke-static {v5}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 diff --git a/smali_classes2/com/android/server/wm/LaunchParamsController.smali b/smali_classes2/com/android/server/wm/LaunchParamsController.smali
 index 8a278fe..2245128 100644
 --- a/smali_classes2/com/android/server/wm/LaunchParamsController.smali

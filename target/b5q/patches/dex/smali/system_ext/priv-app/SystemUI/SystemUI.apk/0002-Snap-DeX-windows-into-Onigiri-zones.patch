@@ -1,24 +1,49 @@
 From: Onigiri
 Subject: [PATCH] Snap DeX windows into Onigiri zones
 
+diff --git a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController$onDragPositioningEnd$2.smali b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController$onDragPositioningEnd$2.smali
+index a4010de..87d97f8 100644
+--- a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController$onDragPositioningEnd$2.smali
++++ b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController$onDragPositioningEnd$2.smali
+@@ -62,7 +62,7 @@
+ 
+     check-cast v1, Ljava/util/Map;
+ 
+-    if-eqz v1, :cond_0
++    if-eqz v1, :onigiri_place
+ 
+     invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+@@ -74,7 +74,7 @@
+ 
+     const/4 v2, 0x1
+ 
+-    if-ne v1, v2, :cond_0
++    :onigiri_place
+ 
+     iget-object v1, p0, Lcom/android/wm/shell/desktopmode/DesktopTasksController$onDragPositioningEnd$2;->$taskSurface:Landroid/view/SurfaceControl;
+ 
 diff --git a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
 index f005751..e2ec0ee 100644
 --- a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
 +++ b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
-@@ -17012,6 +17012,12 @@
+@@ -17012,6 +17012,15 @@
  
      move-result-object v8
  
-+    invoke-static {v12, v4}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->finish(ILandroid/graphics/Rect;)Z
++    iget-object v9, v0, Lcom/android/wm/shell/desktopmode/DesktopTasksController;->displayController:Lcom/android/wm/shell/common/DisplayController;
++    invoke-static {v9, v12, v2, v4}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->finish(Lcom/android/wm/shell/common/DisplayController;ILandroid/graphics/PointF;Landroid/graphics/Rect;)Z
 +    move-result v9
 +    if-eqz v9, :stock_end
++    const-string v8, "onigiri_zone"
++    invoke-interface {v7, v8}, Lcom/android/wm/shell/windowdecor/TaskPositioner;->cancelTaskMotion(Ljava/lang/String;)V
 +    sget-object v8, Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;->NO_INDICATOR:Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;
 +
 +    :stock_end
      invoke-virtual {v11, v12, v8}, Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator;->updateIndicatorWithType(ILcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;)V
  
      iget-object v9, v0, Lcom/android/wm/shell/desktopmode/DesktopTasksController;->dragHintToFullscreenManager:Lcom/android/wm/shell/common/DragHintToFullscreenManager;
-@@ -17923,6 +17929,13 @@
+@@ -17923,6 +17932,13 @@
  
      move-result-object v4
  
@@ -32,7 +57,7 @@ index f005751..e2ec0ee 100644
      invoke-virtual {v4}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
  
      sget-object v5, Lcom/android/wm/shell/desktopmode/DesktopTasksController$WhenMappings;->$EnumSwitchMapping$4:[I
-@@ -18803,6 +18816,8 @@
+@@ -18803,6 +18819,8 @@
  .method public final releaseVisualIndicator()V
      .locals 4
  
