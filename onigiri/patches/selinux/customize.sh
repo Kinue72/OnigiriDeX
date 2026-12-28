@@ -5,6 +5,12 @@
 # - DO NOT add add any parenthesis or statements (eg. "fabriccrypto" and NOT "expanttypeattribute ... (fabriccrypto)")
 # - DO NOT add unnecessary types or remove the existing ones unless they aren't necessary anymore for all devices
 
+# One UI 8.0 additions
+ENTRIES+="
+heatmap_default
+heatmap_default_exec
+"
+
 # One UI 7.0 additions
 ENTRIES+="
 attiqi_app
@@ -62,3 +68,10 @@ for e in $ENTRIES; do
         fi
     fi
 done
+
+# One UI 9 labels this folder itself and lets every domain read it. The Android 13 vendor policy gives
+# it another label, and init cannot compile a policy that labels one path twice.
+if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ] && \
+     grep -q '^(genfscon sysfs "/bus/usb/devices" ' "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"; then
+    sed -i '\|^(genfscon sysfs "/bus/usb/devices" |d' "$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
+fi
