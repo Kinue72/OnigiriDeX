@@ -1,8 +1,8 @@
 Subject: [PATCH] Keep the primary cover status bar in native app layouts
 
-diff --git a/smali_classes2/com/android/settings/Utils.smali b/smali_classes2/com/android/settings/Utils.smali
---- a/smali_classes2/com/android/settings/Utils.smali
-+++ b/smali_classes2/com/android/settings/Utils.smali
+diff --git a/smali/com/android/settings/Utils.smali b/smali/com/android/settings/Utils.smali
+--- a/smali/com/android/settings/Utils.smali
++++ b/smali/com/android/settings/Utils.smali
 @@ -141,7 +141,7 @@
  .end method
  
