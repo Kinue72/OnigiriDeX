@@ -56,8 +56,8 @@ index be8f9e3..dd732af 100644
 +    iget v0, p0, Lcom/sec/android/sdhms/settings/k;->onigiriCoolerState:I
 +    if-lez v0, :onigiri_floors_done
 +    const-string v0, "OnigiriOverclocking"
-+    const-string v1, "Loaded High performance profile"
-+    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
++    const-string p2, "Loaded High performance profile"
++    invoke-static {v0, p2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 +    invoke-static {}, Lcom/sec/android/sdhms/settings/k;->onigiriRaiseFloors()V
 +    :onigiri_floors_done
      const/4 p2, 0x0
