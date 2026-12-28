@@ -251,7 +251,8 @@ jobs:
               scripts/internal/apply_modules.sh scripts/utils/module_utils.sh \
               scripts/utils/common_utils.sh \
               onigiri/configs/firmware.json onigiri/debloat.sh \
-              onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
+              onigiri/patches/debloat/customize.sh onigiri/patches/selinux/customize.sh \
+              onigiri/mods/eureka/customize.sh \
               onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
               target/b5q/patches/cover_display/native/patch_camera_hal.py \
               target/b5q/patches/dex/customize.sh \
