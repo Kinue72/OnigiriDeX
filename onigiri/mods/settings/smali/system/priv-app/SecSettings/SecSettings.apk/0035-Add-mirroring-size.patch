@@ -1,0 +1,57 @@
+From: Onigiri
+Subject: [PATCH] Add a Mirroring size list
+
+MirrorSizePreferenceController (java/SecSettings) stores small, medium or large in
+persist.sys.onigiri.mirror_size (medium when unset). onigiri-mirror scales a fitted mirror by it.
+
+diff --git a/res/values/arrays.xml b/res/values/arrays.xml
+index 9cc0700..bbfd0c5 100644
+--- a/res/values/arrays.xml
++++ b/res/values/arrays.xml
+@@ -4059,4 +4059,14 @@
+         <item>48</item>
+         <item>96</item>
+     </string-array>
++    <string-array name="onigiri_mirror_size_entries">
++        <item>@string/accessibility_dwell_actions_cursor_size_small</item>
++        <item>@string/accessibility_dwell_actions_cursor_size_medium</item>
++        <item>@string/accessibility_dwell_actions_cursor_size_large</item>
++    </string-array>
++    <string-array name="onigiri_mirror_size_values">
++        <item>small</item>
++        <item>medium</item>
++        <item>large</item>
++    </string-array>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index cb07cc7..431ed9c 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -18478,4 +18478,5 @@ In Camera, you can use the Top button to take pictures."</string>
+     <string name="onigiri_dex_hdr_title">Send HDR to monitor</string>
+     <string name="onigiri_bypass_charging_title">Bypass charging</string>
+     <string name="onigiri_bypass_charging_summary">On a wired 15W or faster power source, the phone runs straight from it and doesn\'t charge the battery. Not used on wireless charging, a computer\'s standard USB port, or below 20% battery.</string>
++    <string name="onigiri_mirror_size_title">Mirroring size</string>
+ </resources>
+diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index c13a7b6..193126f 100644
+--- a/res/values-vi/strings.xml
++++ b/res/values-vi/strings.xml
+@@ -8685,4 +8685,5 @@ Trong Máy ảnh, bạn có thể sử dụng phím Trên cùng để chụp ả
+     <string name="onigiri_dex_hdr_title">Gửi HDR tới màn hình rời</string>
+     <string name="onigiri_bypass_charging_title">Bypass Charging</string>
+     <string name="onigiri_bypass_charging_summary">Khi cắm nguồn sạc có dây từ 15W trở lên, máy lấy điện trực tiếp từ nguồn và không sạc pin. Không hoạt động khi sạc không dây, với cổng USB thường của máy tính hoặc khi pin dưới 20%.</string>
++    <string name="onigiri_mirror_size_title">Cỡ hiển thị khi phản chiếu</string>
+ </resources>
+diff --git a/res/xml/onigiri_settings.xml b/res/xml/onigiri_settings.xml
+index 9659b24..40678a1 100644
+--- a/res/xml/onigiri_settings.xml
++++ b/res/xml/onigiri_settings.xml
+@@ -34,6 +34,7 @@
+         <SecSwitchPreference android:title="@string/onigiri_max_refresh_rate_title" android:key="onigiri_max_refresh_rate" settings:controller="moe.foss.onigiri.settings.ForceMaxRefreshRatePreferenceController" />
+         <SecSwitchPreference android:title="@string/onigiri_dex_high_refresh_title" android:key="onigiri_dex_high_refresh" settings:controller="moe.foss.onigiri.settings.DexHighRefreshPreferenceController" />
+         <SecSwitchPreference android:title="@string/onigiri_mirror_fit_title" android:key="onigiri_mirror_fit" settings:controller="moe.foss.onigiri.settings.MirrorFitPreferenceController" />
++        <ListPreference android:title="@string/onigiri_mirror_size_title" android:key="onigiri_mirror_size" android:persistent="false" android:entries="@array/onigiri_mirror_size_entries" android:entryValues="@array/onigiri_mirror_size_values" settings:controller="moe.foss.onigiri.settings.MirrorSizePreferenceController" />
+         <SecSwitchPreference android:title="@string/onigiri_mirror_high_refresh_title" android:key="onigiri_mirror_high_refresh" settings:controller="moe.foss.onigiri.settings.MirrorHighRefreshPreferenceController" />
+         <SecSwitchPreference android:title="@string/onigiri_dex_hdr_title" android:key="onigiri_dex_hdr" settings:controller="moe.foss.onigiri.settings.DexHdrPreferenceController" />
+         <ListPreference android:title="@string/onigiri_external_mode_title" android:key="onigiri_external_mode" android:persistent="false" settings:controller="moe.foss.onigiri.settings.ExternalDisplayModePreferenceController" />

@@ -3,18 +3,19 @@
 # - Pace: with the matching high refresh switch on, the monitor becomes SurfaceFlinger's
 #   pacesetter (AIDL call 84, undone by 85), so mirroring and DeX follow its rate while the cover
 #   stays at 60 Hz. The confirmed rate is published for the apps that ask (framework.jar 0004).
-# - Fit: while the monitor mirrors the phone, display 0 takes the monitor's shape at 240 dpi, so
-#   the mirror fills it. "Fit mirroring to monitor" (on by default) turns that off.
+# - Fit: while the monitor mirrors the phone, display 0 takes the monitor's shape, so the mirror
+#   fills it. "Fit mirroring to monitor" (on by default) turns that off, "Mirroring size" says how
+#   big things are.
 # - Zone apps: opened once each time DeX starts.
 # - Power saving, which holds every screen to 60 Hz, stays off while the phone charges; without
 #   a charger it keeps the monitor from leading.
 
 DP=/sys/class/drm/card0-DP-1/status
-DPI=240
 MAX_WIDTH=2560  # a wider monitor gets the same shape, rendered smaller and scaled up
 STEADY=5        # polls (2 s apart) mirroring must hold before resizing
 RATE=sys.onigiri.mirror_rate
 FIT=sys.onigiri.mirror_fit
+SIZE=persist.sys.onigiri.mirror_size
 DATA=/data/misc/onigiri-mirror
 # Display 0's size and density from before, and the physical size of the panel they belong to;
 # present while ours apply, so a restart or reboot in between still puts them back.
@@ -141,6 +142,19 @@ shape() {
     fi
 }
 
+# The density that makes things as big as "Mirroring size" says on a display 0 of shape $1. Its
+# shorter side gets the same number of dp whatever the monitor's resolution, never under the 600
+# where apps and Home fall back to phone layouts.
+density() {
+    set -- ${1%x*} ${1#*x}
+    case $(getprop $SIZE) in
+        small) dp=930 ;;
+        large) dp=610 ;;
+        *) dp=700 ;;
+    esac
+    echo $((160 * ($1 < $2 ? $1 : $2) / dp))
+}
+
 # Give display 0 the monitor's shape $1. Its own values are saved first (through a temp file, so
 # a crash never leaves a half-written one), and not resized unless they could be.
 fit() {
@@ -149,7 +163,7 @@ fit() {
         valid "$own" && echo "$own $(current size)" > $SAVED.tmp && mv $SAVED.tmp $SAVED ||
             return 1
     fi
-    fitted=$(shape $1) && wm size $fitted -d 0 && wm density $DPI -d 0
+    fitted=$(shape $1) && wm size $fitted -d 0 && wm density $(density $fitted) -d 0
 }
 
 # Put the values saved in $1 (SAVED by default) back, or the physical ones if the file is
@@ -221,7 +235,8 @@ open_zone_apps() {
 
 mkdir -p $DATA
 applied=
-fit_panel=  # display 0's physical size when the fit was applied: refit on the other panel
+# Display 0's physical size and "Mirroring size" when the fit was applied: refit on another.
+fit_as=
 [ -e $SAVED ] && applied=unknown  # left applied by an earlier run: recheck at once
 seen=
 count=0
@@ -274,9 +289,9 @@ while :; do
     # saved file means the cover may be off its own size (even after a half-done fit), so it is
     # put back whenever no fit is wanted.
     if [ -n "$fit_to" ]; then
-        panel=$(current size)
-        { [ "$fit_to" != "$applied" ] || [ "$panel" != "$fit_panel" ]; } && fit $fit_to &&
-            applied=$fit_to && fit_panel=$panel && log "fit to the monitor: $fit_to on $panel"
+        as="$(current size) $(getprop $SIZE)"
+        { [ "$fit_to" != "$applied" ] || [ "$as" != "$fit_as" ]; } && fit $fit_to &&
+            applied=$fit_to && fit_as=$as && log "fit to the monitor: $fit_to on $as"
     elif [ -e $SAVED ]; then
         restore && applied= && log "display 0 restored"
     fi

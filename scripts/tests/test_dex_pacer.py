@@ -59,6 +59,19 @@ echo disconnected > "$DP"
 monitor || :
 '''), [f'{ID} 164.96 2560x1440', f'{ID} 164.96 dex 7', 'hold'])
 
+    def test_mirroring_size_follows_the_monitor_and_keeps_big_screen_layouts(self):
+        sizes = self.run_shell('''
+getprop() { echo "$size"; }
+for shape in 1920x1080 2244x1402 1402x2244; do
+    for size in small "" large; do echo "$shape $(density $shape)"; done
+done
+''')
+        self.assertEqual([int(line.split()[1]) for line in sizes[3:6]], [241, 320, 367])
+        self.assertEqual([line.split()[1] for line in sizes[3:6]], [line.split()[1] for line in sizes[6:]])
+        for line in sizes:
+            shape, dpi = line.split()
+            self.assertGreaterEqual(min(map(int, shape.split('x'))) * 160 / int(dpi), 600, line)
+
     def test_reclaims_lost_clock_then_resets_on_disconnect(self):
         self.assertEqual(self.run_shell('''
 pace $(monitor)
