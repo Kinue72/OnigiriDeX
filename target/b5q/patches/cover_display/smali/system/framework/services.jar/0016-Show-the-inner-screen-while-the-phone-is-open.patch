@@ -20,10 +20,11 @@ screen (0015 keeps the cover otherwise), and the camera hears the stock
 unfolded state, so the front camera is the inner screen's own (0007 keeps
 the folded state otherwise).
 
-diff --git a/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda6.smali b/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda6.smali
---- a/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda6.smali
-+++ b/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda6.smali
-@@ -158,6 +158,48 @@
+diff --git a/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda7.smali b/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda7.smali
+index a00310f..3924a58 100644
+--- a/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda7.smali
++++ b/smali/com/android/server/devicestate/DeviceStateManagerService$$ExternalSyntheticLambda7.smali
+@@ -156,6 +156,48 @@
  
      invoke-interface {v3, v0}, Lcom/android/server/devicestate/DeviceStateManagerService$SystemPropertySetter;->setDebugTracingDeviceStateProperty(Ljava/lang/String;)V
  
@@ -73,10 +74,11 @@ diff --git a/smali/com/android/server/devicestate/DeviceStateManagerService$$Ext
  
      move-result-object v0
 diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
+index de8c1df..050f9db 100644
 --- a/smali/com/android/server/display/DeviceStateToLayoutMap.smali
 +++ b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
 @@ -3,6 +3,11 @@
- .source "qb/100694809 c3fa2f8f931e841d5d4ae6056d256e51e7b706f34dffca606bd5742d4f68a72b"
+ .source "qb/118058247 c3f96244901b31e316e58a3ede51035d2f3ab5b55f65520e198f0fc87e0344b3"
  
  
 +# static fields
@@ -85,9 +87,9 @@ diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/sma
 +
 +
  # instance fields
- .field public final mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+ .field public mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
  
-@@ -127,9 +132,29 @@
+@@ -50,9 +55,29 @@
  .method public final get(I)Lcom/android/server/display/layout/Layout;
      .locals 2
  
@@ -120,7 +122,7 @@ diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/sma
      const/4 v0, 0x5
  
      if-ne p1, v0, :onigiri_layout_key
-@@ -144,6 +169,7 @@
+@@ -67,6 +92,7 @@
  
      if-eqz v0, :onigiri_layout_key
  
@@ -129,9 +131,10 @@ diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/sma
  
      :onigiri_layout_key
 diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
+index 4ad625e..89d277e 100644
 --- a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
 +++ b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
-@@ -28,19 +28,32 @@
+@@ -14,19 +14,32 @@
  
  # virtual methods
  .method public final run()V
@@ -170,6 +173,7 @@ diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$Ext
      invoke-virtual {v0, p0}, Landroid/hardware/SensorManager;->setActiveScreenParameter(I)V
  
 diff --git a/smali_classes2/com/android/server/wm/WindowOrientationListener.smali b/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
+index c7c7c67..54b3e5f 100644
 --- a/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
 +++ b/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
 @@ -6,6 +6,9 @@
@@ -181,10 +185,10 @@ diff --git a/smali_classes2/com/android/server/wm/WindowOrientationListener.smal
 +
  
  # instance fields
- .field public final mContext:Landroid/content/Context;
-@@ -306,9 +309,11 @@
+ .field public mContext:Landroid/content/Context;
+@@ -176,9 +179,11 @@
  
-     invoke-virtual {v1, v3, v4, v5, v6}, Landroid/hardware/SensorManager;->registerListener(Landroid/hardware/SensorEventListener;Landroid/hardware/Sensor;ILandroid/os/Handler;)Z
+     invoke-virtual {v0, v3, v4, v5, v6}, Landroid/hardware/SensorManager;->registerListener(Landroid/hardware/SensorEventListener;Landroid/hardware/Sensor;ILandroid/os/Handler;)Z
  
 -    # Onigiri: keep the hub on the cover (see PhoneWindowManagerExt$$ExternalSyntheticLambda15).
 +    # Onigiri: keep the hub on the screen that shows (see PhoneWindowManagerExt$$ExternalSyntheticLambda15).
@@ -194,14 +198,15 @@ diff --git a/smali_classes2/com/android/server/wm/WindowOrientationListener.smal
 +
 +    xor-int/lit8 v3, v3, 0x1
  
-     invoke-virtual {v1, v3}, Landroid/hardware/SensorManager;->setActiveScreenParameter(I)V
+     invoke-virtual {v0, v3}, Landroid/hardware/SensorManager;->setActiveScreenParameter(I)V
  
 diff --git a/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali b/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
+index b86ddb6..adf17d5 100644
 --- a/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
 +++ b/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
-@@ -178,8 +178,17 @@
+@@ -175,8 +175,17 @@
  
-     :cond_4
+     :cond_5
      :goto_2
 +    # Onigiri: half-open and open report the folded state too (the user faces the cover and the
 +    # rear lenses), unless "Use inner screen" shows the inner panel: then unfolded, as stock.

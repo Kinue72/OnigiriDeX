@@ -7,11 +7,12 @@ camera served by the rear sensor) while the hinge reads closed or tent; a
 half-open or open reading switched video calls back to the covered inner lens.
 
 diff --git a/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali b/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
+index b1ca942..b86ddb6 100644
 --- a/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
 +++ b/smali_classes2/com/samsung/android/camera/CameraServiceWorker$DeviceStateListener.smali
-@@ -178,6 +178,8 @@
+@@ -175,6 +175,8 @@
  
-     :cond_4
+     :cond_5
      :goto_2
 +    const-wide/16 v0, 0x6
 +
