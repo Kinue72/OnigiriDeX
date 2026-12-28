@@ -12,9 +12,10 @@ get() followed the switch itself, turning it off mid-mirror made the way out
 look like cover-to-cover and left the inner panel powered.
 
 diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
+index 6761bb0..de8c1df 100644
 --- a/smali/com/android/server/display/DeviceStateToLayoutMap.smali
 +++ b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
-@@ -125,8 +125,28 @@
+@@ -48,8 +48,28 @@
  .end method
  
  .method public final get(I)Lcom/android/server/display/layout/Layout;
@@ -37,20 +38,20 @@ diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/sma
 +    move-result v0
 +
 +    if-eqz v0, :onigiri_layout_key
- 
-+    const/16 p1, 0x105
 +
++    const/16 p1, 0x105
+ 
 +    :onigiri_layout_key
      iget-object v0, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mLayoutMap:Landroid/util/SparseArray;
  
      invoke-virtual {v0, p1}, Landroid/util/SparseArray;->get(I)Ljava/lang/Object;
-@@ -221,8 +241,24 @@
+@@ -144,8 +164,24 @@
      :onigiri_layout_loop
      const/4 v4, 0x5
  
 -    if-gt v3, v4, :onigiri_done
 +    if-le v3, v4, :onigiri_make_layout
-+
+ 
 +    # Onigiri: after the device states, one more layout under 0x105: state 5 with the inner panel
 +    # as the default display and the cover off (the two panels swapped). get() hands it out for
 +    # state 5 while sys.onigiri.inner_layout is set (see get()).
@@ -61,16 +62,16 @@ diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/sma
 +    if-eqz v2, :onigiri_done
 +
 +    move-object v8, v1
- 
++
 +    move-object v1, v2
 +
 +    move-object v2, v8
 +
 +    :onigiri_make_layout
-     invoke-virtual {p0, v3}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
+     const-string v4, "onigiri_cover"
  
-     move-result-object v7
-@@ -252,6 +288,12 @@
+     invoke-virtual {p0, v3, v4}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
+@@ -177,6 +213,12 @@
      :onigiri_layout_next
      add-int/lit8 v3, v3, 0x1
  
