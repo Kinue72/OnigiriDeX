@@ -1,44 +1,146 @@
 From: Onigiri
 Subject: [PATCH] Apply adaptive colour to the Flip5 cover and integrate eye comfort
 
+diff --git a/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali b/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
+index b7e3607..df69743 100644
+--- a/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
++++ b/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
+@@ -38,6 +38,8 @@
+ 
+ .field public mBedtime_wednesday:I
+ 
++.field public mBlfIndexEadOffset:I
++
+ .field public mBlueLightFilterAdaptiveModeEnabled:Z
+ 
+ .field public mBlueLightFilterCustomAlwaysOn:Z
+@@ -1547,6 +1549,8 @@
+ 
+     iput v1, v0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mLastBoprBlueLightFilterIndex:I
+ 
++    iput v1, v0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlfIndexEadOffset:I
++
+     const-string/jumbo v2, "set ead offset to 0"
+ 
+     invoke-static {v11, v2}, Landroid/util/Slog;->d(Ljava/lang/String;Ljava/lang/String;)I
+@@ -1681,7 +1685,30 @@
+ 
+     if-eqz v0, :cond_2
+ 
+-    add-int/lit8 v1, p1, 0xb
++    iget v1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlfIndexEadOffset:I
++
++    add-int/2addr v1, p1
++
++    add-int/lit8 v1, v1, 0xb
++
++    const/4 v2, 0x0
++
++    invoke-static {v1, v2}, Ljava/lang/Math;->max(II)I
++
++    move-result v1
++
++    const/16 v2, 0x2f
++
++    iget-boolean v3, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlueLightFilterAdaptiveModeEnabled:Z
++
++    if-eqz v3, :onigiri_ead_blf_limit
++
++    const/16 v2, 0x65
++
++    :onigiri_ead_blf_limit
++    invoke-static {v1, v2}, Ljava/lang/Math;->min(II)I
++
++    move-result v1
+ 
+     invoke-virtual {v0, v1}, Lcom/samsung/android/hardware/display/SemMdnieManager;->setNightModeStep(I)Z
+ 
+diff --git a/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali b/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
+index 01bb8b6..de2f039 100644
+--- a/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
++++ b/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
+@@ -4310,6 +4310,14 @@
+ .method public final setEadIndexOffset(I)V
+     .locals 3
+ 
++    iget-object v0, p0, Lcom/samsung/android/displaysolution/SemDisplaySolutionManagerService;->mContext:Landroid/content/Context;
++
++    const-string v1, "com.samsung.android.permission.CHANGE_DISPLAY_COLOR"
++
++    const-string v2, "setEadIndexOffset"
++
++    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->enforceCallingOrSelfPermission(Ljava/lang/String;Ljava/lang/String;)V
++
+     iget-object p0, p0, Lcom/samsung/android/displaysolution/SemDisplaySolutionManagerService;->ecsService:Lcom/samsung/android/displaysolution/EyeComfortSolutionService;
+ 
+     if-eqz p0, :cond_0
+@@ -4322,6 +4330,20 @@
+ 
+     invoke-static {p1, v0, v1, v2}, Lcom/android/server/BootReceiver$$ExternalSyntheticOutline0;->m$1(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ 
++    const/4 v0, 0x0
++
++    invoke-static {p1, v0}, Ljava/lang/Math;->max(II)I
++
++    move-result p1
++
++    const/16 v0, 0x65
++
++    invoke-static {p1, v0}, Ljava/lang/Math;->min(II)I
++
++    move-result p1
++
++    iput p1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlfIndexEadOffset:I
++
+     iget-boolean p1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlueLightFilterModeEnabled:Z
+ 
+     if-eqz p1, :cond_0
+diff --git a/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver.smali b/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver.smali
+index 340cdd7..3998540 100644
+--- a/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver.smali
++++ b/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver.smali
+@@ -97,6 +97,18 @@
+ .method public final onChange(ZLandroid/net/Uri;)V
+     .locals 13
+ 
++    iget-object v0, p0, Lcom/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver;->this$0:Lcom/samsung/android/hardware/display/SemMdnieManagerService;
++
++    invoke-virtual {v0, p2}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->onEadSettingChanged(Landroid/net/Uri;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_ead_stock
++
++    return-void
++
++    :onigiri_ead_stock
++
+     iget-object p1, p0, Lcom/samsung/android/hardware/display/SemMdnieManagerService$SettingsObserver;->this$0:Lcom/samsung/android/hardware/display/SemMdnieManagerService;
+ 
+     iget-object p1, p1, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->FP_FEATURE_SENSOR_IS_OPTICAL:Ljava/lang/String;
 diff --git a/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService.smali b/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService.smali
+index 6cfc895..45c0755 100644
 --- a/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService.smali
 +++ b/smali_classes2/com/samsung/android/hardware/display/SemMdnieManagerService.smali
-@@ -2076,11 +2076,15 @@
- .method public final setEadMode(I[I)V
+@@ -3109,12 +3109,16 @@
+ .method public final setEadMode(II[I)V
      .locals 0
  
-+    invoke-virtual {p0, p2}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->storeEadRgb([I)V
++    invoke-virtual {p0, p3}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->storeEadRgb([I)V
 +
      return-void
  .end method
  
- .method public final setEadModeSub(I[I)V
+ .method public final setEadModeSub(II[I)V
      .locals 0
-+
-+    invoke-virtual {p0, p2}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->storeEadRgb([I)V
  
++    invoke-virtual {p0, p3}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->storeEadRgb([I)V
++
      return-void
  .end method
-@@ -3407,6 +3411,16 @@
-     :goto_0
-     iput-boolean v4, v0, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->mEnvironmentAdaptiveDisplayEnabled:Z
  
-+    if-nez v4, :onigiri_ead_setting_ready
-+
-+    const-string v9, "/sys/class/mdnie/mdnie1/eadRGB"
-+
-+    const-string v11, "255 255 255"
-+
-+    invoke-static {v9, v11}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->sysfsWriteSting(Ljava/lang/String;Ljava/lang/String;)Z
-+
-+    :onigiri_ead_setting_ready
-+
-     iget-object v4, v0, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->mContext:Landroid/content/Context;
- 
-     invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
-@@ -3816,3 +3830,99 @@
-     :goto_0
+@@ -5318,3 +5322,156 @@
+     :cond_b
      return-void
  .end method
 +
@@ -137,83 +239,60 @@ diff --git a/smali_classes2/com/samsung/android/hardware/display/SemMdnieManager
 +    :onigiri_ead_done
 +    return-void
 +.end method
-diff --git a/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali b/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
---- a/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
-+++ b/smali_classes2/com/samsung/android/displaysolution/EyeComfortSolutionService.smali
-@@ -633,7 +633,7 @@
- 
-     const-string v13, "EyeComfortSolutionService"
- 
--    const-string/jumbo v5, "mEnvironmentAdaptiveDisplaySupported false"
-+    const-string/jumbo v5, "mEnvironmentAdaptiveDisplaySupported true"
- 
-     invoke-static {v13, v5}, Landroid/util/Slog;->i(Ljava/lang/String;Ljava/lang/String;)I
- 
-@@ -2084,7 +2084,33 @@
- 
-     if-eqz v0, :cond_2
- 
--    add-int/lit8 v1, p1, 0xb
-+    iget v1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlfIndexEadOffset:I
 +
-+    add-int/2addr v1, p1
++# The settings observer calls this first: true means the change was ours and is done.
++.method public final onEadSettingChanged(Landroid/net/Uri;)Z
++    .locals 4
 +
-+    add-int/lit8 v1, v1, 0xb
++    if-eqz p1, :onigiri_ead_other
++
++    invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "ead_enabled"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_ead_other
++
++    iget-object v0, p0, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->mContext:Landroid/content/Context;
++
++    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++
++    move-result-object v0
 +
 +    const/4 v2, 0x0
 +
-+    invoke-static {v1, v2}, Ljava/lang/Math;->max(II)I
++    const/4 v3, -0x2
 +
-+    move-result v1
++    invoke-static {v0, v1, v2, v3}, Landroid/provider/Settings$System;->getIntForUser(Landroid/content/ContentResolver;Ljava/lang/String;II)I
 +
-+    iget-boolean v2, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlueLightFilterAdaptiveModeEnabled:Z
++    move-result v0
 +
-+    if-eqz v2, :onigiri_ead_blf_custom
++    if-nez v0, :onigiri_ead_refresh
 +
-+    const/16 v2, 0x65
++    const-string v0, "/sys/class/mdnie/mdnie1/eadRGB"
 +
-+    goto :onigiri_ead_blf_limit
++    const-string v1, "255 255 255"
 +
-+    :onigiri_ead_blf_custom
-+    const/16 v2, 0x2f
++    invoke-static {v0, v1}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->sysfsWriteSting(Ljava/lang/String;Ljava/lang/String;)Z
 +
-+    :onigiri_ead_blf_limit
-+    invoke-static {v1, v2}, Ljava/lang/Math;->min(II)I
++    :onigiri_ead_refresh
++    iget-boolean v0, p0, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->mNightMode:Z
 +
-+    move-result v1
- 
-     invoke-virtual {v0, v1}, Lcom/samsung/android/hardware/display/SemMdnieManager;->setNightModeStep(I)Z
- 
-diff --git a/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali b/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
---- a/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
-+++ b/smali_classes2/com/samsung/android/displaysolution/SemDisplaySolutionManagerService.smali
-@@ -2398,7 +2398,15 @@
- .end method
- 
- .method public final setEadIndexOffset(I)V
--    .locals 2
-+    .locals 3
++    iget v1, p0, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->mNightModeIndex:I
 +
-+    iget-object v0, p0, Lcom/samsung/android/displaysolution/SemDisplaySolutionManagerService;->mContext:Landroid/content/Context;
++    invoke-virtual {p0, v0, v1}, Lcom/samsung/android/hardware/display/SemMdnieManagerService;->setNightMode(ZI)Z
 +
-+    const-string v1, "com.samsung.android.permission.CHANGE_DISPLAY_COLOR"
++    const/4 v0, 0x1
 +
-+    const-string/jumbo v2, "setEadIndexOffset"
++    return v0
 +
-+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->enforceCallingOrSelfPermission(Ljava/lang/String;Ljava/lang/String;)V
- 
-     iget-object p0, p0, Lcom/samsung/android/displaysolution/SemDisplaySolutionManagerService;->ecsService:Lcom/samsung/android/displaysolution/EyeComfortSolutionService;
- 
-@@ -2434,6 +2442,12 @@
-     const/4 p1, 0x0
- 
-     :goto_0
-+    const/16 v0, 0x65
++    :onigiri_ead_other
++    const/4 v0, 0x0
 +
-+    invoke-static {p1, v0}, Ljava/lang/Math;->min(II)I
-+
-+    move-result p1
-+
-     iput p1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlfIndexEadOffset:I
- 
-     iget-boolean p1, p0, Lcom/samsung/android/displaysolution/EyeComfortSolutionService;->mBlueLightFilterModeEnabled:Z
++    return v0
++.end method

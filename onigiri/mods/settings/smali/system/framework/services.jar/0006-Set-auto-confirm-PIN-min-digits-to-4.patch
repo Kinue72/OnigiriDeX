@@ -1,27 +1,29 @@
 From: Onigiri
 Subject: [PATCH] Allow four digit PIN auto confirmation during creation and refresh
 
-diff --git a/smali/com/android/server/locksettings/SyntheticPasswordManager.smali b/smali/com/android/server/locksettings/SyntheticPasswordManager.smali
---- a/smali/com/android/server/locksettings/SyntheticPasswordManager.smali
-+++ b/smali/com/android/server/locksettings/SyntheticPasswordManager.smali
-@@ -689,7 +689,7 @@
+diff --git a/smali_classes2/com/android/server/locksettings/LockSettingsService.smali b/smali_classes2/com/android/server/locksettings/LockSettingsService.smali
+index 580e153..6a46fca 100644
+--- a/smali_classes2/com/android/server/locksettings/LockSettingsService.smali
++++ b/smali_classes2/com/android/server/locksettings/LockSettingsService.smali
+@@ -14920,7 +14920,7 @@
  
-     if-eqz v9, :cond_0
+     if-eqz v0, :cond_1
  
--    const/4 v9, 0x6
-+    const/4 v9, 0x4
+-    const/4 v0, 0x6
++    const/4 v0, 0x4
  
-     if-ge v5, v9, :cond_1
+     if-ge v2, v0, :cond_2
  
-diff --git a/smali/com/android/server/locksettings/LockSettingsService.smali b/smali/com/android/server/locksettings/LockSettingsService.smali
---- a/smali/com/android/server/locksettings/LockSettingsService.smali
-+++ b/smali/com/android/server/locksettings/LockSettingsService.smali
-@@ -13073,7 +13073,7 @@
+diff --git a/smali_classes2/com/android/server/locksettings/SyntheticPasswordManager.smali b/smali_classes2/com/android/server/locksettings/SyntheticPasswordManager.smali
+index 6275e58..b593b02 100644
+--- a/smali_classes2/com/android/server/locksettings/SyntheticPasswordManager.smali
++++ b/smali_classes2/com/android/server/locksettings/SyntheticPasswordManager.smali
+@@ -821,7 +821,7 @@
  
-     if-eqz v1, :cond_2
+     if-eqz v12, :cond_0
  
--    const/4 v1, 0x6
-+    const/4 v1, 0x4
+-    const/4 v12, 0x6
++    const/4 v12, 0x4
  
-     if-ge v3, v1, :cond_3
+     if-ge v7, v12, :cond_1
  

@@ -2,46 +2,44 @@ From: Onigiri
 Subject: [PATCH] Allow optional ASKS control at all release policy checks
 
 diff --git a/smali/com/android/server/asks/ASKSManagerService.smali b/smali/com/android/server/asks/ASKSManagerService.smali
+index 7653cb0..bb5bc28 100644
 --- a/smali/com/android/server/asks/ASKSManagerService.smali
 +++ b/smali/com/android/server/asks/ASKSManagerService.smali
-@@ -5736,9 +5736,9 @@
-     move-object v6, v5
+@@ -4676,9 +4676,9 @@
+     move-object p1, v0
  
      :goto_0
--    const-string/jumbo v7, "ro.build.official.release"
--
--    const-string/jumbo v8, "false"
-+    const-string/jumbo v7, "persist.sys.onigiri.asks"
-+
-+    const-string/jumbo v8, "true"
+-    const-string/jumbo v1, "ro.build.official.release"
++    const-string/jumbo v1, "persist.sys.onigiri.asks"
  
-     invoke-static {v7, v8}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-    const-string/jumbo v2, "false"
++    const-string/jumbo v2, "true"
  
-@@ -23841,9 +23841,9 @@
-     invoke-static {v4, v0}, Landroid/util/Slog;->d(Ljava/lang/String;Ljava/lang/String;)I
+     invoke-static {v1, v2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
  
+@@ -28544,9 +28544,9 @@
      :cond_6
--    const-string/jumbo v0, "ro.build.official.release"
--
--    const-string/jumbo v3, "false"
-+    const-string/jumbo v0, "persist.sys.onigiri.asks"
+     const-string/jumbo v0, "true"
+ 
+-    const-string/jumbo v1, "ro.build.official.release"
++    const-string/jumbo v1, "persist.sys.onigiri.asks"
+ 
+-    const-string/jumbo v2, "false"
++    const-string/jumbo v2, "true"
+ 
+     invoke-static {v1, v2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ 
+@@ -30657,9 +30657,11 @@
+ 
+     invoke-virtual {v6, v10}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ 
+-    const-string/jumbo v6, "ro.build.official.release"
++    const-string/jumbo v6, "persist.sys.onigiri.asks"
 +
-+    const-string/jumbo v3, "true"
++    const-string/jumbo v10, "true"
  
-     invoke-static {v0, v3}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-    invoke-static {v6}, Landroid/os/SystemProperties;->get(Ljava/lang/String;)Ljava/lang/String;
++    invoke-static {v6, v10}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
  
-@@ -25708,9 +25708,11 @@
- 
-     invoke-virtual {v14, v11}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
- 
--    const-string/jumbo v11, "ro.build.official.release"
--
--    invoke-static {v11}, Landroid/os/SystemProperties;->get(Ljava/lang/String;)Ljava/lang/String;
-+    const-string/jumbo v11, "persist.sys.onigiri.asks"
-+
-+    const-string/jumbo v14, "true"
-+
-+    invoke-static {v11, v14}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
- 
-     move-result-object v11
+     move-result-object v6
  

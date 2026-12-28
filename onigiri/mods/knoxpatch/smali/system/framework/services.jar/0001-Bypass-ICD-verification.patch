@@ -1,15 +1,16 @@
 From: Onigiri
-Subject: [PATCH] Use verifiable integrity in the optimized attestation parameter constructor
+Subject: [PATCH] Always request verifiable integrity in Samsung attestation
 
-diff --git a/smali_classes2/com/samsung/android/security/keystore/AttestParameterSpec.smali b/smali_classes2/com/samsung/android/security/keystore/AttestParameterSpec.smali
---- a/smali_classes2/com/samsung/android/security/keystore/AttestParameterSpec.smali
-+++ b/smali_classes2/com/samsung/android/security/keystore/AttestParameterSpec.smali
-@@ -67,6 +67,8 @@
+diff --git a/smali_classes2/com/samsung/android/security/keystore/AttestationUtils.smali b/smali_classes2/com/samsung/android/security/keystore/AttestationUtils.smali
+index d128ad9..eacea12 100644
+--- a/smali_classes2/com/samsung/android/security/keystore/AttestationUtils.smali
++++ b/smali_classes2/com/samsung/android/security/keystore/AttestationUtils.smali
+@@ -362,7 +362,7 @@
  
-     iput-boolean p2, p0, Lcom/samsung/android/security/keystore/AttestParameterSpec;->mDeviceAttestation:Z
+     invoke-virtual {v1, v0}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
  
-+    const/4 p3, 0x1
-+
-     iput-boolean p3, p0, Lcom/samsung/android/security/keystore/AttestParameterSpec;->mVerifiableIntegrity:Z
+-    iget-boolean v0, p1, Lcom/samsung/android/security/keystore/AttestParameterSpec;->mVerifiableIntegrity:Z
++    const/4 v0, 0x1
  
-     const/4 p1, 0x0
+     const-string v3, "AttestationUtils"
+ 
