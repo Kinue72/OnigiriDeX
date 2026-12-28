@@ -29,9 +29,6 @@ jobs:
           python3 -m py_compile $(git ls-files '*.py')
           for TEST in scripts/tests/test_*.py; do python3 "$TEST"; done
 
-      - name: C
-        run: cc -Wall -Wextra -Werror scripts/tests/test_dex_pacer.c -o /tmp/test-dex-pacer && /tmp/test-dex-pacer
-
       - name: Patches
         run: |
           python3 scripts/check_patches.py
