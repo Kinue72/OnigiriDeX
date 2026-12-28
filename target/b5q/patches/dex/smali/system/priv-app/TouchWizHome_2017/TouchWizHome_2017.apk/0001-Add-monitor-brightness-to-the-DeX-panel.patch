@@ -1,40 +1,61 @@
 From: Onigiri
 Subject: [PATCH] Add a Monitor brightness slider to the DeX panel
 
-DeX hides its own brightness row on a monitor, which has no backlight of its own.
-MonitorBrightnessRow goes under it, drawn like DeX's volume slider. It shows while
+The desktop panel in One UI Home hosts MonitorBrightnessRow above its volume slider. It shows while
 sys.onigiri.monitor.level holds a level or "ready" (a monitor is on and hasn't refused DDC/CI), and
 writes onigiri_monitor_level, then onigiri_monitor_adjust so an unchanged level still counts:
 services.jar's MonitorBrightness sets that level, and with Auto on learns it for the light of the
 moment.
 diff --git a/res/drawable/onigiri_monitor_sun.xml b/res/drawable/onigiri_monitor_sun.xml
 new file mode 100644
+index 0000000..2b87967
 --- /dev/null
 +++ b/res/drawable/onigiri_monitor_sun.xml
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,6 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- The Monitor brightness row's sun, drawn like DeX's brightness icon. -->
 +<vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
 +  xmlns:android="http://schemas.android.com/apk/res/android">
-+    <path android:strokeColor="@color/animated_brightness_icon_color" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000"
++    <path android:strokeColor="@color/qs_tile_label_text_color" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000"
 +        android:pathData="M12,8a4,4 0,1 1,0 8a4,4 0,1 1,0 -8M12,2.5v2.2M12,19.3v2.2M2.5,12h2.2M19.3,12h2.2M5.3,5.3l1.6,1.6M17.1,17.1l1.6,1.6M5.3,18.7l1.6,-1.6M17.1,6.9l1.6,-1.6" />
 +</vector>
-diff --git a/res/layout/quick_setting_main.xml b/res/layout/quick_setting_main.xml
---- a/res/layout/quick_setting_main.xml
-+++ b/res/layout/quick_setting_main.xml
-@@ -15,6 +15,7 @@
-                     </LinearLayout>
-                     <com.sec.android.dexsystemui.components.qs.ui.QSTilePageIndicator android:gravity="center" android:orientation="horizontal" android:id="@id/layout_dot" android:tag="binding_6" android:layout_width="match_parent" android:layout_height="@dimen/page_indicator_height" android:layout_marginTop="@dimen/page_indicator_margin_top" />
-                     <include android:layout_width="match_parent" android:layout_height="wrap_content" layout="@layout/quick_settings_brightness_slider" />
-+                    <moe.foss.onigiri.dex.MonitorBrightnessRow android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                     <include android:id="@id/privacy_item_layout" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/privacy_container_margin_top" android:layout_marginBottom="@dimen/privacy_container_margin_bottom" layout="@layout/privacy_item_container" />
-                 </LinearLayout>
-                 <include android:id="@id/brightness_detail" android:visibility="gone" layout="@layout/qs_brightness_details_layout" />
-diff --git a/smali/moe/foss/onigiri/dex/MonitorBrightnessRow.smali b/smali/moe/foss/onigiri/dex/MonitorBrightnessRow.smali
+diff --git a/res/layout/qs_main_layout.xml b/res/layout/qs_main_layout.xml
+index 0c92030..9a10643 100644
+--- a/res/layout/qs_main_layout.xml
++++ b/res/layout/qs_main_layout.xml
+@@ -6,6 +6,7 @@
+             <androidx.recyclerview.widget.RecyclerView android:id="@id/large_tile_layout" android:tag="binding_3" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" />
+             <androidx.recyclerview.widget.RecyclerView android:id="@id/tile_layout" android:tag="binding_4" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" />
+             <FrameLayout android:id="@id/media_controls_holder" android:layout_width="match_parent" android:layout_height="wrap_content" />
++            <moe.foss.onigiri.dex.MonitorBrightnessRow android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" />
+             <include android:id="@id/volume_slider_layout" android:layout_width="match_parent" android:layout_height="wrap_content" layout="@layout/qs_volume_slider" />
+             <LinearLayout android:orientation="horizontal" android:id="@id/media_button" android:tag="binding_5" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                 <FrameLayout android:layout_gravity="left|center" android:id="@id/icon" android:tag="binding_6" android:layout_width="wrap_content" android:layout_height="wrap_content">
+diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index a6e1697..78e709c 100644
+--- a/res/values-vi/strings.xml
++++ b/res/values-vi/strings.xml
+@@ -1357,4 +1357,5 @@ Dữ liệu di động sẽ bị tắt."</string>
+     <string name="work_profile_edu_work_apps">Người quản trị CNTT có thể xem ứng dụng công việc và dữ liệu của các ứng dụng này.</string>
+     <string name="yellow">Vàng</string>
+     <string name="you_can_move_apps_or_folders_here">Bạn có thể di chuyển ứng dụng hoặc thư mục ở đây.</string>
++    <string name="onigiri_monitor_brightness">Độ sáng màn hình ngoài</string>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 7562eed..480ff13 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1658,4 +1658,5 @@ Note: Value types are String. They are case sensitive."</string>
+     <string name="work_profile_edu_work_apps">Work apps and the data in them are visible to your IT admin.</string>
+     <string name="yellow">Yellow</string>
+     <string name="you_can_move_apps_or_folders_here">You can move apps or folders here.</string>
++    <string name="onigiri_monitor_brightness">Monitor brightness</string>
+ </resources>
+diff --git a/smali_classes4/moe/foss/onigiri/dex/MonitorBrightnessRow.smali b/smali_classes4/moe/foss/onigiri/dex/MonitorBrightnessRow.smali
 new file mode 100644
+index 0000000..ed8217d
 --- /dev/null
-+++ b/smali/moe/foss/onigiri/dex/MonitorBrightnessRow.smali
-@@ -0,0 +1,497 @@
++++ b/smali_classes4/moe/foss/onigiri/dex/MonitorBrightnessRow.smali
+@@ -0,0 +1,491 @@
 +.class public Lmoe/foss/onigiri/dex/MonitorBrightnessRow;
 +.super Landroid/widget/LinearLayout;
 +.source "MonitorBrightnessRow.java"
@@ -84,7 +105,7 @@ new file mode 100644
 +
 +    invoke-virtual {p0, v0}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->setGravity(I)V
 +
-+    const-string v0, "brightness_slider_height"
++    const-string v0, "qs_volume_seek_bar_height"
 +
 +    invoke-direct {p0, v0}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->dimen(Ljava/lang/String;)I
 +
@@ -92,7 +113,7 @@ new file mode 100644
 +
 +    invoke-virtual {p0, v0}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->setMinimumHeight(I)V
 +
-+    const-string v0, "brightness_icon_margin_start"
++    const-string v0, "qs_large_tile_icon_margin"
 +
 +    invoke-direct {p0, v0}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->dimen(Ljava/lang/String;)I
 +
@@ -100,7 +121,7 @@ new file mode 100644
 +
 +    invoke-virtual {p0, v0, p2, v0, p2}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->setPaddingRelative(IIII)V
 +
-+    const-string v0, "volume_icon_background_size"
++    const-string v0, "qs_volume_setting_icon_size"
 +
 +    invoke-direct {p0, v0}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->dimen(Ljava/lang/String;)I
 +
@@ -110,15 +131,7 @@ new file mode 100644
 +
 +    invoke-direct {v1, p1}, Landroid/widget/ImageView;-><init>(Landroid/content/Context;)V
 +
-+    const-string v2, "volume_icon_background"
-+
 +    const-string v3, "drawable"
-+
-+    invoke-direct {p0, v2, v3}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->id(Ljava/lang/String;Ljava/lang/String;)I
-+
-+    move-result v2
-+
-+    invoke-virtual {v1, v2}, Landroid/widget/ImageView;->setBackgroundResource(I)V
 +
 +    const-string v2, "onigiri_monitor_sun"
 +
@@ -132,7 +145,7 @@ new file mode 100644
 +
 +    invoke-virtual {v1, v2}, Landroid/widget/ImageView;->setScaleType(Landroid/widget/ImageView$ScaleType;)V
 +
-+    const-string v2, "brightness_icon_size"
++    const-string v2, "qs_volume_icon_size"
 +
 +    invoke-direct {p0, v2}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->dimen(Ljava/lang/String;)I
 +
@@ -176,7 +189,7 @@ new file mode 100644
 +
 +    invoke-virtual {v0, p2, p2, p2, p2}, Landroid/widget/SeekBar;->setPaddingRelative(IIII)V
 +
-+    const-string v1, "volume_seekbar_drawable_expand"
++    const-string v1, "qs_volume_progress_drawable"
 +
 +    invoke-direct {p0, v1, v3}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->id(Ljava/lang/String;Ljava/lang/String;)I
 +
@@ -188,7 +201,7 @@ new file mode 100644
 +
 +    invoke-virtual {v0, v1}, Landroid/widget/SeekBar;->setProgressDrawable(Landroid/graphics/drawable/Drawable;)V
 +
-+    const-string v1, "seekbar_thumb"
++    const-string v1, "qs_volume_thumb"
 +
 +    invoke-direct {p0, v1, v3}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->id(Ljava/lang/String;Ljava/lang/String;)I
 +
@@ -202,7 +215,7 @@ new file mode 100644
 +
 +    invoke-virtual {v0, p2}, Landroid/widget/SeekBar;->setThumbOffset(I)V
 +
-+    const-string v1, "qspanel_brightness_slider_talkback"
++    const-string v1, "onigiri_monitor_brightness"
 +
 +    const-string v2, "string"
 +
@@ -220,7 +233,9 @@ new file mode 100644
 +
 +    new-instance p1, Landroid/widget/LinearLayout$LayoutParams;
 +
-+    const/4 v1, -0x2
++    const-string v1, "qs_volume_seek_bar_height"
++    invoke-direct {p0, v1}, Lmoe/foss/onigiri/dex/MonitorBrightnessRow;->dimen(Ljava/lang/String;)I
++    move-result v1
 +
 +    const/high16 v2, 0x3f800000    # 1.0f
 +
