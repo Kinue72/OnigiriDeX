@@ -49,7 +49,7 @@ diff --git a/smali/com/android/systemui/ScreenDecorations.smali b/smali/com/andr
 index 7f48651..b543635 100644
 --- a/smali/com/android/systemui/ScreenDecorations.smali
 +++ b/smali/com/android/systemui/ScreenDecorations.smali
-@@ -2449,6 +2449,101 @@
+@@ -2449,6 +2449,106 @@
      return-void
  .end method
  
@@ -99,6 +99,11 @@ index 7f48651..b543635 100644
 +    invoke-virtual {v1}, Landroid/view/Display;->getSupportedModes()[Landroid/view/Display$Mode;
 +
 +    move-result-object v1
++
++    # None for a moment while the display changes size.
++    array-length v3, v1
++
++    if-eqz v3, :onigiri_strip_no
 +
 +    const/4 v3, 0x0
 +
@@ -151,7 +156,7 @@ index 7f48651..b543635 100644
  .method public final setupDecorations()V
      .locals 14
  
-@@ -2456,6 +2551,9 @@
+@@ -2456,6 +2556,9 @@
  
      invoke-static {v0}, Landroid/os/Trace;->beginSection(Ljava/lang/String;)V
  
