@@ -73,18 +73,23 @@ while IFS='=' read -r KEY VALUE; do
     [ -z "$KEY" ] || SET_FLOATING_FEATURE_CONFIG "$KEY" "$VALUE"
 done <<< "$FEATURES"
 
-for PARTITION in system product system_ext; do
+for PARTITION in system product; do
     FILE=etc/build.prop
     [ "$PARTITION" != system ] || FILE=system/build.prop
 
     while IFS='=' read -r KEY VALUE; do
         case "$KEY" in
-            ro.product.*|ro.build.*|ro.system.build.*|ro.product.build.*|ro.system_ext.build.*)
+            ro.product.*|ro.build.*|ro.system.build.*|ro.product.build.*)
                 SET_PROP "$PARTITION" "$KEY" "$VALUE"
                 ;;
         esac
     done < "$TARGET_PATH/$PARTITION/$FILE"
 done
+# system_ext names the same build as product, and only these two of the Flip5's partitions are kept.
+while IFS='=' read -r KEY VALUE; do
+    SET_PROP system_ext "$KEY" "$VALUE"
+done < <(sed -n -e '/^ro\.product\.build\.16k_page/d' -e 's/^ro\.product\.product\./ro.product.system_ext./p' \
+    -e 's/^ro\.product\.build\./ro.system_ext.build./p' "$TARGET_PATH/product/etc/build.prop")
 
 SET_PROP system ro.build.display.id "${TARGET_SYSTEM_FIRMWARE_VERSION%%/*}-onigiri-$ROM_VERSION"
 SET_PROP system ro.onigiri.version "$ROM_VERSION"
