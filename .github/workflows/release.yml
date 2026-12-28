@@ -732,7 +732,7 @@ jobs:
 
   # The checks and every model's OTA passed: for a tag release where every model has an OTA,
   # publish immediately so phones get the OTA right away while the 8.5 GB Odin APs attach below.
-  # AP-only releases (first release or >400 MB diff) defer publish until finalize_ap so a model
+  # AP-only releases (a model's first) defer publish until finalize_ap so a model
   # is never stranded without an install package; candidates defer --ready until finalize_ap.
   publish:
     needs: [setup, check, build]

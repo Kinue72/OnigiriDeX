@@ -26,7 +26,7 @@ Requires a Galaxy Z Flip5 (`SM-F731B`, `SM-F731N`, or `SM-F7310`) with an **unlo
 
 1. Download and join all `Onigiri_AP_<model>_….tar.md5.*` parts from the [latest release](https://github.com/Kinue72/OnigiriDeX/releases/latest) (optionally verify with `.sha256`).
 2. Flash AP + stock BL/CP/CSC (wipe on first install) with patched [odin4](docs/flashing.md), Odin3, or brokkr. Only `odin4` has been tested with Onigiri so far; if the phone keeps restarting after Odin3 or brokkr, reflash with `odin4`.
-3. Future updates arrive OTA via **Settings → Onigiri Software → Software update** (or flash AP alone to keep data).
+3. Future updates arrive OTA via **Settings → Onigiri Software → Software update** (or flash AP alone to keep data). A new One UI version downloads as a complete build (about 7 GB) and also keeps your data.
 
 <details>
 <summary><b>Building & Releasing</b></summary>
@@ -62,6 +62,7 @@ For `SM-F731N` or `SM-F7310`, import its firmware and run `source ./buildenv.sh 
   ```
 - **Checks**: `scripts/check.py` runs what CI checks on every pull request, all at once (`-v` lists them, a word filters them: `scripts/check.py essential`).
 - **Releasing & dry runs**: Push a release tag (anything except `candidate-*`, `dry-run-*`, `firmware`, `build-cache`) to publish via `.github/workflows/release.yml`, or trigger **Actions → Release → Run workflow** manually for a dry run.
+- **Big updates**: when an OTA would pass 400 MB or most of the build changed, the release carries a complete build instead. Phones install it only from releases after `2026.12.09`; older ones are first offered the previous release's OTA. So publish a small release before the first big one.
 - **PR titles**: Write PR titles for phone users (`feat` → New, `fix`/`perf` → Fixed in Software update).
 
 </details>
