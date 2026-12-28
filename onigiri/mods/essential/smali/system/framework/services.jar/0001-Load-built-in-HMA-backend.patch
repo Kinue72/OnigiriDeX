@@ -2,19 +2,21 @@ From: Onigiri
 Subject: [PATCH] Load the built-in HMA adapter without Zygisk
 
 diff --git a/smali/com/android/server/SystemServer.smali b/smali/com/android/server/SystemServer.smali
+index 027c130..4312b1a 100644
 --- a/smali/com/android/server/SystemServer.smali
 +++ b/smali/com/android/server/SystemServer.smali
-@@ -2318,6 +2318,8 @@
+@@ -2061,6 +2061,8 @@
  .method public static main([Ljava/lang/String;)V
-     .locals 13
+     .locals 16
  
 +    invoke-static {}, Lmoe/foss/onigiri/EssentialBootstrap;->start()V
 +
-     new-instance p0, Lcom/android/server/SystemServer;
+     new-instance v0, Lcom/android/server/SystemServer;
  
-     invoke-direct {p0}, Lcom/android/server/SystemServer;-><init>()V
+     invoke-direct {v0}, Ljava/lang/Object;-><init>()V
 diff --git a/smali/moe/foss/onigiri/EssentialBootstrap.smali b/smali/moe/foss/onigiri/EssentialBootstrap.smali
 new file mode 100644
+index 0000000..706f3a1
 --- /dev/null
 +++ b/smali/moe/foss/onigiri/EssentialBootstrap.smali
 @@ -0,0 +1,36 @@

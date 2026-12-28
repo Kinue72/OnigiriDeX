@@ -5,5 +5,6 @@ com/samsung/android/knox/SemPersonaManager
     isDualDARCustomCrypto(I)Z
     isDualDARNativeCrypto(I)Z
 com/samsung/android/knox/dar/ddar/DualDarManager
+    enableOnDeviceOwner(Landroid/os/Bundle;)Z
     isOnDeviceOwner(I)Z
     isOnDeviceOwnerEnabled()Z
