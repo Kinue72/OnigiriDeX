@@ -91,7 +91,10 @@ while IFS='=' read -r KEY VALUE; do
 done < <(sed -n -e '/^ro\.product\.build\.16k_page/d' -e 's/^ro\.product\.product\./ro.product.system_ext./p' \
     -e 's/^ro\.product\.build\./ro.system_ext.build./p' "$TARGET_PATH/product/etc/build.prop")
 
-SET_PROP system ro.build.display.id "${TARGET_SYSTEM_FIRMWARE_VERSION%%/*}-onigiri-$ROM_VERSION"
+# One UI 9 repeats the ro.build.* properties in product, which init reads last.
+for PARTITION in system product; do
+    SET_PROP "$PARTITION" ro.build.display.id "${TARGET_SYSTEM_FIRMWARE_VERSION%%/*}-onigiri-$ROM_VERSION"
+done
 SET_PROP system ro.onigiri.version "$ROM_VERSION"
 # Settings > Onigiri Software > Software update shows it until the first check. No words in it,
 # so it reads the same in every language.
