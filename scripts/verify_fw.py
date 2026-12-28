@@ -26,7 +26,7 @@ def verify_system(folder, spec):
     """The model's newer firmware, of which extract_fw.sh keeps only system and product."""
     system = read_values(folder / "system/system/build.prop")
     for key, value in (
-        ("ro.product.system.device", spec["device"]),
+        ("ro.product.system.model", spec["model"]),
         ("ro.build.version.incremental", spec["version"].split("/")[0]),
         ("ro.build.version.sdk", str(spec["sdk"])),
     ):
