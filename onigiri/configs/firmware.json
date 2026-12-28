@@ -19,7 +19,12 @@
       "version": "F731NKSS5EYGB/F731NOKR5EYGB/F731NKSU5EYCA",
       "md5": "6bb1d9625f5e1235480d7c63676b3d53",
       "device": "b5q",
-      "sdk": 35
+      "sdk": 35,
+      "system": {
+        "version": "F731NKSS6HZL1/F731NOKR6HZL1/F731NKSU6HZIJ",
+        "md5": "b863bc7388a8c4e1557bfa698dc227b1",
+        "sdk": 37
+      }
     },
     "SM-F7310": {
       "model": "SM-F7310",
