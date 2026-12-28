@@ -2,12 +2,12 @@ From: Onigiri
 Subject: [PATCH] Let cover apps use the strip beside the camera cutout
 
 diff --git a/smali_classes2/com/android/server/wm/DisplayPolicy.smali b/smali_classes2/com/android/server/wm/DisplayPolicy.smali
-index 8354b0f..a11c9f9 100644
+index 8afbea4..76a8a38 100644
 --- a/smali_classes2/com/android/server/wm/DisplayPolicy.smali
 +++ b/smali_classes2/com/android/server/wm/DisplayPolicy.smali
-@@ -1601,6 +1601,26 @@
+@@ -926,6 +926,26 @@
  .method public final adjustWindowParamsLw(Lcom/android/server/wm/WindowState;Landroid/view/WindowManager$LayoutParams;)V
-     .locals 8
+     .locals 7
  
 +    # Onigiri: the cover's camera cutout is only the bottom-right corner, but AOSP turns any
 +    # bottom cutout into a full-width safe inset. Let apps on the cover (display 0) draw

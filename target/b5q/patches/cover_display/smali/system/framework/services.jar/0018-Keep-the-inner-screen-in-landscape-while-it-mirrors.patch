@@ -14,33 +14,36 @@ rotation 0: without this it kept the inner panel's rotation when the phone
 closed, as the sensor proposes none while the phone lies flat.
 
 diff --git a/smali_classes2/com/android/server/wm/DisplayContent.smali b/smali_classes2/com/android/server/wm/DisplayContent.smali
+index 11dc475..7957894 100644
 --- a/smali_classes2/com/android/server/wm/DisplayContent.smali
 +++ b/smali_classes2/com/android/server/wm/DisplayContent.smali
-@@ -12531,6 +12531,27 @@
-     return v3
+@@ -14430,6 +14430,29 @@
  
-     :cond_1
+     move-result-object v1
+ 
 +    # Onigiri: while onigiri-mirror fits the default display to a monitor, it sets
 +    # sys.onigiri.mirror_fit and gives a portrait panel (the inner screen) the monitor's shape
 +    # turned upright. Keep the default display in landscape meanwhile, whatever apps or the lock
 +    # screen ask for, so it shows the mirror the way the monitor does: the inner panel turns, and
 +    # the landscape cover stays at rotation 0 instead of keeping the inner panel's rotation when
 +    # the phone closes (the sensor proposes none while the phone lies flat).
-+    iget v1, v0, Lcom/android/server/wm/DisplayContent;->mDisplayId:I
++    iget v2, p0, Lcom/android/server/wm/DisplayContent;->mDisplayId:I
 +
-+    if-nez v1, :onigiri_mirror_fit_done
++    if-nez v2, :onigiri_mirror_fit_done
 +
-+    const-string v1, "sys.onigiri.mirror_fit"
++    const-string v2, "sys.onigiri.mirror_fit"
 +
-+    invoke-static {v1, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++    const/4 v3, 0x0
 +
-+    move-result v1
++    invoke-static {v2, v3}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 +
-+    if-eqz v1, :onigiri_mirror_fit_done
++    move-result v2
 +
-+    return v2
++    if-eqz v2, :onigiri_mirror_fit_done
++
++    return v3
 +
 +    :onigiri_mirror_fit_done
-     iget-boolean v1, v0, Lcom/android/server/wm/DisplayContent;->isDefaultDisplay:Z
+     sget-boolean v2, Lcom/samsung/android/rune/CoreRune;->BAIDU_CARLIFE:Z
  
-     const/4 v4, -0x2
+     const/4 v3, 0x1

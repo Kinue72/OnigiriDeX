@@ -2,490 +2,423 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Onigiri <build@onigiri.invalid>
 Subject: [PATCH] Route Flip5 device states to the primary cover display
 
+diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
+index 614db47..6761bb0 100644
 --- a/smali/com/android/server/display/DeviceStateToLayoutMap.smali
 +++ b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
-@@ -75,8 +75,17 @@
- 
-     const/4 p1, -0x1
- 
-+    iget-object v0, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mLayoutMap:Landroid/util/SparseArray;
-+
-+    invoke-virtual {v0, p1}, Landroid/util/SparseArray;->contains(I)Z
-+
-+    move-result v1
-+
-+    if-nez v1, :onigiri_layout_ready
-+
-     invoke-virtual {p0, p1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
- 
-+    :onigiri_layout_ready
-     return-void
- .end method
- 
-@@ -145,378 +154,113 @@
+@@ -77,361 +77,115 @@
  .end method
  
  .method public loadLayoutsFromConfig(Ljava/io/File;)V
--    .locals 20
--
--    move-object/from16 v0, p0
+-    .locals 11
 +    .locals 13
  
      invoke-static {}, Landroid/view/SurfaceControl;->getPhysicalDisplayIds()[J
  
--    move-result-object v1
+-    move-result-object p1
 -
--    const-string v2, "DeviceStateToLayoutMap"
+-    const-string v0, "DeviceStateToLayoutMap"
 -
--    if-eqz v1, :cond_3
+-    if-eqz p1, :cond_3
 -
--    array-length v3, v1
+-    array-length v1, p1
 -
--    const/4 v4, 0x2
--
--    if-eq v3, v4, :cond_0
--
+-    const/4 v2, 0x2
++    move-result-object v0
+ 
+-    if-eq v1, v2, :cond_0
++    if-eqz v0, :onigiri_no_cover
+ 
 -    goto/16 :goto_1
 -
 -    :cond_0
-+    move-result-object v0
-+
-+    if-eqz v0, :onigiri_no_cover
-+
-+    const/4 v1, 0x0
-+
-+    const/4 v2, 0x0
-+
-     const/4 v3, 0x0
+     const/4 v1, 0x0
  
--    aget-wide v5, v1, v3
-+    :onigiri_physical_loop
-+    array-length v4, v0
-+
-+    if-ge v3, v4, :onigiri_physical_done
-+
-+    aget-wide v5, v0, v3
-+
-+    invoke-static {v5, v6}, Landroid/view/SurfaceControl;->getStaticDisplayInfo(J)Landroid/view/SurfaceControl$StaticDisplayInfo;
-+
-+    move-result-object v7
-+
-+    if-eqz v7, :onigiri_physical_next
-+
-+    iget-boolean v8, v7, Landroid/view/SurfaceControl$StaticDisplayInfo;->isInternal:Z
-+
-+    if-eqz v8, :onigiri_physical_next
- 
-     invoke-static {v5, v6}, Landroid/view/DisplayAddress;->fromPhysicalDisplayId(J)Landroid/view/DisplayAddress$Physical;
- 
--    move-result-object v5
+-    aget-wide v3, p1, v1
 -
--    invoke-virtual {v5}, Landroid/view/DisplayAddress$Physical;->getPort()I
+-    invoke-static {v3, v4}, Landroid/view/DisplayAddress;->getPort(J)I
+-
+-    move-result v3
+-
+-    const/4 v4, 0x1
+-
+-    aget-wide v5, p1, v4
+-
+-    invoke-static {v5, v6}, Landroid/view/DisplayAddress;->getPort(J)I
 -
 -    move-result v5
 -
--    const/4 v6, 0x1
+-    if-le v3, v5, :cond_1
 -
--    aget-wide v7, v1, v6
+-    aget-wide v5, p1, v1
 -
--    invoke-static {v7, v8}, Landroid/view/DisplayAddress;->fromPhysicalDisplayId(J)Landroid/view/DisplayAddress$Physical;
+-    aget-wide v7, p1, v4
 -
-     move-result-object v7
+-    aput-wide v7, p1, v1
+-
+-    aput-wide v5, p1, v4
++    const/4 v2, 0x0
  
-     invoke-virtual {v7}, Landroid/view/DisplayAddress$Physical;->getPort()I
+-    new-instance v3, Ljava/lang/StringBuilder;
++    const/4 v3, 0x0
  
--    move-result v7
--
--    if-le v5, v7, :cond_1
--
--    aget-wide v7, v1, v3
--
--    aget-wide v9, v1, v6
--
--    aput-wide v9, v1, v3
--
--    aput-wide v7, v1, v6
--
--    new-instance v5, Ljava/lang/StringBuilder;
--
--    const-string v7, "Swap the order of physicalDisplayIds() Main="
--
--    invoke-direct {v5, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    aget-wide v7, v1, v3
--
--    invoke-virtual {v5, v7, v8}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
--
--    const-string v7, ", Extra="
--
--    invoke-virtual {v5, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    aget-wide v7, v1, v6
--
--    invoke-virtual {v5, v7, v8}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v5
--
--    invoke-static {v2, v5}, Landroid/util/Slog;->i(Ljava/lang/String;Ljava/lang/String;)I
--
+-    const-string/jumbo v5, "Swap the order of physicalDisplayIds() Main="
++    :onigiri_physical_loop
++    array-length v4, v0
+ 
+-    invoke-direct {v3, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++    if-ge v3, v4, :onigiri_physical_done
+ 
+-    aget-wide v5, p1, v1
++    aget-wide v5, v0, v3
+ 
+-    invoke-virtual {v3, v5, v6}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
++    invoke-static {v5, v6}, Landroid/view/SurfaceControl;->getStaticDisplayInfo(J)Landroid/view/SurfaceControl$StaticDisplayInfo;
+ 
+-    const-string v5, ", Extra="
++    move-result-object v7
+ 
+-    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    if-eqz v7, :onigiri_physical_next
+ 
+-    aget-wide v5, p1, v4
++    iget-boolean v8, v7, Landroid/view/SurfaceControl$StaticDisplayInfo;->isInternal:Z
+ 
+-    invoke-static {v3, v5, v6, v0}, Lcom/android/server/HeapdumpWatcher$$ExternalSyntheticOutline0;->m(Ljava/lang/StringBuilder;JLjava/lang/String;)V
++    if-eqz v8, :onigiri_physical_next
+ 
 -    :cond_1
--    const-string v5, "Creating display layouts from feature"
+-    const-string v3, "Creating display layouts from feature"
 -
--    invoke-static {v2, v5}, Landroid/util/Slog;->i(Ljava/lang/String;Ljava/lang/String;)I
+-    invoke-static {v0, v3}, Landroid/util/Slog;->i(Ljava/lang/String;Ljava/lang/String;)I
 -
--    new-instance v2, Ljava/util/ArrayList;
+-    new-instance v0, Ljava/util/ArrayList;
 -
--    invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
+-    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 -
--    array-length v5, v1
+-    array-length v3, p1
 -
--    move v7, v3
+-    move v5, v1
 -
 -    :goto_0
--    if-ge v7, v5, :cond_2
+-    if-ge v5, v3, :cond_2
 -
--    aget-wide v8, v1, v7
+-    aget-wide v6, p1, v5
 -
--    invoke-static {v8, v9}, Landroid/view/DisplayAddress;->fromPhysicalDisplayId(J)Landroid/view/DisplayAddress$Physical;
+-    const-wide/16 v8, 0xff
 -
--    move-result-object v8
+-    and-long/2addr v8, v6
 -
--    invoke-virtual {v2, v8}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+-    long-to-int v8, v8
++    iget v8, v7, Landroid/view/SurfaceControl$StaticDisplayInfo;->port:I
+ 
+     iget-boolean v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mStableEdidsFlag:Z
+ 
+-    invoke-static {v6, v7, v8, v9}, Landroid/view/DisplayAddress;->fromPhysicalDisplayId(JIZ)Landroid/view/DisplayAddress;
 -
--    add-int/lit8 v7, v7, 0x1
+-    move-result-object v6
+-
+-    invoke-virtual {v0, v6}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+-
+-    add-int/lit8 v5, v5, 0x1
 -
 -    goto :goto_0
 -
 -    :cond_2
--    invoke-virtual {v0, v3}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
+-    const-string/jumbo p1, "close"
 -
--    move-result-object v1
--
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-    invoke-virtual {p0, v1, p1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
 -
 -    move-result-object v5
 -
--    move-object v9, v5
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 -
--    check-cast v9, Landroid/view/DisplayAddress;
+-    move-result-object p1
 -
--    const/4 v11, 0x1
+-    move-object v6, p1
 -
--    const/4 v13, -0x1
-+    move-result v8
-+
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v10, -0x1
+-
+-    const/4 v7, 0x1
+-
+-    const/4 v8, 0x1
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x0
+-
+-    const/4 v8, 0x0
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    const-string/jumbo p1, "tent"
+-
+-    invoke-virtual {p0, v4, p1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
+-
+-    move-result-object v5
+-
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x1
+-
+-    const/4 v8, 0x1
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
++    invoke-static {v5, v6, v8, v9}, Landroid/view/DisplayAddress;->fromPhysicalDisplayId(JIZ)Landroid/view/DisplayAddress;
+ 
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
++    move-result-object v7
+ 
+-    const/4 v7, 0x0
 +    const/16 v9, 0x84
-+
+ 
+-    const/4 v8, 0x0
 +    if-ne v8, v9, :onigiri_inner
-+
+ 
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
 +    move-object v1, v7
-+
+ 
+-    const-string/jumbo p1, "half_open"
 +    goto :onigiri_physical_next
-+
+ 
+-    invoke-virtual {p0, v2, p1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
 +    :onigiri_inner
 +    const/16 v9, 0x83
-+
+ 
+-    move-result-object v5
 +    if-ne v8, v9, :onigiri_physical_next
-+
+ 
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 +    move-object v2, v7
-+
+ 
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x1
+-
+-    const/4 v8, 0x1
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x0
+-
+-    const/4 v8, 0x0
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    const/4 p1, 0x3
+-
+-    const-string/jumbo v2, "open"
 +    :onigiri_physical_next
 +    add-int/lit8 v3, v3, 0x1
-+
+ 
+-    invoke-virtual {p0, p1, v2}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
 +    goto :onigiri_physical_loop
-+
+ 
+-    move-result-object v5
 +    :onigiri_physical_done
 +    if-eqz v1, :onigiri_no_cover
-+
+ 
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 +    const/4 v3, -0x1
-+
+ 
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x1
+-
+-    const/4 v8, 0x1
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v7, 0x0
 +    :onigiri_layout_loop
 +    const/4 v4, 0x5
-+
+ 
+-    const/4 v8, 0x0
 +    if-gt v3, v4, :onigiri_done
-+
-+    invoke-virtual {p0, v3}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
-+
+ 
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
++    const-string v4, "onigiri_cover"
+ 
+-    const/4 p1, 0x4
++    invoke-virtual {p0, v3, v4}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
+ 
+-    const-string/jumbo v2, "dual"
 +    move-result-object v7
-+
+ 
+-    invoke-virtual {p0, p1, v2}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
+-
+-    move-result-object v5
+-
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
 +    move-object v8, v1
-+
+ 
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-
+-    const/4 v10, 0x0
+-
+-    const/4 v7, 0x1
+-
+-    const/4 v8, 0x1
+-
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-
+-    move-result-object p1
+-
+-    move-object v6, p1
+-
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
 +    const/4 v9, 0x1
  
      const/4 v10, 0x1
  
--    iget-object v12, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-    const/4 v7, 0x0
 -
--    move-object v8, v1
--
--    invoke-virtual/range {v8 .. v13}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
++    iget-object v11, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+ 
+-    const/4 p1, 0x5
++    const/4 v12, -0x1
+ 
+-    const-string/jumbo v2, "rear_dual"
++    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+ 
+-    invoke-virtual {p0, p1, v2}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
 -
 -    move-result-object v5
 -
--    move-object v9, v5
+-    invoke-virtual {v0, v4}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 -
--    check-cast v9, Landroid/view/DisplayAddress;
--
--    const/4 v11, 0x0
-+    iget-object v11, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
-+
-+    const/4 v12, -0x1
-+
-+    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
-+
+-    move-result-object p1
 +    if-eqz v2, :onigiri_layout_next
-+
+ 
+-    move-object v6, p1
 +    move-object v8, v2
-+
+ 
+-    check-cast v6, Landroid/view/DisplayAddress;
+-
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
 +    const/4 v9, 0x0
  
      const/4 v10, 0x0
  
--    iget-object v12, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
+-    const/4 v7, 0x1
 -
--    invoke-virtual/range {v8 .. v13}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
 -
--    invoke-virtual {v0, v6}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
+-    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 -
--    move-result-object v1
--
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v5
--
--    move-object v15, v5
--
--    check-cast v15, Landroid/view/DisplayAddress;
--
--    const/16 v17, 0x1
--
--    const/16 v19, -0x1
--
--    const/16 v16, 0x1
--
--    iget-object v5, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object v14, v1
--
--    move-object/from16 v18, v5
--
--    invoke-virtual/range {v14 .. v19}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v5
--
--    move-object v15, v5
--
--    check-cast v15, Landroid/view/DisplayAddress;
--
--    const/16 v17, 0x0
--
--    const/16 v16, 0x0
--
--    iget-object v5, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object/from16 v18, v5
--
--    invoke-virtual/range {v14 .. v19}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v0, v4}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
--
--    move-result-object v1
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v10, 0x1
--
--    const/4 v12, -0x1
--
--    const/4 v9, 0x1
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object v7, v1
--
-     invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
+-    move-result-object p1
++    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
  
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+-    move-object v6, p1
 -
--    move-result-object v4
+-    check-cast v6, Landroid/view/DisplayAddress;
 -
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v10, 0x0
--
--    const/4 v9, 0x0
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    const/4 v1, 0x3
--
--    invoke-virtual {v0, v1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
--
--    move-result-object v1
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
+-    iget-object v9, p0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
 -
 -    const/4 v10, 0x1
--
--    const/4 v9, 0x1
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object v7, v1
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v10, 0x0
--
--    const/4 v9, 0x0
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    const/4 v1, 0x4
--
--    invoke-virtual {v0, v1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
--
--    move-result-object v1
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v10, 0x1
--
--    const/4 v12, 0x0
--
--    const/4 v9, 0x1
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object v7, v1
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v12, 0x1
--
--    const/4 v9, 0x0
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    const/4 v1, 0x5
--
--    invoke-virtual {v0, v1}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(I)Lcom/android/server/display/layout/Layout;
--
--    move-result-object v1
--
--    invoke-virtual {v2, v6}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v4
--
--    move-object v8, v4
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v12, 0x0
--
--    const/4 v9, 0x1
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    move-object v7, v1
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
--
--    move-result-object v2
--
--    move-object v8, v2
--
--    check-cast v8, Landroid/view/DisplayAddress;
--
--    const/4 v12, 0x1
--
--    const/4 v9, 0x0
--
--    iget-object v11, v0, Lcom/android/server/display/DeviceStateToLayoutMap;->mIdProducer:Lcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;
--
--    invoke-virtual/range {v7 .. v12}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
--
--    goto :goto_2
++    :onigiri_layout_next
++    add-int/lit8 v3, v3, 0x1
+ 
+-    const/4 v7, 0x0
++    goto :onigiri_layout_loop
+ 
+-    invoke-virtual/range {v5 .. v10}, Lcom/android/server/display/layout/Layout;->createDisplayLocked(Landroid/view/DisplayAddress;ZZLcom/android/server/display/LogicalDisplayMapper$$ExternalSyntheticLambda2;I)V
++    :onigiri_no_cover
++    const-string v0, "OnigiriDisplay"
+ 
+-    return-void
 -
 -    :cond_3
 -    :goto_1
--    new-instance v0, Ljava/lang/StringBuilder;
+-    new-instance p0, Ljava/lang/StringBuilder;
 -
--    const-string/jumbo v3, "physicalDisplayIds is null or not two, "
+-    const-string/jumbo v1, "physicalDisplayIds is null or not two, "
 -
--    invoke-direct {v0, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+-    invoke-direct {p0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 -
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+-    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
 -
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 -
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/Slog;->e(Ljava/lang/String;Ljava/lang/String;)I
--
--    :goto_2
-+    :onigiri_layout_next
-+    add-int/lit8 v3, v3, 0x1
-+
-+    goto :onigiri_layout_loop
-+
-+    :onigiri_no_cover
-+    const-string v0, "OnigiriDisplay"
-+
+-    move-result-object p0
 +    const-string v1, "Flip5 cover display port 132 is unavailable"
-+
+ 
+-    invoke-static {v0, p0}, Landroid/util/Slog;->e(Ljava/lang/String;Ljava/lang/String;)I
 +    invoke-static {v0, v1}, Landroid/util/Slog;->e(Ljava/lang/String;Ljava/lang/String;)I
-+
+ 
 +    :onigiri_done
      return-void
  .end method
