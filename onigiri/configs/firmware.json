@@ -32,7 +32,12 @@
       "version": "F7310ZSS7EYI1/F7310OZS7EYI1/F7310ZCS7EYI1",
       "md5": "635d939dc64f023b477f836aca231cc4",
       "device": "b5q",
-      "sdk": 35
+      "sdk": 35,
+      "system": {
+        "version": "F7310ZSS9HZL2/F7310OZS9HZL2/F7310ZCS9HZL2",
+        "md5": "b0c45faf1999ed879e1313acbeaa7e66",
+        "sdk": 37
+      }
     }
   },
   "donor": {
