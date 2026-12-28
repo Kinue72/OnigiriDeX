@@ -1,5 +1,5 @@
 From: Onigiri
-Subject: [PATCH] Report the active monitor rate to apps mirroring display 0
+Subject: [PATCH] Let a monitor run at its own rate, and report it to apps mirroring display 0
 
 diff --git a/smali/com/android/server/display/DisplayManagerService.smali b/smali/com/android/server/display/DisplayManagerService.smali
 index 7b815b8..4949963 100644
@@ -95,3 +95,65 @@ index fd5f4d9..fb3d2e6 100644
      invoke-virtual {v1}, Landroid/os/ShellCommand;->getOutPrintWriter()Ljava/io/PrintWriter;
  
      move-result-object v2
+diff --git a/smali/com/android/server/display/mode/DisplayModeDirector$DisplayObserver.smali b/smali/com/android/server/display/mode/DisplayModeDirector$DisplayObserver.smali
+--- a/smali/com/android/server/display/mode/DisplayModeDirector$DisplayObserver.smali
++++ b/smali/com/android/server/display/mode/DisplayModeDirector$DisplayObserver.smali
+@@ -102,6 +102,22 @@
+     goto :goto_1
+ 
+     :cond_2
++    # The phone's own refresh rate mode is a vote for every display (60 Hz on the cover). A
++    # monitor gets one of its own (PRIORITY_REFRESH_RATE_MODE, any rate), which wins for it.
++    iget-object v1, p0, Lcom/android/server/display/mode/DisplayModeDirector$DisplayObserver;->mVotesStorage:Lcom/android/server/display/mode/VotesStorage;
++
++    const/4 v4, 0x0
++
++    const/high16 v5, 0x7f800000    # Float.POSITIVE_INFINITY
++
++    invoke-static {v4, v5}, Lcom/android/server/display/mode/Vote;->forPhysicalRefreshRates(FF)Lcom/android/server/display/mode/CombinedVote;
++
++    move-result-object v4
++
++    const/16 v5, 0xe
++
++    invoke-virtual {v1, p1, v5, v4}, Lcom/android/server/display/mode/VotesStorage;->updateVote(IILcom/android/server/display/mode/Vote;)V
++
+     iget-object v1, p0, Lcom/android/server/display/mode/DisplayModeDirector$DisplayObserver;->this$0:Lcom/android/server/display/mode/DisplayModeDirector;
+ 
+     iget-object v1, v1, Lcom/android/server/display/mode/DisplayModeDirector;->mLock:Ljava/lang/Object;
+diff --git a/smali_classes2/com/android/server/wm/DexController.smali b/smali_classes2/com/android/server/wm/DexController.smali
+--- a/smali_classes2/com/android/server/wm/DexController.smali
++++ b/smali_classes2/com/android/server/wm/DexController.smali
+@@ -1413,31 +1413,7 @@
+ 
+     const-string v1, "DexController"
+ 
+-    if-eqz p1, :cond_0
+-
+-    :try_start_0
+-    iget-object p1, p0, Lcom/android/server/wm/DexController;->mIDisplayManager:Landroid/hardware/display/IDisplayManager;
+-
+-    invoke-interface {p1, v0, v1}, Landroid/hardware/display/IDisplayManager;->acquireLowRefreshRateToken(Landroid/os/IBinder;Ljava/lang/String;)Lcom/samsung/android/hardware/display/IRefreshRateToken;
+-
+-    move-result-object p1
+-
+-    iput-object p1, p0, Lcom/android/server/wm/DexController;->mRefreshRateToken:Lcom/samsung/android/hardware/display/IRefreshRateToken;
+-    :try_end_0
+-    .catch Landroid/os/RemoteException; {:try_start_0 .. :try_end_0} :catch_0
+-
+-    return-void
+-
+-    :catch_0
+-    move-exception p0
+-
+-    const-string/jumbo p1, "RemoteException is occurred"
+-
+-    invoke-static {v1, p1, p0}, Landroid/util/Slog;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+-
+-    goto :goto_0
+-
+-    :cond_0
++    # DeX's token would hold every display to 60 Hz, the monitor included: never take it.
+     :try_start_1
+     iget-object p1, p0, Lcom/android/server/wm/DexController;->mRefreshRateToken:Lcom/samsung/android/hardware/display/IRefreshRateToken;
+ 
