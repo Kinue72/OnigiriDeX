@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Usage: make_ota <installed AP .tar.md5> <new AP .tar.md5> <output .zip>
+#        make_ota --full <new AP .tar.md5> <output .zip>
 #        make_ota --unpack <AP .tar.md5>
 #
 # Builds a signed incremental OTA between two Onigiri Odin packages of one Flip5 model with the
 # generator Samsung ships in that model's firmware (extract_fw puts it in out/fw/<model>_<csc>/fota).
+# Between two builds with little in common (another One UI) that would take hours and save next to
+# nothing: it makes none and exits with status 3. --full makes the package for that case, which
+# holds the whole new build (about 7 GB) and installs over any build of the model.
 # The model comes from the new AP's name (Onigiri_AP_<model>_...) and both APs' vendor must be that
 # model's. Phones only fetch the package named for their own build; recovery also checks every
 # block the package reads against that build before it writes anything (blocks it doesn't read go
@@ -50,8 +54,10 @@ if [ "${1:-}" = --unpack ] && [ "$#" -eq 2 ]; then
     exit 0
 fi
 
-[ "$#" -eq 3 ] || { sed -n '2,3s/^# //p' "$0" >&2; exit 1; }
-SOURCE="$(realpath -m "$1")"
+[ "$#" -eq 3 ] || { sed -n '2,4s/^# //p' "$0" >&2; exit 1; }
+FULL=false
+SOURCE=""
+if [ "$1" = --full ]; then FULL=true; else SOURCE="$(realpath -m "$1")"; fi
 TARGET="$(realpath -m "$2")"
 OUTPUT="$(realpath "$3")"
 MODEL="$(basename "$TARGET" | sed -n 's/^Onigiri_AP_\(SM-[A-Z0-9]*\)_.*/\1/p')"
@@ -96,14 +102,24 @@ TARGET_FILES()
     cp "$FOTA/OTA/bin/updater" "$TF/OTA/bin/"
 }
 
-echo "- Unpacking $(basename "$SOURCE")"
-TARGET_FILES "$SOURCE" "$WORK/source"
+BUILDS=(target)
+if ! $FULL; then
+    BUILDS=(source target)
+    echo "- Unpacking $(basename "$SOURCE")"
+    TARGET_FILES "$SOURCE" "$WORK/source"
+fi
 echo "- Unpacking $(basename "$TARGET")"
 TARGET_FILES "$TARGET" "$WORK/target"
-for TF in source target; do
+for TF in "${BUILDS[@]}"; do
     FOUND="$(sed -n 's/^ro.product.vendor.model=//p' "$WORK/$TF/VENDOR/build.prop")"
     [ "$FOUND" = "$MODEL" ] || { echo "The $TF AP is a $FOUND build, not $MODEL" >&2; exit 1; }
 done
+
+# Recovery can't write vbmeta. It is Samsung's, so it only changes with the Flip5 firmware.
+if ! $FULL && ! cmp -s "$WORK"/{source,target}/IMAGES/vbmeta.img; then
+    echo "vbmeta changed: this build can only be flashed with Odin" >&2
+    exit 1
+fi
 
 # Without block maps the generator diffs each image block by block at the same offsets, so data
 # that only moved (behind a new or grown file) would ship again in full. The maps name the
@@ -114,6 +130,12 @@ MATCH()
     local SOURCE_IMAGE="$OUT_DIR/images/$(basename "$SOURCE")/$1.img"
     local TARGET_IMAGE="$OUT_DIR/images/$(basename "$TARGET")/$1.img"
     local MATCHED
+    if $FULL; then
+        # One run over the whole image: everything ships, in order.
+        echo "$1|0-$(($(stat -c %s "$TARGET_IMAGE") / 4096 - 1))" > "$WORK/target/IMAGES/$1.map"
+        python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$TARGET_IMAGE" "$WORK/sparse/target-$1.img"
+        return 0
+    fi
     if [ "$(stat -c %s "$SOURCE_IMAGE")" = "$(stat -c %s "$TARGET_IMAGE")" ] &&
             [ -f "$SOURCE_IMAGE.blocks" ] && [ -f "$TARGET_IMAGE.blocks" ] &&
             cmp -s "$SOURCE_IMAGE.blocks" "$TARGET_IMAGE.blocks"; then
@@ -124,6 +146,7 @@ MATCH()
     python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$SOURCE_IMAGE" "$WORK/sparse/source-$1.img"
     python3 "$SRC_DIR/scripts/sparse_image.py" wrap "$TARGET_IMAGE" "$WORK/sparse/target-$1.img"
     echo "- Matching $1: $MATCHED"
+    echo "${MATCHED%% *} $(($(stat -c %s "$TARGET_IMAGE") >> 20))" > "$WORK/sparse/unchanged-$1"
 }
 mkdir "$WORK/sparse"
 MATCHING=()
@@ -134,10 +157,18 @@ done
 for PID in "${MATCHING[@]}"; do
     wait "$PID"
 done
+if ! $FULL && awk '{ same += $1; all += $2 } END { exit !(same < all / 2) }' "$WORK"/sparse/unchanged-*; then
+    echo "- Most of the new build is new data: no incremental OTA"
+    rm -rf "${OUT_DIR:?}/images/$(basename "${SOURCE:?}")"
+    exit 3
+fi
 IDENTICAL_PARTITIONS="$(cat "$WORK"/sparse/identical-* 2> /dev/null | xargs || true)"
+# The generator only makes a full package of a build that puts Samsung's recovery back at boot
+# (Onigiri doesn't); it just looks for the file.
+$FULL && : > "$WORK/target/VENDOR/recovery-from-boot.p" && : > "$WORK/target/SYSTEM/recovery-from-boot.p"
 # The generator takes target-files as zips and unpacks them again: the images go in as links,
 # not 9 GB four times over.
-for TF in source target; do
+for TF in "${BUILDS[@]}"; do
     for PARTITION in "${PARTITIONS[@]}"; do
         ln -s "$WORK/sparse/$TF-$PARTITION.img" "$WORK/$TF/IMAGES/$PARTITION.img"
     done
@@ -151,15 +182,17 @@ ln -s "$FOTA/OTA/tools" "$WORK/host/lib64"
 ln -s "$FOTA/OTA/tools/signapk.jar" "$WORK/host/framework/signapk.jar"
 
 echo "- Generating $(basename "$OUTPUT")"
+INCREMENTAL=()
+$FULL || INCREMENTAL=(-i "$WORK/source.zip")
 # No VINTF metadata in these target-files; both builds share Samsung's vendor anyway.
-ONIGIRI_IDENTICAL_PARTITIONS="$IDENTICAL_PARTITIONS" \
+ONIGIRI_IDENTICAL_PARTITIONS="$IDENTICAL_PARTITIONS" ONIGIRI_MODEL="$MODEL" \
     PATH="$FOTA/OTA/tools:$PATH" LD_LIBRARY_PATH="$FOTA/OTA/tools" TMPDIR="$WORK" \
     ota_from_target_files --skip_compatibility_check -p "$WORK/host" \
     -s "$SRC_DIR/scripts/ota_releasetools.py" -k "$SRC_DIR/security/onigiri_ota" \
-    -i "$WORK/source.zip" "$WORK/target.zip" "$OUTPUT" > "$WORK/ota.log" 2>&1 || {
+    "${INCREMENTAL[@]}" "$WORK/target.zip" "$OUTPUT" > "$WORK/ota.log" 2>&1 || {
         tail -n 40 "$WORK/ota.log" >&2
         exit 1
     }
 # The new AP's images stay for the next build_odin, which takes unchanged files from them.
-rm -rf "$OUT_DIR/images/$(basename "$SOURCE")"
+$FULL || rm -rf "$OUT_DIR/images/$(basename "$SOURCE")"
 echo "- OTA package created: $OUTPUT ($(du -h "$OUTPUT" | cut -f 1))"

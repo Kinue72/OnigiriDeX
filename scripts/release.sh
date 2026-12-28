@@ -11,7 +11,10 @@
 # A model's OTAs are one from the previous release, when that release has the model's AP, and
 # that one chained after each of the previous release's OTAs (scripts/ota_chain.py), so builds
 # several releases back update in one go too. The SM-F731B OTAs keep the name older builds look
-# for (Onigiri_OTA_<from>.zip); other models get Onigiri_OTA_<model>_<from>.zip. Released APs are
+# for (Onigiri_OTA_<from>.zip); other models get Onigiri_OTA_<model>_<from>.zip. When too much
+# changed for that (a new One UI), the release has a complete build instead, in parts
+# (Onigiri_Full_<model>_<version>.zip.N): phones on the previous release install it, and the
+# previous release's OTAs come along unchanged to get older builds that far. Released APs are
 # kept in out/releases as the base of the next OTA; one that is missing there is read straight
 # from the previous release (its images are all an OTA needs, scripts/make_ota.sh).
 #
@@ -52,8 +55,8 @@ TAG="${1:-}"
 
 REPO="${ONIGIRI_REPO:-Kinue72/OnigiriDeX}"
 RELEASES="$OUT_DIR/releases"
-# Phones download OTAs to /cache (779 MB, which recovery also needs for patching), so a bigger
-# update, like a new Samsung base, ships as the AP only.
+# Builds up to 2026.12.09 download OTAs to /cache (779 MB, which recovery also needs for patching).
+# Newer ones can take any size, but past this an OTA saves little over a complete build.
 OTA_LIMIT=$((400 * 1024 * 1024))
 
 # RETRY <command>...: GitHub's asset servers drop a request now and then, and one shouldn't cost
@@ -295,15 +298,11 @@ CANDIDATE()
     echo "$DRAFT"
 }
 
-# SPLIT_AND_UPLOAD_AP <target-release> <AP path>: splits the AP into <=1900 MiB reflink parts
-# and uploads every part in parallel, populating PARTS, UPLOADS, UPLOAD_LOGS.
-# The caller uploads <AP>.sha256 ONLY AFTER WAIT_UPLOADS succeeds so .sha256 acts as an atomic
-# completion marker for the whole AP.
-SPLIT_AND_UPLOAD_AP()
+# SPLIT <file>: its parts of at most 1900 MiB (GitHub takes files under 2 GiB) in $WORK, as
+# reflinks where the file system has them: <name>.0, <name>.1...
+SPLIT()
 {
-    local TARGET_REL="$1" AP_PATH="$2" AP_NAME PART
-    AP_NAME="$(basename "$AP_PATH")"
-    python3 - "$AP_PATH" "$WORK/$AP_NAME." << 'PY'
+    python3 - "$1" "$WORK/$(basename "$1")." << 'PY'
 import os
 import sys
 
@@ -316,9 +315,19 @@ with open(sys.argv[1], "rb") as source:
             while offset < end:
                 copied = os.copy_file_range(source.fileno(), part.fileno(), end - offset, offset)
                 if not copied:
-                    raise SystemExit("The AP changed while it was being split")
+                    raise SystemExit("The file changed while it was being split")
                 offset += copied
 PY
+}
+
+# SPLIT_AND_UPLOAD_AP <target-release> <AP path>: splits the AP and uploads every part in parallel, populating PARTS, UPLOADS, UPLOAD_LOGS.
+# The caller uploads <AP>.sha256 ONLY AFTER WAIT_UPLOADS succeeds so .sha256 acts as an atomic
+# completion marker for the whole AP.
+SPLIT_AND_UPLOAD_AP()
+{
+    local TARGET_REL="$1" AP_PATH="$2" AP_NAME PART
+    AP_NAME="$(basename "$AP_PATH")"
+    SPLIT "$AP_PATH"
     # Clear any stale completion marker from an earlier failed attempt before replacing AP parts
     # so readers never observe .0 + .sha256 while parts are being re-uploaded.
     RETRY gh release view "$TARGET_REL" --repo "$REPO" --json assets --jq '.assets[].name' > "$WORK/existing-assets"
@@ -366,73 +375,97 @@ EOF
 }
 
 # BUILD_MODEL_OTAS <model> <AP path>: builds the direct OTA and chains + signs older OTAs in
-# parallel (bounded to nproc JVMs), populating ASSETS, OTAS, HAD_PREV_AP and appending to NOTES.
+# parallel (bounded to nproc JVMs), or a complete build when the OTA would be too big, populating
+# ASSETS, OTAS, HAD_PREV_AP and appending to NOTES.
 BUILD_MODEL_OTAS()
 {
     local MODEL="$1" AP_PATH="$2"
-    local OTA CHAIN CHAINED FROM FROM_TAGS PREFIX PID MAX_SIGN
-    local DL_PIDS=() CHAIN_FROMS=() SIGN_PIDS=()
+    local OTA FULL CHAIN CHAINED FROM FROM_TAGS PREFIX PART PID MAX_SIGN STEPS SIZE STATUS=0
+    local DL_PIDS=() CHAIN_FROMS=() STEP_FROMS=() SIGN_PIDS=()
     HAD_PREV_AP=false
     OTA="$WORK/$(OTA_NAME "$MODEL" "$PREVIOUS")"
+    FULL=""
 
-    if PREVIOUS_AP "$MODEL"; then
-        HAD_PREV_AP=true
-        "$SRC_DIR/scripts/make_ota.sh" "$KEPT" "$AP_PATH" "$OTA"
-        if [ "$(stat -c %s "$OTA")" -le "$OTA_LIMIT" ]; then
-            ASSETS+=("$OTA")
-            OTAS+=("$PREVIOUS:$OTA")
-            # Each OTA of the previous release, with this one after it, takes its build here in one go.
-            CHAINED=0
-            PREFIX="$(OTA_NAME "$MODEL" "")"
-            mkdir -p "$WORK/chain"
-            for FROM in $(sed -n "s/^${PREFIX%.zip}\([0-9a-f]\{7,40\}\)\.zip$/\1/p" "$WORK/assets"); do
-                [ "$FROM" != "$ROM_VERSION" ] || continue
-                CHAIN_FROMS+=("$FROM")
-                CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
-                RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern "$CHAIN" --clobber --dir "$WORK/chain" &
-                DL_PIDS+=("$!")
-            done
-            for PID in "${DL_PIDS[@]}"; do
-                wait "$PID"
-            done
-            # Chain and sign older OTAs in parallel, capped at nproc JVMs to avoid OOM on 16 GB runners.
-            MAX_SIGN="$(nproc 2> /dev/null || echo 2)"
-            for FROM in "${CHAIN_FROMS[@]}"; do
-                while [ "${#SIGN_PIDS[@]}" -ge "$MAX_SIGN" ]; do
-                    wait "${SIGN_PIDS[0]}"
-                    SIGN_PIDS=("${SIGN_PIDS[@]:1}")
-                done
-                CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
-                (
-                    python3 "$SRC_DIR/scripts/ota_chain.py" "$WORK/chain/unsigned-$FROM.zip" "$WORK/chain/$CHAIN" "$OTA"
-                    signapk -w "$SRC_DIR/security/onigiri_ota.x509.pem" "$SRC_DIR/security/onigiri_ota.pk8" \
-                        "$WORK/chain/unsigned-$FROM.zip" "$WORK/$CHAIN"
-                    rm -f "$WORK/chain/unsigned-$FROM.zip" "$WORK/chain/$CHAIN"
-                ) &
-                SIGN_PIDS+=("$!")
-            done
-            for PID in "${SIGN_PIDS[@]}"; do
-                wait "$PID"
-            done
-            for FROM in "${CHAIN_FROMS[@]}"; do
-                CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
-                if [ "$(stat -c %s "$WORK/$CHAIN")" -le "$OTA_LIMIT" ]; then
-                    ASSETS+=("$WORK/$CHAIN")
-                    OTAS+=("$FROM:$WORK/$CHAIN")
-                    CHAINED=$((CHAINED + 1))
-                else
-                    rm -f "$WORK/$CHAIN"
-                fi
-            done
-            echo "- $MODEL: OTA from $PREVIOUS_TAG, chained for $CHAINED older builds"
-            FROM_TAGS="$PREVIOUS_TAG"
-            [ "$CHAINED" = 0 ] || FROM_TAGS+=" or earlier"
-            NOTES+="**$MODEL, updating from $FROM_TAGS:** Settings > Onigiri Software > Software update. It downloads only what changed and installs it in recovery; your data stays."$'\n\n'
+    PREVIOUS_AP "$MODEL" || return 0
+    HAD_PREV_AP=true
+    "$SRC_DIR/scripts/make_ota.sh" "$KEPT" "$AP_PATH" "$OTA" || STATUS=$?
+    # 3: the builds have too little in common.
+    [ "$STATUS" = 0 ] || [ "$STATUS" = 3 ] || exit "$STATUS"
+    if [ "$STATUS" = 0 ] && [ "$(stat -c %s "$OTA")" -le "$OTA_LIMIT" ]; then
+        ASSETS+=("$OTA")
+        OTAS+=("$PREVIOUS:$OTA")
+    else
+        FULL="$WORK/Onigiri_Full_${MODEL}_$ROM_VERSION.zip"
+        "$SRC_DIR/scripts/make_ota.sh" --full "$AP_PATH" "$FULL"
+        SIZE="$(numfmt --to=si --format=%.1f --suffix=B "$(stat -c %s "$FULL")")"
+        SPLIT "$FULL"
+        rm "${FULL:?}"
+        for PART in "$FULL".[0-9]; do
+            ASSETS+=("$PART")
+            OTAS+=("full:$PART")
+        done
+    fi
+
+    # Each OTA of the previous release, with this one after it, takes its build here in one go. A
+    # complete build can't follow another package, so then they stay what they are, a step to the
+    # previous release, and so does one that already was such a step or that gets too big.
+    CHAINED=0
+    PREFIX="$(OTA_NAME "$MODEL" "")"
+    STEPS="$(python3 "$SRC_DIR/scripts/ota_manifest.py" steps "$PREVIOUS_JSON" "$MODEL")"
+    mkdir -p "$WORK/chain"
+    for FROM in $(sed -n "s/^${PREFIX%.zip}\([0-9a-f]\{7,40\}\)\.zip$/\1/p" "$WORK/assets"); do
+        [ "$FROM" != "$ROM_VERSION" ] || continue
+        CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
+        RETRY gh release download "$PREVIOUS_TAG" --repo "$REPO" --pattern "$CHAIN" --clobber --dir "$WORK/chain" &
+        DL_PIDS+=("$!")
+        if [ -n "$FULL" ] || [[ " $STEPS " == *" $FROM "* ]]; then STEP_FROMS+=("$FROM"); else CHAIN_FROMS+=("$FROM"); fi
+    done
+    for PID in "${DL_PIDS[@]}"; do
+        wait "$PID"
+    done
+    # Chain and sign older OTAs in parallel, capped at nproc JVMs to avoid OOM on 16 GB runners.
+    MAX_SIGN="$(nproc 2> /dev/null || echo 2)"
+    for FROM in "${CHAIN_FROMS[@]}"; do
+        while [ "${#SIGN_PIDS[@]}" -ge "$MAX_SIGN" ]; do
+            wait "${SIGN_PIDS[0]}"
+            SIGN_PIDS=("${SIGN_PIDS[@]:1}")
+        done
+        CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
+        (
+            python3 "$SRC_DIR/scripts/ota_chain.py" "$WORK/chain/unsigned-$FROM.zip" "$WORK/chain/$CHAIN" "$OTA"
+            signapk -w "$SRC_DIR/security/onigiri_ota.x509.pem" "$SRC_DIR/security/onigiri_ota.pk8" \
+                "$WORK/chain/unsigned-$FROM.zip" "$WORK/$CHAIN"
+            rm "${WORK:?}/chain/unsigned-$FROM.zip"
+        ) &
+        SIGN_PIDS+=("$!")
+    done
+    for PID in "${SIGN_PIDS[@]}"; do
+        wait "$PID"
+    done
+    for FROM in "${CHAIN_FROMS[@]}"; do
+        CHAIN="$(OTA_NAME "$MODEL" "$FROM")"
+        if [ "$(stat -c %s "$WORK/$CHAIN")" -le "$OTA_LIMIT" ]; then
+            ASSETS+=("$WORK/$CHAIN")
+            OTAS+=("$FROM:$WORK/$CHAIN")
+            CHAINED=$((CHAINED + 1))
         else
-            echo "- The $MODEL update from $PREVIOUS_TAG is $(du -h "$OTA" | cut -f 1), too big for /cache: AP only"
-            NOTES+="**$MODEL, updating from $PREVIOUS_TAG** needs the full AP this time: the changes are too big for an over-the-air update. Flash it with Odin as below; your data stays."$'\n\n'
-            rm "$OTA"
+            STEP_FROMS+=("$FROM")
         fi
+    done
+    for FROM in "${STEP_FROMS[@]}"; do
+        CHAIN="$WORK/chain/$(OTA_NAME "$MODEL" "$FROM")"
+        ASSETS+=("$CHAIN")
+        OTAS+=("step:$FROM:$CHAIN")
+    done
+
+    if [ -n "$FULL" ]; then
+        echo "- $MODEL: complete build ($SIZE) for $PREVIOUS_TAG, which older builds update to first"
+        NOTES+="**$MODEL, updating from $PREVIOUS_TAG:** Settings > Onigiri Software > Software update. So much changed that it downloads a complete build ($SIZE, so use Wi-Fi), asks before it restarts and installs it in recovery; your data stays. An older build gets a small update to $PREVIOUS_TAG first: check again after that one."$'\n\n'
+    else
+        echo "- $MODEL: OTA from $PREVIOUS_TAG, chained for $CHAINED older builds"
+        FROM_TAGS="$PREVIOUS_TAG"
+        [ "$CHAINED" = 0 ] || FROM_TAGS+=" or earlier"
+        NOTES+="**$MODEL, updating from $FROM_TAGS:** Settings > Onigiri Software > Software update. It downloads only what changed and installs it in recovery; your data stays.${STEP_FROMS[0]:+ Some older builds take more than one update to get here: check again after the first.}"$'\n\n'
     fi
 }
 
@@ -527,7 +560,7 @@ EOF
 }
 
 # CHECK_OTA_READY: succeeds only when every model in firmware.json has at least one OTA uploaded
-# in the draft. When any model is AP-only (first release or >400 MB diff), publish waits for odin_ap.
+# in the draft. When any model is AP-only (its first release), publish waits for odin_ap.
 CHECK_OTA_READY()
 {
     local MODEL MODELS
@@ -539,7 +572,7 @@ CHECK_OTA_READY()
     LOAD_STATE "$TAG"
     MODELS="$(MODELS)"
     for MODEL in $MODELS; do
-        if [ ! -f "$STATE/$MODEL.assets" ] || ! grep -q '\.zip$' "$STATE/$MODEL.assets"; then
+        if [ ! -f "$STATE/$MODEL.assets" ] || ! grep -Eq '\.zip(\.[0-9])?$' "$STATE/$MODEL.assets"; then
             echo "- $MODEL has no OTA in $TAG: deferring publish until Odin APs attach." >&2
             return 1
         fi
