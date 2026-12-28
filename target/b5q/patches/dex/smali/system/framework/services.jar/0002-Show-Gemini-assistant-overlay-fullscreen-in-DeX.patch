@@ -2,27 +2,27 @@ From: Onigiri
 Subject: [PATCH] Show the Gemini assistant overlay fullscreen in DeX
 
 diff --git a/smali_classes2/com/android/server/wm/LaunchParamsController.smali b/smali_classes2/com/android/server/wm/LaunchParamsController.smali
-index 9d4eb5b..220f85e 100644
+index bba9a0e..8a278fe 100644
 --- a/smali_classes2/com/android/server/wm/LaunchParamsController.smali
 +++ b/smali_classes2/com/android/server/wm/LaunchParamsController.smali
-@@ -56,7 +56,7 @@
+@@ -20,7 +20,7 @@
  
  
  # virtual methods
--.method public final calculate(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;Lcom/android/server/wm/TaskDisplayArea;)V
-+.method public final calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;Lcom/android/server/wm/TaskDisplayArea;)V
-     .locals 31
+-.method public final calculate(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;)V
++.method public final calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;)V
+     .locals 16
  
      move-object/from16 v0, p0
-@@ -4163,3 +4163,61 @@
+@@ -412,3 +412,61 @@
  
-     throw v0
+     return-void
  .end method
 +
-+.method public final calculate(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;Lcom/android/server/wm/TaskDisplayArea;)V
++.method public final calculate(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;)V
 +    .locals 0
 +
-+    invoke-virtual/range {p0 .. p9}, Lcom/android/server/wm/LaunchParamsController;->calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;Lcom/android/server/wm/TaskDisplayArea;)V
++    invoke-virtual/range {p0 .. p8}, Lcom/android/server/wm/LaunchParamsController;->calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;)V
 +
 +    invoke-static {p3, p8}, Lcom/android/server/wm/LaunchParamsController;->applyAssistantOverlayDexPolicy(Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/LaunchParamsController$LaunchParams;)V
 +
@@ -51,12 +51,12 @@ index 9d4eb5b..220f85e 100644
 +    move-result v0
 +    if-eqz v0, :done
 +
-+    # Only while DeX runs: Samsung pins the DeX desktop to display 2 and keeps it ON only then.
-+    iget-object v0, p0, Lcom/android/server/wm/ActivityRecord;->mRootWindowContainer:Lcom/android/server/wm/RootWindowContainer;
-+    const/4 v1, 0x2
-+    invoke-virtual {v0, v1}, Lcom/android/server/wm/RootWindowContainer;->getDisplayContent(I)Lcom/android/server/wm/DisplayContent;
++    iget-object v0, p0, Lcom/android/server/wm/ActivityRecord;->mAtmService:Lcom/android/server/wm/ActivityTaskManagerService;
++    iget-object v0, v0, Lcom/android/server/wm/ActivityTaskManagerService;->mDexController:Lcom/android/server/wm/DexController;
++    invoke-virtual {v0}, Lcom/android/server/wm/DexController;->getExternalDesktopDisplay()Lcom/android/server/wm/DisplayContent;
 +    move-result-object v0
 +    if-eqz v0, :done
++    const/4 v1, 0x2
 +    iget-object v2, v0, Lcom/android/server/wm/DisplayContent;->mDisplayInfo:Landroid/view/DisplayInfo;
 +    iget v2, v2, Landroid/view/DisplayInfo;->state:I
 +    # Display.STATE_ON
