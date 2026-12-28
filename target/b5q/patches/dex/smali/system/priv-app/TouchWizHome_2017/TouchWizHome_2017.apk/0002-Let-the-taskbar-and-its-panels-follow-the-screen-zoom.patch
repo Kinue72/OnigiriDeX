@@ -1,0 +1,27 @@
+From: Onigiri
+Subject: [PATCH] Let the taskbar and its panels follow the screen zoom
+
+Home draws DeX's taskbar, quick panel, notifications and calendar at one size in pixels, whatever
+DeX's screen zoom is: on a small sharp touchscreen they stayed tiny while the windows grew. Stop
+taking the zoom back out of their sizes. At the default zoom (160 dpi) nothing changes.
+
+diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
+index d4ba5f0..e812291 100644
+--- a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
++++ b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
+@@ -117,6 +117,15 @@
+ 
+     move-result p1
+ 
++    # Onigiri: on a monitor these sizes follow DeX's screen zoom.
++    invoke-virtual {p0}, Landroid/content/Context;->getDisplayId()I
++
++    move-result v0
++
++    if-eqz v0, :onigiri_fixed_size
++    return p1
++
++    :onigiri_fixed_size
+     int-to-float p1, p1
+ 
+     invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
