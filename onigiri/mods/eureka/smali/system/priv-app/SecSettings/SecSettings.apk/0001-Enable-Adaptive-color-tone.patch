@@ -1,9 +1,9 @@
 From: Onigiri
-Subject: [PATCH] Enable the Android 15 adaptive colour control and retain its camera notice
+Subject: [PATCH] Enable the adaptive colour control and retain its camera notice
 
-diff --git a/smali_classes4/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali b/smali_classes4/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
---- a/smali_classes4/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
-+++ b/smali_classes4/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
+diff --git a/smali_classes3/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali b/smali_classes3/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
+--- a/smali_classes3/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
++++ b/smali_classes3/com/samsung/android/settings/display/controller/SecEADPreferenceController.smali
 @@ -169,7 +169,7 @@
  
      sget-object p0, Lcom/samsung/android/settings/Rune;->COMMON_CONFIG_PACKAGE_NAME_SMART_MANAGER:Ljava/lang/String;
