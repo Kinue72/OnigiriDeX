@@ -9,10 +9,10 @@ adds up to 300 px within 500 ms of the first downward move there: a short flick 
 from the bottom edge go through detectSwipe and still show it at once.
 
 diff --git a/smali_classes2/com/android/server/wm/SystemGesturesPointerEventListener.smali b/smali_classes2/com/android/server/wm/SystemGesturesPointerEventListener.smali
-index 5627883..fbc5882 100644
+index 80729a3..c883857 100644
 --- a/smali_classes2/com/android/server/wm/SystemGesturesPointerEventListener.smali
 +++ b/smali_classes2/com/android/server/wm/SystemGesturesPointerEventListener.smali
-@@ -41,6 +41,10 @@
+@@ -43,6 +43,10 @@
  
  .field public mMouseHoveringAtTop:Z
  
@@ -23,28 +23,22 @@ index 5627883..fbc5882 100644
  .field public mMultiWindowEdgeDetector:Lcom/samsung/android/multiwindow/MultiWindowEdgeDetector;
  
  .field public mSwipeDistanceThreshold:I
-@@ -384,6 +388,20 @@
-     goto :goto_0
+@@ -325,6 +329,14 @@
+     return-void
  
      :cond_1
-+    # A mouse or touchpad shows the taskbar by pushing past the bottom edge, not by resting there.
 +    const/16 v0, 0x2002
-+
 +    invoke-virtual {p1, v0}, Landroid/view/MotionEvent;->isFromSource(I)Z
-+
 +    move-result v0
-+
-+    if-eqz v0, :cond_onigiri_0
-+
++    if-eqz v0, :stock_hover
 +    invoke-virtual {p0, p1}, Lcom/android/server/wm/SystemGesturesPointerEventListener;->onigiriPushPastBottom(Landroid/view/MotionEvent;)V
-+
 +    return-void
 +
-+    :cond_onigiri_0
++    :stock_hover
      iget-boolean v0, p0, Lcom/android/server/wm/SystemGesturesPointerEventListener;->mMouseHoveringAtBottom:Z
  
      if-nez v0, :cond_2
-@@ -446,6 +464,109 @@
+@@ -394,6 +406,109 @@
      return-void
  .end method
  
