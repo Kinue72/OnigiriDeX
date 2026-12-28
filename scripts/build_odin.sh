@@ -140,9 +140,11 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
                 esac
             fi
         fi
+        # 16 KiB clusters: One UI 9 is 1 GB larger, and with 4 KiB ones super.img.lz4 nearly reaches
+        # odin_package.py's 8 GiB limit. They take 5% (300 MB) off system.
         # A fixed time and UUID (a random one would make every build's images differ even when no
         # file did) keep unchanged partitions byte-identical across builds, and so out of OTAs.
-        EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" $REUSE_ARGS --mount-point \"$MOUNT_POINT\" \
+        EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" -C \"16384\" $REUSE_ARGS --mount-point \"$MOUNT_POINT\" \
             --fs-config-file \"$WORK_DIR/configs/fs_config-$PARTITION\" \
             --file-contexts \"$WORK_DIR/configs/file_context-$PARTITION\" -T \"1640995200\" \
             -U \"$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$MOUNT_POINT")\" \
