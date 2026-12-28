@@ -11,14 +11,20 @@ saved orientation it would read upside down, so turn the picture or video
 half a turn more, as stock does. Motion photo clips take the motion photo
 maker's flip, as QuickShot's do. That flip is horizontal, so under a
 vertical one the clip turns half a turn more than the picture, as stock's
-processing path already does for a vertical scaler flip. The sensor flip
-is a session key; Camera opens a new session when it comes back from its
-settings, so the switch applies there.
+processing path already does for a vertical scaler flip. One UI 9 keeps one
+orientation for the picture and its clip, so that turn goes in where the
+clip is stored. The sensor flip is a session key; Camera opens a new session
+when it comes back from its settings, so the switch applies there.
+
+Classes: a6.d and a9.p PrepareStartPreviewRequest, g9.n RecordingSession,
+s8.r0 OrientationManager, t8.n and t8.p MotionPhotoManager, t8.m0
+SingleCaptureController.
 
 diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index 546ad6b..dacdf39 100644
 --- a/res/values-vi/strings.xml
 +++ b/res/values-vi/strings.xml
-@@ -1477,5 +1477,5 @@ Thích hợp để chụp các đối tượng ngược sáng và cảnh có đ
+@@ -1692,5 +1692,5 @@ Thích hợp để chụp các đối tượng ngược sáng và cảnh có đ
      <string name="zoom_slider_point_tts">%1$d chấm %2$d</string>
      <string name="zoom_tts">Thu/Phóng</string>
      <string name="onigiri_mirror_cover_preview_title">Lật hình xem trước ở màn hình ngoài</string>
@@ -26,143 +32,60 @@ diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
 +    <string name="onigiri_mirror_cover_preview_summary">Hiện hình của bạn như trong gương khi dùng Máy ảnh ở màn hình ngoài. Ảnh và video lưu không lật, trừ khi bật Lưu ảnh selfie như đã xem trước.</string>
  </resources>
 diff --git a/res/values/strings.xml b/res/values/strings.xml
+index b6cca79..aaaa977 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -2025,5 +2025,5 @@ Good for backlit subjects and high-contrast scenes."</string>
+@@ -2501,5 +2501,5 @@ You can also create and use custom filters in Photo Editor and Video Editor."</s
      <string name="zoom_slider_point_tts">%1$d point %2$d</string>
      <string name="zoom_tts">Zoom</string>
      <string name="onigiri_mirror_cover_preview_title">Mirror cover screen preview</string>
 -    <string name="onigiri_mirror_cover_preview_summary">Show yourself like in a mirror when you use Camera on the cover screen. Pictures and videos save unflipped.</string>
 +    <string name="onigiri_mirror_cover_preview_summary">Show yourself like in a mirror when you use Camera on the cover screen. Pictures and videos save unflipped unless Save selfies as previewed is on.</string>
  </resources>
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/OrientationManager.smali b/smali_classes3/com/sec/android/app/camera/engine/OrientationManager.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/OrientationManager.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/OrientationManager.smali
-@@ -140,8 +140,15 @@
-     return p0
+diff --git a/smali_classes3/a6/d.smali b/smali_classes3/a6/d.smali
+index 5807083..10e9259 100644
+--- a/smali_classes3/a6/d.smali
++++ b/smali_classes3/a6/d.smali
+@@ -1645,6 +1645,18 @@
+     goto :goto_7
  
-     :cond_0
-+    iget-object v0, p0, Lcom/sec/android/app/camera/engine/OrientationManager;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
-+
-     iget p0, p0, Lcom/sec/android/app/camera/engine/OrientationManager;->mLastOrientationForCapture:I
- 
-+    # Onigiri: the clip of a picture saved as previewed on the cover (see OnigiriCoverMirror).
-+    invoke-static {v0, p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getMotionPhotoOrientation(Lcom/sec/android/app/camera/interfaces/CameraSettings;I)I
-+
-+    move-result p0
-+
-     return p0
- .end method
- 
-@@ -443,6 +450,13 @@
- 
-     rem-int/lit16 v0, v0, 0x168
- 
-+    # Onigiri: keep a cover picture or video saved as previewed upright (see OnigiriCoverMirror).
-+    iget-object v1, p0, Lcom/sec/android/app/camera/engine/OrientationManager;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
-+
-+    invoke-static {v1, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->adjustSaveOrientation(Lcom/sec/android/app/camera/interfaces/CameraSettings;I)I
-+
-+    move-result v0
-+
-     iput v0, p0, Lcom/sec/android/app/camera/engine/OrientationManager;->mLastOrientationForCapture:I
- 
-     goto :goto_2
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/capture/MotionPhotoManagerImpl.smali b/smali_classes3/com/sec/android/app/camera/engine/capture/MotionPhotoManagerImpl.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/capture/MotionPhotoManagerImpl.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/capture/MotionPhotoManagerImpl.smali
-@@ -1561,7 +1561,12 @@
-     goto :goto_2
- 
-     :cond_4
--    move v9, v5
-+    # Onigiri: the mirrored cover saving as previewed flips the clip too, like QuickShot.
-+    iget-object v9, p0, Lcom/sec/android/app/camera/engine/capture/MotionPhotoManagerImpl;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
-+
-+    invoke-static {v9}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Lcom/sec/android/app/camera/interfaces/CameraSettings;)Z
-+
-+    move-result v9
- 
-     :goto_2
-     invoke-static {}, Lcom/samsung/android/motionphoto/MPOption;->newBuilder()Lcom/samsung/android/motionphoto/MPOption$Builder;
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareStartPreviewRequest.smali b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareStartPreviewRequest.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareStartPreviewRequest.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareStartPreviewRequest.smali
-@@ -1038,6 +1038,24 @@
- 
-     :cond_7
-     :goto_3
+     :goto_8
 +    # Onigiri: "Save selfies as previewed" on the mirrored cover (see OnigiriCoverMirror).
-+    iget-object p1, p0, Lcom/sec/android/app/camera/engine/core/request/PrepareStartPreviewRequest;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
++    iget-object v13, v0, La9/p;->l:Ly9/l0;
 +
-+    sget-object v1, Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;->SAVE_AS_FLIPPED:Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;
++    invoke-static {v13}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getScalerFlipMode(Ly9/l0;)I
 +
-+    invoke-interface {p1, v1}, Lcom/sec/android/app/camera/interfaces/CameraSettings;->get(Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;)I
++    move-result v13
 +
-+    move-result p1
++    if-ltz v13, :onigiri_scaler_flip_0
 +
-+    invoke-static {p1}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getScalerFlipMode(I)I
++    move v11, v13
 +
-+    move-result p1
-+
-+    if-ltz p1, :cond_onigiri_0
-+
-+    move v2, p1
-+
-+    :cond_onigiri_0
-     sget-object p1, Lcom/samsung/android/camera/core2/MakerPublicKey;->l0:Landroid/hardware/camera2/CaptureRequest$Key;
++    :onigiri_scaler_flip_0
+     iget-object v13, v0, La9/s;->c:Lc9/d1;
  
-     invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
-@@ -1554,6 +1572,16 @@
+     check-cast v13, Ls8/b0;
+@@ -2449,6 +2461,18 @@
+     goto :goto_19
  
-     :cond_3
-     :goto_1
+     :goto_1a
 +    # Onigiri: "Save selfies as previewed" on the mirrored cover (see OnigiriCoverMirror).
-+    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getScalerFlipMode(I)I
++    iget-object v11, v0, La9/p;->l:Ly9/l0;
 +
-+    move-result v1
++    invoke-static {v11}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getScalerFlipMode(Ly9/l0;)I
 +
-+    if-ltz v1, :cond_onigiri_0
++    move-result v11
 +
-+    move v2, v1
++    if-ltz v11, :onigiri_scaler_flip_1
 +
-+    :cond_onigiri_0
-     iget-object v1, p0, Lcom/sec/android/app/camera/engine/core/request/Request;->mEngine:Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;
++    move v10, v11
++
++    :onigiri_scaler_flip_1
+     sget-object v11, Lcom/samsung/android/camera/core2/MakerPublicKey;->w0:Landroid/hardware/camera2/CaptureRequest$Key;
  
-     invoke-interface {v1}, Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;->getCurrentCaptureState()Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/recording/session/RecordingSession.smali b/smali_classes3/com/sec/android/app/camera/engine/recording/session/RecordingSession.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/recording/session/RecordingSession.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/recording/session/RecordingSession.smali
-@@ -2546,6 +2546,28 @@
- 
-     invoke-virtual {v0, v4}, Landroid/media/MediaRecorder;->setMaxDuration(I)V
- 
-+    # Onigiri: "Save selfies as previewed" on the mirrored cover (see OnigiriCoverMirror).
-+    iget-object v0, p0, Lcom/sec/android/app/camera/engine/recording/session/RecordingSession;->mSettingInfo:Lcom/sec/android/app/camera/engine/recording/session/SettingInfo;
-+
-+    invoke-virtual {v0}, Lcom/sec/android/app/camera/engine/recording/session/SettingInfo;->getSavedAsPreviewed()I
-+
-+    move-result v0
-+
-+    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getVideoFlip(I)I
-+
-+    move-result v0
-+
-+    if-ltz v0, :cond_onigiri_0
-+
-+    if-eqz v0, :cond_3
-+
-+    iget-object v4, p0, Lcom/sec/android/app/camera/engine/recording/session/RecordingSession;->mMediaRecorder:Landroid/media/MediaRecorder;
-+
-+    invoke-virtual {v4, v0}, Landroid/media/MediaRecorder;->semSetVideoFlip(I)V
-+
-+    goto :goto_1
-+
-+    :cond_onigiri_0
-     iget-object v0, p0, Lcom/sec/android/app/camera/engine/recording/session/RecordingSession;->mSettingInfo:Lcom/sec/android/app/camera/engine/recording/session/SettingInfo;
- 
-     invoke-virtual {v0}, Lcom/sec/android/app/camera/engine/recording/session/SettingInfo;->getFacing()I
+     invoke-static {v10}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali b/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali
+index 8ce694b..d8f09a4 100644
 --- a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali
 +++ b/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali
 @@ -9,8 +9,9 @@
@@ -177,8 +100,8 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
  
  # static fields
  # The flip the last camera session took: 0 none, 1 vertical, 2 horizontal. Set on the engine
-@@ -281,7 +282,10 @@
- .method public static applyPreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;)V
+@@ -289,7 +290,10 @@
+ .method public static applyPreviewMirror(Lcom/sec/android/app/camera/Camera;La9/j;)V
      .locals 2
  
 -    # Only the preview's mirror mode: the sensor and saved pictures and videos stay as they are.
@@ -186,18 +109,16 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +    # mirrored too, the way stock QuickShot does it: a sensor flip on the same axis, which the HAL
 +    # keeps off the preview and needs before it honors the pictures' scaler flip
 +    # (getScalerFlipMode), plus a MediaRecorder flip for videos (getVideoFlip).
-     invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->updatePreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
+     invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->updatePreviewMirror(Lcom/sec/android/app/camera/Camera;)V
  
      sget v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sMirror:I
-@@ -304,10 +308,182 @@
+@@ -312,10 +316,183 @@
      :goto_0
-     invoke-interface {p1, v0}, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;->setMirrorMode(Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;)V
+     invoke-virtual {p1, v0}, La9/j;->c(Lz8/i;)V
  
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraContext;->getCameraSettings()Lcom/sec/android/app/camera/interfaces/CameraSettings;
++    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->k:Lbg/k;
 +
-+    move-result-object p0
-+
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Lcom/sec/android/app/camera/interfaces/CameraSettings;)Z
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Ly9/l0;)Z
 +
 +    move-result p0
 +
@@ -209,32 +130,34 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +
 +    if-ne v0, v1, :cond_2
 +
-+    sget-object v0, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$SensorFlipMode;->FLIP_MODE_VERTICAL:Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$SensorFlipMode;
++    sget-object v0, Lz8/m;->FLIP_MODE_VERTICAL:Lz8/m;
 +
 +    goto :goto_1
 +
 +    :cond_2
-+    sget-object v0, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$SensorFlipMode;->FLIP_MODE_HORIZONTAL:Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$SensorFlipMode;
++    sget-object v0, Lz8/m;->FLIP_MODE_HORIZONTAL:Lz8/m;
 +
 +    :goto_1
-+    invoke-interface {p1, v0}, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;->setSensorFlipMode(Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$SensorFlipMode;)V
++    invoke-virtual {p1, v0}, La9/j;->e(Lz8/m;)V
 +
      :cond_1
      return-void
  .end method
  
-+.method public static getScalerFlipMode(I)I
-+    .locals 2
++.method public static getScalerFlipMode(Ly9/l0;)I
++    .locals 1
 +
-+    # The pictures' scaler flip for SAVE_AS_FLIPPED p0 on a mirrored cover: the preview's axis
-+    # (1 horizontal, 2 vertical), or 0 when it is off. -1 leaves Camera's own choice.
++    # The pictures' scaler flip on a mirrored cover: the preview's axis (1 horizontal, 2 vertical),
++    # or 0 with "Save selfies as previewed" off. -1 leaves Camera's own choice.
 +    sget v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sMirror:I
 +
 +    if-eqz v0, :cond_1
 +
-+    const/4 v1, 0x1
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Ly9/l0;)Z
 +
-+    if-ne p0, v1, :cond_0
++    move-result p0
++
++    if-eqz p0, :cond_0
 +
 +    rsub-int/lit8 v0, v0, 0x3
 +
@@ -275,7 +198,7 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +    return v0
 +.end method
 +
-+.method public static isSaveFlipped(Lcom/sec/android/app/camera/interfaces/CameraSettings;)Z
++.method public static isSaveFlipped(Ly9/l0;)Z
 +    .locals 2
 +
 +    # A mirrored cover preview with "Save selfies as previewed" on.
@@ -285,9 +208,9 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +
 +    if-eqz p0, :cond_0
 +
-+    sget-object v0, Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;->SAVE_AS_FLIPPED:Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;
++    sget-object v0, Ly9/h0;->SAVE_AS_FLIPPED:Ly9/h0;
 +
-+    invoke-interface {p0, v0}, Lcom/sec/android/app/camera/interfaces/CameraSettings;->get(Lcom/sec/android/app/camera/interfaces/CameraSettings$Key;)I
++    invoke-interface {p0, v0}, Ly9/l0;->a0(Ly9/h0;)I
 +
 +    move-result v0
 +
@@ -303,14 +226,14 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +    return v0
 +.end method
 +
-+.method public static adjustSaveOrientation(Lcom/sec/android/app/camera/interfaces/CameraSettings;I)I
++.method public static adjustSaveOrientation(Ly9/l0;I)I
 +    .locals 2
 +
 +    # The flip (the sensor's for pictures, MediaRecorder's for videos) lands before a picture or
 +    # video is turned upright by p1 degrees. A horizontal flip reads left to right at 0 or 180, a
 +    # vertical one at 90 or 270; otherwise it reads top to bottom, and half a turn more makes that
 +    # left to right (stock QuickShot and rear cam selfie do the same).
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Lcom/sec/android/app/camera/interfaces/CameraSettings;)Z
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Ly9/l0;)Z
 +
 +    move-result p0
 +
@@ -340,16 +263,16 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +    return p1
 +.end method
 +
-+.method public static getMotionPhotoOrientation(Lcom/sec/android/app/camera/interfaces/CameraSettings;I)I
++.method public static getMotionPhotoOrientation(Ly9/l0;I)I
 +    .locals 2
 +
 +    # A Motion photo clip saved as previewed takes the motion photo maker's horizontal flip, not
 +    # the picture's, so under a vertical one it needs half a turn more than the picture (p1) to
 +    # match it. Stock's processing path adds the same turn for a vertical scaler flip
-+    # (ProcessingPhotoMakerBase$4.getJpegOrientation), and rear cam selfie does it here.
++    # (ProcessingPhotoMakerBase$MultiPictureCallback.getJpegOrientation).
 +    if-ltz p1, :cond_0
 +
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Lcom/sec/android/app/camera/interfaces/CameraSettings;)Z
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Ly9/l0;)Z
 +
 +    move-result p0
 +
@@ -369,6 +292,94 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.s
 +    return p1
 +.end method
 +
- .method public static flipTouchPoint(Lcom/sec/android/app/camera/interfaces/CameraContext;Landroid/graphics/Point;)Landroid/graphics/Point;
++
+ .method public static flipTouchPoint(Lcom/sec/android/app/camera/Camera;Landroid/graphics/Point;)Landroid/graphics/Point;
      .locals 3
  
+diff --git a/smali_classes4/g9/n.smali b/smali_classes4/g9/n.smali
+index 41c4d71..e86a432 100644
+--- a/smali_classes4/g9/n.smali
++++ b/smali_classes4/g9/n.smali
+@@ -1055,6 +1055,22 @@
+ 
+     invoke-virtual {v8, v0}, Landroid/media/MediaRecorder;->setMaxDuration(I)V
+ 
++    # Onigiri: "Save selfies as previewed" on the mirrored cover (see OnigiriCoverMirror).
++    iget v0, v5, Lg9/y;->g:I
++
++    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getVideoFlip(I)I
++
++    move-result v0
++
++    if-ltz v0, :onigiri_video_flip
++
++    if-eqz v0, :goto_3
++
++    invoke-virtual {v8, v0}, Landroid/media/MediaRecorder;->semSetVideoFlip(I)V
++
++    goto :goto_3
++
++    :onigiri_video_flip
+     iget v0, v5, Lg9/y;->k:I
+ 
+     sget-object v7, Lh5/d;->SUPPORT_SAVE_AS_FLIPPED_IN_MEDIA_RECORDER:Lh5/d;
+diff --git a/smali_classes4/s8/r0.smali b/smali_classes4/s8/r0.smali
+index af61bcc..660f71d 100644
+--- a/smali_classes4/s8/r0.smali
++++ b/smali_classes4/s8/r0.smali
+@@ -80,6 +80,11 @@
+ 
+     rem-int/lit16 p1, p1, 0x168
+ 
++    # Onigiri: keep a cover picture or video saved as previewed upright (see OnigiriCoverMirror).
++    invoke-static {p0, p1}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->adjustSaveOrientation(Ly9/l0;I)I
++
++    move-result p1
++
+     return p1
+ 
+     :cond_0
+diff --git a/smali_classes4/t8/m0.smali b/smali_classes4/t8/m0.smali
+index ca6881f..39bb265 100644
+--- a/smali_classes4/t8/m0.smali
++++ b/smali_classes4/t8/m0.smali
+@@ -1204,6 +1204,13 @@
+ 
+     iget v10, v3, Lt8/k;->o:I
+ 
++    # Onigiri: the clip of a picture saved as previewed on the cover (see OnigiriCoverMirror).
++    iget-object v14, v0, Lt8/p;->c:Ly9/l0;
++
++    invoke-static {v14, v10}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getMotionPhotoOrientation(Ly9/l0;I)I
++
++    move-result v10
++
+     invoke-virtual {v2, v10}, Lcom/samsung/android/motionphoto/MPStoreInfo$Builder;->setOrientation(I)Lcom/samsung/android/motionphoto/MPStoreInfo$Builder;
+ 
+     move-result-object v2
+diff --git a/smali_classes4/t8/n.smali b/smali_classes4/t8/n.smali
+index 344441c..a73a6d7 100644
+--- a/smali_classes4/t8/n.smali
++++ b/smali_classes4/t8/n.smali
+@@ -2130,7 +2130,21 @@
+     :cond_6
+     move v14, v9
+ 
++    # Onigiri: the mirrored cover saving as previewed flips the clip too, like QuickShot (see
++    # OnigiriCoverMirror). Camera's effect renderer does not know the flip, so with a filter the
++    # clip still needs it.
+     :goto_3
++    invoke-static {v3}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isSaveFlipped(Ly9/l0;)Z
++
++    move-result v15
++
++    if-eqz v15, :onigiri_clip_flip
++
++    move v13, v7
++
++    move v14, v7
++
++    :onigiri_clip_flip
+     sget-object v15, Ly9/h0;->WATERMARK:Ly9/h0;
+ 
+     invoke-interface {v3, v15}, Ly9/l0;->a0(Ly9/h0;)I
