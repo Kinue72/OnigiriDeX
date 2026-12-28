@@ -2,6 +2,7 @@ package com.android.wm.shell.freeform;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
+import android.graphics.PointF;
 import android.graphics.Rect;
 import android.view.Display;
 import android.view.Gravity;
@@ -48,7 +49,7 @@ public final class OnigiriZoneGuide {
             hide();
             return false;
         }
-        layout.getStableBounds(frame);
+        layout.getStableBoundsForDesktopMode(frame);
         int reach = Math.round(16 * context.getResources().getDisplayMetrics().density);
         int px = Math.round(x);
         int py = Math.round(y);
@@ -87,8 +88,9 @@ public final class OnigiriZoneGuide {
         return true;
     }
 
-    public static boolean finish(int id, Rect bounds) {
-        boolean snap = overlay != null && id == display;
+    public static boolean finish(DisplayController controller, int id, PointF at, Rect bounds) {
+        // A quick flick can reach the edge only as the button is released.
+        boolean snap = move(controller, id, at.x, at.y);
         if (snap) {
             bounds.set(target);
         }

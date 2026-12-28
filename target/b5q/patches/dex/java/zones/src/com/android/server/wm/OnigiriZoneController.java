@@ -19,8 +19,9 @@ import java.util.function.Consumer;
  * hooks services.jar patch 0003 adds to the stock classes: onKey takes the WM lock, the others
  * are called with it held.
  *
- * An instance walks the freeform windows of a DeX desktop: with a target layout it moves the
- * tiled ones to it, without one it looks for a window tiled outside the main zone.
+ * An instance walks the freeform windows of a DeX desktop, which sit inside a desk task: with a
+ * target layout it moves the tiled ones to it, without one it looks for a window tiled outside
+ * the main zone.
  */
 public final class OnigiriZoneController implements Consumer<Task> {
     private static final int WINDOWING_MODE_FULLSCREEN = 1;
@@ -97,8 +98,7 @@ public final class OnigiriZoneController implements Consumer<Task> {
         for (int i = 0; i < zones.count(); i++) {
             if (activity.packageName.equals(SystemProperties.get("persist.sys.onigiri.dex_zone_app." + i, ""))) {
                 params.mWindowingMode = WINDOWING_MODE_FREEFORM;
-                params.mBoundsSet = true;
-                zones.zoneRect(frame, i, gap, params.mBounds);
+                place(params, zones, frame, i, gap);
                 return;
             }
         }
@@ -107,11 +107,18 @@ public final class OnigiriZoneController implements Consumer<Task> {
             return;
         }
         OnigiriZoneController probe = new OnigiriZoneController(null, zones, null, frame, gap, null);
-        area.forAllRootTasks(probe);
+        area.forAllLeafTasks(probe, true);
         if (probe.mSideInUse) {
-            params.mBoundsSet = true;
-            zones.zoneRect(frame, zones.main, gap, params.mBounds);
+            place(params, zones, frame, zones.main, gap);
         }
+    }
+
+    private static void place(LaunchParamsController.LaunchParams params, OnigiriZones zones, Rect frame,
+            int zone, int gap) {
+        params.mBoundsSet = true;
+        // SystemUI puts any other new window where the app last was, or cascades it.
+        params.mBoundsSetFromOptions = true;
+        zones.zoneRect(frame, zone, gap, params.mBounds);
     }
 
     public static boolean intercept(WindowManagerService wm, KeyEvent event, IBinder focus) {
@@ -222,8 +229,8 @@ public final class OnigiriZoneController implements Consumer<Task> {
             display.getStableRect(shown);
             if (from != null) {
                 Rect frame = new Rect(shown);
-                area.forAllRootTasks(new OnigiriZoneController(wm.mAtmService, from, to, frame,
-                        OnigiriZones.space(), null));
+                area.forAllLeafTasks(new OnigiriZoneController(wm.mAtmService, from, to, frame,
+                        OnigiriZones.space(), null), true);
             }
             UiThread.getHandler().post(new Flash(wm.mContext, display.mDisplay, to, shown,
                     OnigiriZones.space()));
@@ -256,8 +263,8 @@ public final class OnigiriZoneController implements Consumer<Task> {
         int min = OnigiriZones.minSize(task.getConfiguration().densityDpi);
         if (to.resize(frame, gap, min, start, bounds)) {
             SystemProperties.set(OnigiriZones.LINES_PROP + to.name, to.lines());
-            display.getDefaultTaskDisplayArea().forAllRootTasks(
-                    new OnigiriZoneController(atm, from, to, frame, gap, task));
+            display.getDefaultTaskDisplayArea().forAllLeafTasks(
+                    new OnigiriZoneController(atm, from, to, frame, gap, task), true);
         }
     }
 
