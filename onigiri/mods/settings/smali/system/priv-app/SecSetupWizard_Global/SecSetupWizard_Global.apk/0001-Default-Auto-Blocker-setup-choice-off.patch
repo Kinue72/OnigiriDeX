@@ -1,17 +1,18 @@
 Subject: [PATCH] Default Auto Blocker setup choice off without overwriting saved choices
 
-diff --git a/smali/z2/c.smali b/smali/z2/c.smali
---- a/smali/z2/c.smali
-+++ b/smali/z2/c.smali
-@@ -922,6 +922,19 @@
+diff --git a/smali/l6/e.smali b/smali/l6/e.smali
+index ea659b8..01b75eb 100644
+--- a/smali/l6/e.smali
++++ b/smali/l6/e.smali
+@@ -937,6 +937,19 @@
  
-     iget v5, v3, Lz2/b;->B:I
+     iget v6, v3, Ll6/d;->B:I
  
-+    move v8, v5
++    move v8, v6
 +
 +    const-string v7, "rampart_suw_main_on"
 +
-+    invoke-virtual {v7, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    invoke-virtual {v7, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 +
 +    move-result v7
 +
@@ -23,21 +24,27 @@ diff --git a/smali/z2/c.smali b/smali/z2/c.smali
      const-string v7, "system"
  
      invoke-virtual {v7, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-@@ -936,7 +949,7 @@
+@@ -951,7 +964,7 @@
  
-     iget v7, v1, Lz2/c;->j:I
+     iget v7, v1, Ll6/e;->j:I
  
--    invoke-static {v0, v4, v5, v7}, LE2/e;->b(Landroid/content/ContentResolver;Ljava/lang/String;II)I
-+    invoke-static {v0, v4, v8, v7}, LE2/e;->b(Landroid/content/ContentResolver;Ljava/lang/String;II)I
+-    invoke-static {v0, v5, v6, v7}, Lr6/c;->b(Landroid/content/ContentResolver;Ljava/lang/String;II)I
++    invoke-static {v0, v5, v8, v7}, Lr6/c;->b(Landroid/content/ContentResolver;Ljava/lang/String;II)I
  
      move-result v0
  
-@@ -947,7 +960,7 @@
+@@ -962,11 +975,13 @@
  
      move-result-object v0
  
--    invoke-static {v0, v4, v5}, Landroid/provider/Settings$Global;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
-+    invoke-static {v0, v4, v8}, Landroid/provider/Settings$Global;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
+-    invoke-static {v0, v5, v6}, Landroid/provider/Settings$Global;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
++    invoke-static {v0, v5, v8}, Landroid/provider/Settings$Global;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
  
      move-result v0
  
+     :goto_c
++    const/4 v8, 0x0
++
+     if-ne v0, v6, :cond_b
+ 
+     goto/16 :goto_8
