@@ -62,6 +62,12 @@ unforced() {
     dumpsys SurfaceFlinger --scheduler | grep -q 'forcedPacesetterDisplayId=nullopt'
 }
 
+# Keep SurfaceFlinger's main thread on the CPUs in mask "$1". Drawing the cover and the monitor takes
+# it 10 ms per frame on the little cores, too long for a 144 Hz monitor, and 5 ms on the others.
+sf_cpus() {
+    taskset -p "$1" "$(pidof surfaceflinger)" >/dev/null 2>&1
+}
+
 # Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX), else undo it.
 pace() {
     rate=0
@@ -77,6 +83,7 @@ pace() {
         active=$(leader)
         if [ "$paced" != "$want" ] || [ "$active" != "$want" ]; then
             service call SurfaceFlingerAIDL 84 i64 "$want" >/dev/null
+            sf_cpus f8
             paced=$want
             active=$(leader)
             [ "$active" = "$want" ] && log "monitor $want pacing at $2 Hz"
@@ -88,6 +95,7 @@ pace() {
     elif [ -n "$paced" ]; then
         # `service` succeeds even when the call fails: ask, and try again next poll if it did.
         service call SurfaceFlingerAIDL 85 >/dev/null
+        sf_cpus ff
         unforced && paced=
     fi
     if [ "$published" != "$rate" ]; then

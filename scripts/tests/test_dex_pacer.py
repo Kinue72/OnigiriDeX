@@ -31,6 +31,7 @@ getprop() {
 setprop() { echo "$*" >>calls; }
 cmd() { echo "$*" >>calls; }
 log() { :; }
+taskset() { :; }
 mirror=true
 published=0
 '''

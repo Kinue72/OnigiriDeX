@@ -157,3 +157,53 @@ diff --git a/smali_classes2/com/android/server/wm/DexController.smali b/smali_cl
      :try_start_1
      iget-object p1, p0, Lcom/android/server/wm/DexController;->mRefreshRateToken:Lcom/samsung/android/hardware/display/IRefreshRateToken;
  
+diff --git a/smali/com/android/server/display/mode/DisplayModeDirector$AppRequestObserver.smali b/smali/com/android/server/display/mode/DisplayModeDirector$AppRequestObserver.smali
+--- a/smali/com/android/server/display/mode/DisplayModeDirector$AppRequestObserver.smali
++++ b/smali/com/android/server/display/mode/DisplayModeDirector$AppRequestObserver.smali
+@@ -175,6 +175,15 @@
+     :try_end_0
+     .catchall {:try_start_0 .. :try_end_0} :catchall_0
+ 
++    # A monitor keeps the mode it connected with, and one window's wish (Waze's 60 Hz) must not
++    # slow down the whole desktop: ignore requests for a mode there.
++    if-eqz v1, :onigiri_mode_request
++
++    const/4 p2, 0x0
++
++    const/4 p3, 0x0
++
++    :onigiri_mode_request
+     const/4 v0, 0x0
+ 
+     cmpl-float v2, p4, v0
+diff --git a/smali/com/android/server/display/LocalDisplayAdapter$LocalDisplayDevice.smali b/smali/com/android/server/display/LocalDisplayAdapter$LocalDisplayDevice.smali
+--- a/smali/com/android/server/display/LocalDisplayAdapter$LocalDisplayDevice.smali
++++ b/smali/com/android/server/display/LocalDisplayAdapter$LocalDisplayDevice.smali
+@@ -146,6 +146,27 @@
+ .method public static -$$Nest$monModeAndFrameRateOverridesChangedLocked(Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;IFJJ[Landroid/view/DisplayEventReceiver$FrameRateOverride;[F)V
+     .locals 3
+ 
++    # SurfaceFlinger never changes a monitor's mode but still reports the one it would have
++    # picked: a monitor keeps the mode and timings read when it connected.
++    iget-object v0, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mStaticDisplayInfo:Landroid/view/SurfaceControl$StaticDisplayInfo;
++
++    iget-boolean v0, v0, Landroid/view/SurfaceControl$StaticDisplayInfo;->isInternal:Z
++
++    if-nez v0, :onigiri_internal
++
++    iget-object v0, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mActiveSfDisplayMode:Landroid/view/SurfaceControl$DisplayMode;
++
++    iget p1, v0, Landroid/view/SurfaceControl$DisplayMode;->id:I
++
++    iget p2, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mActiveRenderFrameRate:F
++
++    iget-wide p3, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mAppVsyncOffsetNanos:J
++
++    iget-wide p5, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mPresentationDeadlineNanos:J
++
++    iget-object p8, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mSupportedRefreshRates:[F
++
++    :onigiri_internal
+     iget-object v0, p0, Lcom/android/server/display/LocalDisplayAdapter$LocalDisplayDevice;->mActiveSfDisplayMode:Landroid/view/SurfaceControl$DisplayMode;
+ 
+     iget v0, v0, Landroid/view/SurfaceControl$DisplayMode;->id:I
