@@ -5,6 +5,10 @@ Home draws DeX's taskbar, quick panel, notifications and calendar at one size in
 DeX's screen zoom is: on a small sharp touchscreen they stayed tiny while the windows grew. Stop
 taking the zoom back out of their sizes. At the default zoom (160 dpi) nothing changes.
 
+The taskbar also keeps some sizes from when it was built (clock, buttons, status icons), so build it
+again when the zoom changes. Its app drawer and the widget picker are 800 dp tall, the whole of a
+1600 px screen at 2x: cap both to what the screen has room for.
+
 diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
 index d4ba5f0..e812291 100644
 --- a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
@@ -25,3 +29,103 @@ index d4ba5f0..e812291 100644
      int-to-float p1, p1
  
      invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
+diff --git a/smali_classes4/com/honeyspace/ui/common/taskbar/TaskbarControllerImpl$componentCallback$1.smali b/smali_classes4/com/honeyspace/ui/common/taskbar/TaskbarControllerImpl$componentCallback$1.smali
+index 7bfd317..e04b733 100644
+--- a/smali_classes4/com/honeyspace/ui/common/taskbar/TaskbarControllerImpl$componentCallback$1.smali
++++ b/smali_classes4/com/honeyspace/ui/common/taskbar/TaskbarControllerImpl$componentCallback$1.smali
+@@ -167,6 +167,28 @@
+ 
+     move-result-object v0
+ 
++    # Onigiri: v3 is the controller if DeX's screen zoom changed, else null.
++    const/4 v3, 0x0
++
++    iget v1, v0, Landroid/content/res/Configuration;->densityDpi:I
++
++    iget v2, p1, Landroid/content/res/Configuration;->densityDpi:I
++
++    if-eq v1, v2, :onigiri_same_zoom
++
++    invoke-static {p0}, Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;->access$getCombinedDexInfo$p(Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;)Lcom/honeyspace/common/interfaces/CombinedDexInfo;
++
++    move-result-object v1
++
++    invoke-interface {v1}, Lcom/honeyspace/common/interfaces/CombinedDexInfo;->isDexSpace()Z
++
++    move-result v1
++
++    if-eqz v1, :onigiri_same_zoom
++
++    move-object v3, p0
++
++    :onigiri_same_zoom
+     invoke-virtual {v0, p1}, Landroid/content/res/Configuration;->setTo(Landroid/content/res/Configuration;)V
+ 
+     invoke-static {p0}, Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;->access$getWindowContext$p(Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;)Landroid/content/Context;
+@@ -211,6 +233,12 @@
+ 
+     invoke-interface {v0, p1}, Lcom/honeyspace/ui/common/taskbar/TaskbarConfigurationHandler;->configurationChanged(Landroid/content/res/Configuration;)V
+ 
++    # Onigiri: the taskbar keeps the sizes it was built with, so build it again.
++    if-eqz v3, :onigiri_keep_taskbar
++
++    invoke-static {v3}, Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;->access$createView(Lcom/honeyspace/ui/common/taskbar/TaskbarControllerImpl;)V
++
++    :onigiri_keep_taskbar
+     sget-object p0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+     :try_end_1
+     .catchall {:try_start_1 .. :try_end_1} :catchall_0
+diff --git a/smali_classes4/fd/a.smali b/smali_classes4/fd/a.smali
+index 49eb748..a80d72b 100644
+--- a/smali_classes4/fd/a.smali
++++ b/smali_classes4/fd/a.smali
+@@ -71,6 +71,23 @@
+ 
+     move-result p2
+ 
++    # Onigiri: no taller than the room over the taskbar, keeping its bottom margin at the top too.
++    iget v0, p0, Lfd/d;->c:I
++
++    sub-int/2addr v0, p3
++
++    const v1, 0x7f0707ed
++
++    invoke-static {p1, v1}, Lcom/honeyspace/common/context/ContextExtensionKt;->getDensityDimension(Landroid/content/Context;I)I
++
++    move-result v1
++
++    sub-int/2addr v0, v1
++
++    invoke-static {p2, v0}, Ljava/lang/Math;->min(II)I
++
++    move-result p2
++
+     iput p2, p0, Lfd/a;->k:I
+ 
+     const p2, 0x7f070804
+diff --git a/smali_classes4/sh/a.smali b/smali_classes4/sh/a.smali
+index bd33ed2..4084d2c 100644
+--- a/smali_classes4/sh/a.smali
++++ b/smali_classes4/sh/a.smali
+@@ -55,12 +55,21 @@
+ 
+     iput p2, p0, Lsh/a;->Y:I
+ 
++    # Onigiri: no taller than 7/8 of the screen (p3), which leaves room for the taskbar.
++    div-int/lit8 v0, p3, 0x8
++
++    sub-int v0, p3, v0
++
+     const p3, 0x7f070281
+ 
+     invoke-static {p1, p3}, Lcom/honeyspace/common/context/ContextExtensionKt;->getDimensionValue(Landroid/content/Context;I)I
+ 
+     move-result p3
+ 
++    invoke-static {p3, v0}, Ljava/lang/Math;->min(II)I
++
++    move-result p3
++
+     iput p3, p0, Lsh/a;->Z:I
+ 
+     const p3, 0x7f090124

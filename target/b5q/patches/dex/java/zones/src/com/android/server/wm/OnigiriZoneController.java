@@ -274,6 +274,73 @@ public final class OnigiriZoneController implements Consumer<Task> {
         }
     }
 
+    /** The taskbar changed or a window came to a display: once that settles, tiled windows follow. */
+    public static void fitLater(DisplayContent display) {
+        if (display == null || !display.isExternalDisplayInfoForDesktop()) {
+            return;
+        }
+        if (sFollow == null || sFollow.mDisplay != display) {
+            sFollow = new Follow(display);
+        }
+        UiThread.getHandler().removeCallbacks(sFollow);
+        UiThread.getHandler().postDelayed(sFollow, Follow.SETTLE_MS);
+    }
+
+    private static Follow sFollow;
+
+    /**
+     * Fits tiled windows to the work area again. DeX brings them back where they last were: there
+     * was no taskbar yet when it started, or the taskbar had the height of another screen zoom.
+     */
+    private static final class Follow implements Runnable, Consumer<Task> {
+        private static final int SETTLE_MS = 400;
+        /** The heights of the taskbar at each step of DeX's screen zoom, and none. */
+        private static final int[] TASKBARS = {0, 56, 75, 84, 112};
+
+        private final DisplayContent mDisplay;
+        private final Rect[] mBefore = new Rect[TASKBARS.length];
+        private final Rect mNow = new Rect();
+        private OnigiriZones mZones;
+
+        Follow(DisplayContent display) {
+            mDisplay = display;
+        }
+
+        @Override
+        public void run() {
+            WindowManagerService wm = mDisplay.mWmService;
+            synchronized (wm.mGlobalLock) {
+                if (wm.mRoot.getDisplayContent(mDisplay.mDisplayId) != mDisplay
+                        || !mDisplay.isExternalDisplayInfoForDesktop()) {
+                    return;
+                }
+                Rect screen = mDisplay.getBounds();
+                mDisplay.getStableRect(mNow);
+                mZones = OnigiriZones.current();
+                // The taskbar goes away for a moment when it is built again.
+                if (mZones == null || mNow.bottom >= screen.bottom) {
+                    return;
+                }
+                for (int i = 0; i < TASKBARS.length; i++) {
+                    mBefore[i] = new Rect(mNow);
+                    mBefore[i].bottom = screen.bottom - TASKBARS[i];
+                }
+                mDisplay.getDefaultTaskDisplayArea().forAllLeafTasks(this, true);
+            }
+        }
+
+        @Override
+        public void accept(Task task) {
+            if (!task.inFreeformWindowingMode() || !task.isActivityTypeStandard()) {
+                return;
+            }
+            Rect bounds = new Rect(task.getBounds());
+            if (mZones.follow(mBefore, mNow, OnigiriZones.space(), bounds)) {
+                mDisplay.mWmService.mAtmService.resizeTask(task.mTaskId, bounds, RESIZE_MODE_USER_FORCED);
+            }
+        }
+    }
+
     /** Shows the zones of a layout over a display for a moment. Runs on the UI thread. */
     private static final class Flash implements Runnable {
         private static final int SHOWN_MS = 700;
