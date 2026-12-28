@@ -1,8 +1,8 @@
 From: Onigiri
 Subject: [PATCH] Add a default-off mirroring high refresh rate toggle
 
-The switch stores persist.sys.onigiri.mirror_high_refresh. With it on, onigiri-mirror shows the
-120 Hz inner panel while a monitor mirrors the phone and the phone is open.
+The switch stores persist.sys.onigiri.mirror_high_refresh. With it on, onigiri-mirror lets the
+monitor set the pace while it mirrors the phone.
 
 diff --git a/smali_classes4/moe/foss/onigiri/settings/MirrorHighRefreshPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/MirrorHighRefreshPreferenceController.smali
 new file mode 100644
