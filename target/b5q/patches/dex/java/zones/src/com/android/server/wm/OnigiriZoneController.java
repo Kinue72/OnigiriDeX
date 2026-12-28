@@ -25,13 +25,11 @@ import java.util.function.Consumer;
 public final class OnigiriZoneController implements Consumer<Task> {
     private static final int WINDOWING_MODE_FULLSCREEN = 1;
     private static final int WINDOWING_MODE_FREEFORM = 5;
-    /** ActivityTaskManager.RESIZE_MODE_USER_FORCED, as DexDockingController resizes neighbours. */
     private static final int RESIZE_MODE_USER_FORCED = 3;
 
     private final ActivityTaskManagerService mAtm;
     private final OnigiriZones mFrom;
     private final OnigiriZones mTo;
-    /** The work area grown by the freeform outline, and the gap between window bounds. */
     private final Rect mFrame;
     private final int mGap;
     private final Task mSkip;
@@ -86,22 +84,20 @@ public final class OnigiriZoneController implements Consumer<Task> {
         Rect asked = options != null ? options.getLaunchBounds() : null;
         // The new ActivityRecord has no type until it joins its task.
         if (asked != null && !asked.isEmpty() || !activity.isActivityTypeStandardOrUndefined()
-                || !area.isDexMode()) {
+                || area.getDisplayContent() == null || !area.getDisplayContent().isExternalDisplayInfoForDesktop()) {
             return;
         }
         OnigiriZones zones = OnigiriZones.current();
         if (zones == null) {
             return;
         }
-        int outline = area.getFreeformThickness();
         Rect frame = new Rect();
-        area.getStableRect(frame);
-        frame.inset(-outline, -outline);
-        int gap = OnigiriZones.gap(outline);
+        area.getDisplayContent().getStableRect(frame);
+        int gap = OnigiriZones.space();
         for (int i = 0; i < zones.count(); i++) {
             if (activity.packageName.equals(SystemProperties.get("persist.sys.onigiri.dex_zone_app." + i, ""))) {
-                // Undefined: the desktop's freeform, also for an app DeX would reopen maximized.
-                params.mWindowingMode = 0;
+                params.mWindowingMode = WINDOWING_MODE_FREEFORM;
+                params.mBoundsSet = true;
                 zones.zoneRect(frame, i, gap, params.mBounds);
                 return;
             }
@@ -113,25 +109,45 @@ public final class OnigiriZoneController implements Consumer<Task> {
         OnigiriZoneController probe = new OnigiriZoneController(null, zones, null, frame, gap, null);
         area.forAllRootTasks(probe);
         if (probe.mSideInUse) {
+            params.mBoundsSet = true;
             zones.zoneRect(frame, zones.main, gap, params.mBounds);
         }
     }
 
-    /**
-     * First in DexMetaKeyPolicy.handleMetaKeyEvent. Meta+Left or Right moves the focused window
-     * to the zone on that side (a window that is not tiled snaps in near where it is); Meta+Up
-     * or Down moves a tiled window between stacked zones. False leaves the key to stock DeX:
-     * zones off, Shift held, or Up and Down with no zone that way or a window that is not tiled
-     * (maximize, minimize).
-     */
-    public static boolean onArrow(ActivityTaskManagerService atm, IBinder focus, KeyEvent event) {
+    public static boolean intercept(WindowManagerService wm, KeyEvent event, IBinder focus) {
+        if (!event.isMetaPressed() || event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) {
+            return false;
+        }
+        int key = event.getKeyCode();
+        boolean arrow = key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!arrow && (key < KeyEvent.KEYCODE_0 || key > KeyEvent.KEYCODE_5)) {
+            return false;
+        }
+        int id;
+        synchronized (wm.mGlobalLock) {
+            Object target = wm.mInputToWindowMap.get(focus);
+            if (!(target instanceof WindowState)) {
+                return false;
+            }
+            WindowState window = (WindowState) target;
+            DisplayContent display = window.getDisplayContent();
+            if (display == null || !display.isExternalDisplayInfoForDesktop()) {
+                return false;
+            }
+            if (arrow) {
+                return !event.isCtrlPressed() && !event.isAltPressed() && onArrow(wm.mAtmService, window.getTask(), event);
+            }
+            id = display.mDisplayId;
+        }
+        return onKey(wm, event, id);
+    }
+
+    private static boolean onArrow(ActivityTaskManagerService atm, Task task, KeyEvent event) {
         OnigiriZones zones;
         if (event.isShiftPressed() || (zones = OnigiriZones.current()) == null) {
             return false;
         }
-        WindowState window = (WindowState) atm.mWindowManager.mInputToWindowMap.get(focus);
-        Task task = window != null ? window.getTask() : null;
-        if (task == null || task.getDisplayContent() == null || !task.isDexMode()) {
+        if (task == null || task.getDisplayContent() == null) {
             return false;
         }
         boolean freeform = task.inFreeformWindowingMode();
@@ -141,11 +157,9 @@ public final class OnigiriZoneController implements Consumer<Task> {
         int key = event.getKeyCode();
         int dx = key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
         int dy = key == KeyEvent.KEYCODE_DPAD_UP ? -1 : key == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0;
-        int outline = task.getFreeformThickness();
         Rect frame = new Rect();
         task.getDisplayContent().getStableRect(frame);
-        frame.inset(-outline, -outline);
-        int gap = OnigiriZones.gap(outline);
+        int gap = OnigiriZones.space();
         Rect bounds = task.getBounds();
         int[] span = freeform ? zones.span(frame, gap, bounds) : null;
         if (span == null && dy != 0) {
@@ -181,12 +195,6 @@ public final class OnigiriZoneController implements Consumer<Task> {
         return true;
     }
 
-    /**
-     * In PhoneWindowManagerExt.interceptKeyBeforeDispatching, for the first press of a Meta
-     * combination on a DeX display. Meta+Ctrl+Alt+1 to 5 picks a layout and 0 turns zones off;
-     * windows tiled in a zone move to the zone of the same number, and the new zones flash.
-     * Picking the layout already in use puts its lines back where they started.
-     */
     public static boolean onKey(WindowManagerService wm, KeyEvent event, int displayId) {
         int digit = event.getKeyCode() - KeyEvent.KEYCODE_0;
         if (digit < 0 || digit >= OnigiriZones.NAMES.length || !event.isCtrlPressed() || !event.isAltPressed()) {
@@ -210,14 +218,12 @@ public final class OnigiriZoneController implements Consumer<Task> {
                 return true;
             }
             TaskDisplayArea area = display.getDefaultTaskDisplayArea();
-            int outline = area.getFreeformThickness();
             Rect shown = new Rect();
             display.getStableRect(shown);
             if (from != null) {
                 Rect frame = new Rect(shown);
-                frame.inset(-outline, -outline);
                 area.forAllRootTasks(new OnigiriZoneController(wm.mAtmService, from, to, frame,
-                        OnigiriZones.gap(outline), null));
+                        OnigiriZones.space(), null));
             }
             UiThread.getHandler().post(new Flash(wm.mContext, display.mDisplay, to, shown,
                     OnigiriZones.space()));
@@ -225,35 +231,34 @@ public final class OnigiriZoneController implements Consumer<Task> {
         return true;
     }
 
-    /**
-     * First in DexDockingController.resizeOtherTaskIfNeeded, which the DeX shell calls before it
-     * applies a border drag of a tiled window (OnigiriZoneGuide.onResize): moves the lines under
-     * the dragged edges, saves them, and fits the other tiled windows to them. False leaves the
-     * call to stock DeX, for a pair of stock docked halves only: the stock body undocks every
-     * docked window when it is given any other one (zones turned off since the drag began).
-     */
-    public static boolean onResize(ActivityTaskManagerService atm, Task task, Rect bounds) {
-        if (task != null && task.getDexTaskDockingState() != 0) {
-            return false;
+    public static void onResize(ActivityTaskManagerService atm, Task task, Rect bounds) {
+        DisplayContent display = task.getDisplayContent();
+        if (display == null || !display.isExternalDisplayInfoForDesktop() || !task.inFreeformWindowingMode()
+                || bounds.isEmpty()) {
+            return;
+        }
+        Rect start = new Rect(task.getBounds());
+        if (start.left != bounds.left && start.right != bounds.right
+                || start.top != bounds.top && start.bottom != bounds.bottom || start.equals(bounds)) {
+            return;
         }
         OnigiriZones from = OnigiriZones.current();
-        if (task == null || task.getDisplayContent() == null || from == null) {
-            return true;
+        if (from == null) {
+            return;
         }
-        int outline = task.getFreeformThickness();
         Rect frame = new Rect();
-        task.getDisplayContent().getStableRect(frame);
-        frame.inset(-outline, -outline);
-        int gap = OnigiriZones.gap(outline);
-        // Not current() again: the layout can be turned off between the two reads.
+        display.getStableRect(frame);
+        int gap = OnigiriZones.space();
+        if (from.span(frame, gap, bounds) != null) {
+            return;
+        }
         OnigiriZones to = OnigiriZones.named(from.name);
         int min = OnigiriZones.minSize(task.getConfiguration().densityDpi);
-        if (to.resize(frame, gap, min, task.getBounds(), new Rect(bounds))) {
+        if (to.resize(frame, gap, min, start, bounds)) {
             SystemProperties.set(OnigiriZones.LINES_PROP + to.name, to.lines());
-            task.getDisplayContent().getDefaultTaskDisplayArea().forAllRootTasks(
+            display.getDefaultTaskDisplayArea().forAllRootTasks(
                     new OnigiriZoneController(atm, from, to, frame, gap, task));
         }
-        return true;
     }
 
     /** Shows the zones of a layout over a display for a moment. Runs on the UI thread. */
