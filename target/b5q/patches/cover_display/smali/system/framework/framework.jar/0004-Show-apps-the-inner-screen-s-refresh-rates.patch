@@ -4,8 +4,8 @@ Subject: [PATCH] Show apps the inner screen's refresh rates
 Display.getSupportedModes() filters internal displays through RefreshRateConfig,
 which here only knows the cover's 60 Hz, so apps on the inner panel saw a
 60 Hz display. Chrome-based apps (TestUFO measured 59 fps) then rendered at
-60 while the panel ran at 120. The inner panel only shows for "Mirroring high
-refresh rate" and "Use inner screen", so return all of its modes and rates.
+60 while the panel ran at 120. The inner panel only shows for
+"Use inner screen", so return all of its modes and rates.
 
 Do the same for the default display while sys.onigiri.mirror_rate is above 60:
 the mirroring daemon sets it to the monitor's rate while a monitor mirrors the
