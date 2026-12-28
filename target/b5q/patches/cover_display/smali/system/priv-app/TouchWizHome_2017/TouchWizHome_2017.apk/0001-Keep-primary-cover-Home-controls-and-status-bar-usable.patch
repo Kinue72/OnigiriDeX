@@ -9,8 +9,8 @@ the tabs, and Home and the app screen keep the status bar.
 
 One UI 9 puts the app screen's options button over the grid's corner, on top of an
 app, and in the tall orientation reserves a row for it and stacks six rows of tiny
-icons. On the cover the button goes beside the search bar and the grid is always
-the wide one.
+icons. On the cover the button goes beside the search bar, and Home and the app
+screen always use the wide grid.
 
 diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
 index d4ba5f0..52b05ab 100644
@@ -88,45 +88,43 @@ index d4ba5f0..52b05ab 100644
      invoke-virtual {p0}, Landroid/content/Context;->getDisplay()Landroid/view/Display;
  
      move-result-object v0
-diff --git a/smali_classes4/com/honeyspace/ui/common/util/GridController.smali b/smali_classes4/com/honeyspace/ui/common/util/GridController.smali
-index ce47730..0db7c99 100644
---- a/smali_classes4/com/honeyspace/ui/common/util/GridController.smali
-+++ b/smali_classes4/com/honeyspace/ui/common/util/GridController.smali
-@@ -1468,6 +1468,26 @@
- .method public final getInversionGrid()Z
-     .locals 6
+diff --git a/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali b/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
+index df2bc0f..68343ac 100644
+--- a/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
++++ b/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
+@@ -787,12 +787,21 @@
  
-+    # Onigiri: the app screen keeps its wide grid (6x4) on the near-square cover however it is
-+    # turned; the tall one's rows leave the icons about 10 px high.
-+    iget-object v0, p0, Lcom/honeyspace/ui/common/util/GridController;->uiContext:Landroid/content/Context;
-+
-+    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_native_grid
-+
-+    invoke-direct {p0}, Lcom/honeyspace/ui/common/util/GridController;->isAppList()Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_native_grid
-+
-+    return v0
-+
-+    :onigiri_native_grid
-+
-     iget-object v0, p0, Lcom/honeyspace/ui/common/util/GridController;->deviceStatusFeature:Lcom/honeyspace/common/device/DeviceStatusFeature;
+     if-nez p3, :cond_f
  
-     iget-object v1, p0, Lcom/honeyspace/ui/common/util/GridController;->uiContext:Landroid/content/Context;
++    # Onigiri: Home and the app screen keep the wide grid (6x4) on the near-square cover however it
++    # is turned; the tall one's six rows leave tiny icons.
++    invoke-static {p1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result p0
++
++    if-nez p0, :onigiri_wide_grid
++
+     invoke-static {p1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isLandscapeOnRotation(Landroid/content/Context;)Z
+ 
+     move-result p0
+ 
+     if-eqz p0, :cond_f
+ 
++    :onigiri_wide_grid
+     return v1
+ 
+     :cond_f
 diff --git a/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali b/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
-index e1e30e1..c869dd9 100644
+index e1e30e1..b286922 100644
 --- a/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
 +++ b/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
-@@ -675,6 +675,32 @@
+@@ -675,6 +675,35 @@
  
      if-eqz p0, :cond_2
  
++    # Onigiri: drag and select put their own bar in the status bar's place, so let them hide it.
++    if-eqz p2, :native_system_bars
++
 +    invoke-virtual {p1}, Landroid/view/Window;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
@@ -187,6 +185,42 @@ index 36bc94d..257f1c5 100644
  
      move-result v0
  
+diff --git a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
+index e8183a7..13ee4e1 100644
+--- a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
++++ b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
+@@ -10772,7 +10772,22 @@
+ 
+     move-result v0
+ 
+-    if-nez v0, :cond_4
++    if-eqz v0, :onigiri_not_edit
++
++    # Onigiri: on the short cover the edit screen's top buttons sit under the status bar.
++    invoke-virtual {p0}, Lcom/honeyspace/common/entity/HoneyPot;->getContext()Landroid/content/Context;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-nez v0, :onigiri_hide_status_bar
++
++    goto :cond_4
++
++    :onigiri_not_edit
+ 
+     sget-object v0, Lcom/honeyspace/sdk/HomeScreen$Grid;->INSTANCE:Lcom/honeyspace/sdk/HomeScreen$Grid;
+ 
+@@ -10816,6 +10831,7 @@
+ 
+     if-eqz v0, :cond_3
+ 
++    :onigiri_hide_status_bar
+     sget-object v2, Lcom/honeyspace/ui/common/util/SystemUIControlUtils;->INSTANCE:Lcom/honeyspace/ui/common/util/SystemUIControlUtils;
+ 
+     invoke-static {}, Landroid/view/WindowInsets$Type;->statusBars()I
 diff --git a/smali_classes4/h8/e0.smali b/smali_classes4/h8/e0.smali
 index a90a885..a5ff511 100644
 --- a/smali_classes4/h8/e0.smali
