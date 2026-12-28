@@ -1,80 +1,58 @@
 #!/usr/bin/env python3
-"""Build the opt-in cooler policy from the pinned Samsung donor tables."""
-from copy import deepcopy
+"""Pin the HZL2 Flip5 policy and emit the High performance limiter changes."""
 import hashlib
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
 HASHES = {
-    'siop_default.xml': '733933fb8dfaabdfaa1f4c6b29f00452cb8d743a0497b7413a97828c64a1f432',
-    'siop_b5q_sm8550.xml': '86e8c61479538a5e78d945b735b5ce1a63f0e3970a0eb3f35d5e6ad8540ef400',
-    'siop_q5q_sm8550.xml': '9ea15e8353eaf098048493ce874f9790254df976e0c914ad9d483ee95eb132c8',
+    'siop_default': 'd358450abae9f1c196fcccaf12846835ecbd55f3694e59f44c370774e9bea0b8',
+    'siop_model': 'c94ffeddd2b973e6d4df2f6cfe773ca06b8c6afe2ad2e610c91bc8b428a7ae26',
 }
 
 
-def cooler_policy(stock, fold, default):
-    policy = deepcopy(stock)
-    # Keep the Flip5's LRP2 model and all overheat/battery rules. Only borrow AP limits.
-    for path in ("components/component[@name='AP']",
-                 "scenarios/scenario[@name='DefaultLowHeatMode']"):
-        target, donor = policy.find(path), fold.find(path)
-        for name in ('CPUFreqMax', 'GPUFreqMax', 'OverLimit'):
-            limiter = target.find(f"limiter[@name='{name}']")
-            replacement = deepcopy(donor.find(f"limiter[@name='{name}']"))
-            target.remove(limiter)
-            target.append(replacement)
+def cooler_policy():
+    changes = ET.Element('changes')
+    ap = ET.SubElement(changes, 'component', name='AP')
+    ET.SubElement(ap, 'limiter', name='CPUFreqMax', temp='380:400:420:450',
+                  single_temp='380:400:420:450', single_min='3360000:3360000:3360000:3360000',
+                  min_high='2092800:1843200:1593600:1363200', min='2092800:1843200:1363200:1132800')
+    ET.SubElement(ap, 'limiter', name='GPUFreqMax', temp='380:400:420:450', min='550:401:295:220')
+    ET.SubElement(ap, 'limiter', name='OverLimit', temp='380:400:420', value='2342400:2092800:-1')
 
-    # Under sustained load the loop holds SKIN at a stage and clamps to that stage's minimum; with a
-    # cooler that was the Fold5's 348 MHz GPU. Raise the first two stage minimums and keep the last
-    # two, so the loop can still pull SKIN back well before the 47°C emergency.
-    for name, floor in (('GPUFreqMax', ['550', '401']), ('CPUFreqMax', ['2092800', '1843200'])):
-        limiter = policy.find(f"components/component[@name='AP']/limiter[@name='{name}']")
-        limiter.set('min', ':'.join(floor + limiter.get('min').split(':')[2:]))
+    low = ET.SubElement(changes, 'scenario', name='DefaultLowHeatMode')
+    ET.SubElement(low, 'limiter', name='CPUFreqMax', temp='360:380:400:430',
+                  single_temp='360:380:400:430', single_min='2841600:2841600:2841600:2841600',
+                  min_high='2092800:1843200:1593600:1363200', min='1843200:1593600:1363200:1132800',
+                  max='2841600:2841600:2841600:2726400')
+    ET.SubElement(low, 'limiter', name='GPUFreqMax', temp='360:380:400:430',
+                  min='348:295:295:220', max='615:615:615:615')
+    ET.SubElement(low, 'limiter', name='OverLimit', temp='360:380:400', value='2227200:1977600:-1')
 
     for name in ('SIPStart', 'AppStart', 'Badge', 'CallStart', 'WakeUp'):
-        path = f"scenarios/scenario[@name='{name}']"
-        target = policy.find(path)
-        limiter = target.find("limiter[@name='CPUFreqMax']")
-        target.remove(limiter)
-        target.append(deepcopy(fold.find(path + "/limiter[@name='CPUFreqMax']")))
+        scenario = ET.SubElement(changes, 'scenario', name=name)
+        ET.SubElement(scenario, 'limiter', name='CPUFreqMax', temp='380:400:420:440:450:470',
+                      value='-1:2841600:2476800:1843200:1843200:1248000')
 
-    # SDHMS enters stage i at temp[i] and leaves it below temp[i-1]; a single temp is expanded by
-    # gap per stage. So 440:460 restricts at 46°C, below the 47°C emergency, and releases below 44°C.
-    # Regional radio rules remain stock; this ROM targets the XXV Flip5 firmware.
-    cp = policy.find("components/component[@name='CP']")
-    for limiter in cp:
-        if 'region' in limiter.attrib:
-            continue
-        if limiter.get('name') == 'CpLowMode':
-            limiter.set('temp', '340:360:440:460')
-        elif limiter.get('name') in ('SCellDropNSA', 'SCellDropSA', 'SADisable', 'LteCCDrop'):
-            limiter.set('temp', '440:460')
+    cp = ET.SubElement(changes, 'component', name='CP')
+    ET.SubElement(cp, 'limiter', name='CpLowMode', temp='340:360:440:460')
+    for name in ('SCellDropNSA', 'SCellDropSA', 'SADisable', 'LteCCDrop'):
+        ET.SubElement(cp, 'limiter', name=name, temp='440:460')
 
     for name in ('Dex', 'MultiWindow'):
-        scenario = deepcopy(default.find(f"scenarios/scenario[@name='{name}']"))
-        for limiter in scenario:
-            limiter.set('temp', '440:460')
-        policy.find('scenarios').append(scenario)
-
-    if ET.tostring(policy.find('overheatcontrol')) != ET.tostring(stock.find('overheatcontrol')):
-        raise ValueError('Cooler profile changed emergency protection')
-    if ET.tostring(policy.find('modelsettings')) != ET.tostring(stock.find('modelsettings')):
-        raise ValueError('Cooler profile changed sensor calibration')
-    return policy
+        scenario = ET.SubElement(changes, 'scenario', name=name)
+        ET.SubElement(scenario, 'limiter', name='LimitHrr', temp='440:460')
+        if name == 'Dex':
+            ET.SubElement(scenario, 'limiter', name='DynamicFpsLevel', temp='440:460')
+    return changes
 
 
 def main(source, output):
-    tables = {}
     for name, expected in HASHES.items():
-        data = (source / name).read_bytes()
-        if hashlib.sha256(data).hexdigest() != expected:
+        if hashlib.sha256((source / name).read_bytes()).hexdigest() != expected:
             raise ValueError(f'Unsupported Samsung thermal table: {name}')
-        tables[name] = ET.fromstring(data)
-    policy = cooler_policy(tables['siop_b5q_sm8550.xml'], tables['siop_q5q_sm8550.xml'],
-                           tables['siop_default.xml'])
+    policy = cooler_policy()
     ET.indent(policy)
-    output.parent.mkdir(parents=True, exist_ok=True)
     ET.ElementTree(policy).write(output, encoding='utf-8', xml_declaration=True)
 
 
