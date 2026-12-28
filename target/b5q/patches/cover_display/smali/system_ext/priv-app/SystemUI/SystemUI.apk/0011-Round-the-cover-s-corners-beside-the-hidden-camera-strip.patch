@@ -7,10 +7,49 @@ ScreenDecorations' rounded corners on the strip side (the natural bottom) while 
 masked, sized like the panel's corner, and set them up again whenever the switch changes the
 display. Rounded corners are off everywhere else on this device, so that drawable shows only here.
 
+diff --git a/res/drawable/rounded_corner_bottom.xml b/res/drawable/rounded_corner_bottom.xml
+index d6288e1..4a6d0f2 100644
+--- a/res/drawable/rounded_corner_bottom.xml
++++ b/res/drawable/rounded_corner_bottom.xml
+@@ -1,5 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<vector android:height="8.0dp" android:width="8.0dp" android:viewportWidth="8.0" android:viewportHeight="8.0"
++<!-- Onigiri: only shown on the cover's strip side with "Hide camera cutout" on (ScreenDecorations
++     onigiriStripCorners); sized like the panel's own corner beside the camera housing. -->
++<vector android:height="16.0dp" android:width="16.0dp" android:viewportWidth="8.0" android:viewportHeight="8.0"
+   xmlns:android="http://schemas.android.com/apk/res/android">
+     <path android:fillColor="#000000" android:pathData="M8,0H0v8C0,3.6,3.6,0,8,0z" />
+ </vector>
+diff --git a/smali/com/android/systemui/ScreenDecorations$5.smali b/smali/com/android/systemui/ScreenDecorations$5.smali
+index 88fc47e..1bbeb68 100644
+--- a/smali/com/android/systemui/ScreenDecorations$5.smali
++++ b/smali/com/android/systemui/ScreenDecorations$5.smali
+@@ -410,6 +410,20 @@
+ 
+     :cond_10
+     :goto_8
++    # Onigiri: "Hide camera cutout" switched, so the strip side's rounded corners come or go.
++    invoke-static {v1}, Lcom/android/systemui/ScreenDecorations;->onigiriStripCorners(Lcom/android/systemui/ScreenDecorations;)Z
++
++    move-result p0
++
++    if-eqz p0, :onigiri_strip_kept
++
++    invoke-virtual {v1}, Lcom/android/systemui/ScreenDecorations;->removeAllOverlays()V
++
++    invoke-virtual {v1}, Lcom/android/systemui/ScreenDecorations;->setupDecorations()V
++
++    return-void
++
++    :onigiri_strip_kept
+     iget-object p0, v1, Lcom/android/systemui/ScreenDecorations;->mDisplayManager:Landroid/hardware/display/DisplayManager;
+ 
+     invoke-virtual {p0}, Landroid/hardware/display/DisplayManager;->semIsFitToActiveDisplay()Z
 diff --git a/smali/com/android/systemui/ScreenDecorations.smali b/smali/com/android/systemui/ScreenDecorations.smali
+index 7f48651..b543635 100644
 --- a/smali/com/android/systemui/ScreenDecorations.smali
 +++ b/smali/com/android/systemui/ScreenDecorations.smali
-@@ -2384,6 +2384,105 @@
+@@ -2449,6 +2449,101 @@
      return-void
  .end method
  
@@ -47,13 +86,9 @@ diff --git a/smali/com/android/systemui/ScreenDecorations.smali b/smali/com/andr
 +
 +    iget-object v3, v2, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
 +
-+    instance-of v4, v3, Landroid/view/DisplayAddress$Physical;
++    if-eqz v3, :onigiri_strip_no
 +
-+    if-eqz v4, :onigiri_strip_want
-+
-+    check-cast v3, Landroid/view/DisplayAddress$Physical;
-+
-+    invoke-virtual {v3}, Landroid/view/DisplayAddress$Physical;->getPort()I
++    invoke-virtual {v3}, Landroid/view/DisplayAddress;->getPort()I
 +
 +    move-result v3
 +
@@ -114,9 +149,9 @@ diff --git a/smali/com/android/systemui/ScreenDecorations.smali b/smali/com/andr
 +.end method
 +
  .method public final setupDecorations()V
-     .locals 15
+     .locals 14
  
-@@ -2391,6 +2490,9 @@
+@@ -2456,6 +2551,9 @@
  
      invoke-static {v0}, Landroid/os/Trace;->beginSection(Ljava/lang/String;)V
  
@@ -126,40 +161,3 @@ diff --git a/smali/com/android/systemui/ScreenDecorations.smali b/smali/com/andr
      invoke-virtual {p0}, Lcom/android/systemui/ScreenDecorations;->hasRoundedCorners()Z
  
      move-result v0
-diff --git a/smali/com/android/systemui/ScreenDecorations$4.smali b/smali/com/android/systemui/ScreenDecorations$4.smali
---- a/smali/com/android/systemui/ScreenDecorations$4.smali
-+++ b/smali/com/android/systemui/ScreenDecorations$4.smali
-@@ -313,6 +313,20 @@
- 
-     :cond_d
-     :goto_4
-+    # Onigiri: "Hide camera cutout" switched, so the strip side's rounded corners come or go.
-+    invoke-static {v7}, Lcom/android/systemui/ScreenDecorations;->onigiriStripCorners(Lcom/android/systemui/ScreenDecorations;)Z
-+
-+    move-result p0
-+
-+    if-eqz p0, :onigiri_strip_kept
-+
-+    invoke-virtual {v7}, Lcom/android/systemui/ScreenDecorations;->removeAllOverlays()V
-+
-+    invoke-virtual {v7}, Lcom/android/systemui/ScreenDecorations;->setupDecorations()V
-+
-+    return-void
-+
-+    :onigiri_strip_kept
-     iget-object p0, v7, Lcom/android/systemui/ScreenDecorations;->mDisplayManager:Landroid/hardware/display/DisplayManager;
- 
-     invoke-virtual {p0}, Landroid/hardware/display/DisplayManager;->semIsFitToActiveDisplay()Z
-diff --git a/res/drawable/rounded_corner_bottom.xml b/res/drawable/rounded_corner_bottom.xml
---- a/res/drawable/rounded_corner_bottom.xml
-+++ b/res/drawable/rounded_corner_bottom.xml
-@@ -1,3 +1,7 @@
- <?xml version="1.0" encoding="utf-8"?>
--<inset android:drawable="@drawable/rounded"
--  xmlns:android="http://schemas.android.com/apk/res/android" />
-+<!-- Onigiri: only shown on the cover's strip side with "Hide camera cutout" on (ScreenDecorations
-+     onigiriStripCorners); sized like the panel's own corner beside the camera housing. -->
-+<vector android:height="16.0dp" android:width="16.0dp" android:viewportWidth="8.0" android:viewportHeight="8.0"
-+  xmlns:android="http://schemas.android.com/apk/res/android">
-+    <path android:fillColor="#000000" android:pathData="M8,0H0v8C0,3.6,3.6,0,8,0z" />
-+</vector>
