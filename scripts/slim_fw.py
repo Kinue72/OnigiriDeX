@@ -37,6 +37,8 @@ TARGET_SYSTEM_DIRS = (
 TARGET_SYSTEM_FILES = (
     "system/build.prop",
     "system/etc/floating_feature.xml",
+    # Its heat policy is one asset per model on One UI 9 (thermal).
+    "system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk",
     "system/etc/libnfc-nci.conf",
     "system/etc/vintf/compatibility_matrix.device.xml",
     "system/etc/init/digitalkey_init_ble_tss2.rc",
