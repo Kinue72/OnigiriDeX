@@ -5,46 +5,107 @@ Display.getSupportedModes() filters internal displays through RefreshRateConfig,
 which here only knows the cover's 60 Hz, so apps on the inner panel saw a
 60 Hz display. Chrome-based apps (TestUFO measured 59 fps) then rendered at
 60 while the panel ran at 120. The inner panel only shows for "Mirroring high
-refresh rate", so return all of its modes unfiltered.
+refresh rate" and "Use inner screen", so return all of its modes and rates.
+
+Do the same for the default display while sys.onigiri.mirror_rate is positive:
+the mirroring daemon sets it to the monitor's rate while a monitor mirrors the
+cover.
 
 diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/view/Display.smali
+index 770af91..e37fc54 100644
 --- a/smali_classes4/android/view/Display.smali
 +++ b/smali_classes4/android/view/Display.smali
-@@ -466,6 +466,37 @@
-     return-object v0
+@@ -471,6 +471,7 @@
+ 
+     if-eq v0, v1, :cond_0
+ 
++    :onigiri_all_rates
+     array-length p0, p1
+ 
+     invoke-static {p1, p0}, Ljava/util/Arrays;->copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;
+@@ -482,6 +483,12 @@
+     return-object p0
  
      :cond_0
-+    # Onigiri: RefreshRateConfig only knows the cover's 60 Hz. The inner panel (port 131) shows
-+    # for "Mirroring high refresh rate" and "Use inner screen", so apps see all of its modes.
++    invoke-direct {p0}, Landroid/view/Display;->onigiriShowsAllRates()Z
++
++    move-result v0
++
++    if-nez v0, :onigiri_all_rates
++
+     invoke-virtual {p0}, Landroid/view/Display;->getDisplayId()I
+ 
+     move-result v0
+@@ -532,6 +539,7 @@
+ 
+     if-eq v0, v1, :cond_0
+ 
++    :onigiri_all_rates
+     array-length p0, p1
+ 
+     invoke-static {p1, p0}, Ljava/util/Arrays;->copyOf([FI)[F
+@@ -541,6 +549,12 @@
+     return-object p0
+ 
+     :cond_0
++    invoke-direct {p0}, Landroid/view/Display;->onigiriShowsAllRates()Z
++
++    move-result v0
++
++    if-nez v0, :onigiri_all_rates
++
+     invoke-virtual {p0}, Landroid/view/Display;->getDisplayId()I
+ 
+     move-result v0
+@@ -617,6 +631,51 @@
+     return-object p0
+ .end method
+ 
++.method private blacklist onigiriShowsAllRates()Z
++    .locals 2
++
++    # Onigiri: RefreshRateConfig only knows the cover's 60 Hz. The inner panel (port 131), and the
++    # default display while the mirroring daemon runs it at a monitor's rate, show every rate.
 +    iget-object v0, p0, Landroid/view/Display;->mDisplayInfo:Landroid/view/DisplayInfo;
 +
 +    iget-object v0, v0, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
 +
-+    instance-of v2, v0, Landroid/view/DisplayAddress$Physical;
++    if-eqz v0, :onigiri_check_mirror
 +
-+    if-eqz v2, :onigiri_filter_modes
-+
-+    check-cast v0, Landroid/view/DisplayAddress$Physical;
-+
-+    invoke-virtual {v0}, Landroid/view/DisplayAddress$Physical;->getPort()I
++    invoke-virtual {v0}, Landroid/view/DisplayAddress;->getPort()I
 +
 +    move-result v0
 +
-+    const/16 v2, 0x83
++    const/16 v1, 0x83
 +
-+    if-ne v0, v2, :onigiri_filter_modes
++    if-eq v0, v1, :onigiri_all
 +
-+    array-length v0, p1
++    :onigiri_check_mirror
++    iget v0, p0, Landroid/view/Display;->mDisplayId:I
 +
-+    invoke-static {p1, v0}, Ljava/util/Arrays;->copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;
++    if-nez v0, :onigiri_filter
 +
-+    move-result-object v0
++    const-string v0, "sys.onigiri.mirror_rate"
 +
-+    check-cast v0, [Landroid/view/Display$Mode;
++    const/4 v1, 0x0
 +
-+    return-object v0
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getInt(Ljava/lang/String;I)I
 +
-+    :onigiri_filter_modes
-     invoke-static {}, Lcom/samsung/android/hardware/display/RefreshRateConfig;->getInstance()Lcom/samsung/android/hardware/display/RefreshRateConfig;
- 
-     move-result-object v0
++    move-result v0
++
++    if-lez v0, :onigiri_filter
++
++    :onigiri_all
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_filter
++    const/4 v0, 0x0
++
++    return v0
++.end method
++
+ .method private blacklist findHdrSdrRatioListenerLocked(Ljava/util/function/Consumer;)I
+     .locals 2
+     .annotation system Ldalvik/annotation/Signature;

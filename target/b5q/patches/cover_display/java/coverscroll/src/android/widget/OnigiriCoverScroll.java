@@ -548,7 +548,7 @@ public final class OnigiriCoverScroll {
             return false;
         }
         Configuration cfg = host.getResources().getConfiguration();
-        boolean desktop = cfg.isDexMode() || cfg.isNewDexMode() || cfg.isDesktopModeEnabled();
+        boolean desktop = cfg.dexMode > 0 || cfg.isDesktopModeEnabled();
         if (!OnigiriCoverScrollPolicy.isCoverGeometry(
                 display.getDisplayId(),
                 cfg.semDisplayDeviceType,

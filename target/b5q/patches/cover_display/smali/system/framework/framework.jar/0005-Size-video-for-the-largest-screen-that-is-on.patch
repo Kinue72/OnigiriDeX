@@ -20,48 +20,49 @@ Known limits:
   start, so a player opened before DeX keeps its old cap until it restarts.
 
 diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/view/Display.smali
+index 4716b85..1d4dfa0 100644
 --- a/smali_classes4/android/view/Display.smali
 +++ b/smali_classes4/android/view/Display.smali
-@@ -2335,7 +2335,7 @@
+@@ -2626,7 +2626,7 @@
  .end method
  
  .method public whitelist getMode()Landroid/view/Display$Mode;
--    .locals 2
-+    .locals 3
+-    .locals 1
++    .locals 2
  
      iget-object v0, p0, Landroid/view/Display;->mLock:Ljava/lang/Object;
  
-@@ -2346,13 +2346,15 @@
+@@ -2637,13 +2637,15 @@
  
-     iget-object v1, p0, Landroid/view/Display;->mDisplayInfo:Landroid/view/DisplayInfo;
+     iget-object p0, p0, Landroid/view/Display;->mDisplayInfo:Landroid/view/DisplayInfo;
  
-+    iget-object v2, v1, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
++    iget-object v1, p0, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
 +
-     invoke-virtual {v1}, Landroid/view/DisplayInfo;->getMode()Landroid/view/Display$Mode;
+     invoke-virtual {p0}, Landroid/view/DisplayInfo;->getMode()Landroid/view/Display$Mode;
  
-     move-result-object v1
+     move-result-object p0
  
      monitor-exit v0
  
--    return-object v1
+-    return-object p0
 +    goto :onigiri_largest_screen
  
      :catchall_0
-     move-exception v1
-@@ -2362,6 +2364,195 @@
+     move-exception p0
+@@ -2653,6 +2655,203 @@
      .catchall {:try_start_0 .. :try_end_0} :catchall_0
  
-     throw v1
+     throw p0
 +
 +    # Onigiri: apps size video to the default display's mode, which is the cover (port 132),
 +    # so players cap DeX and mirroring at 480p. Report the largest screen that is on. It asks
 +    # DisplayManager for the other displays, so it runs after mLock is released.
 +    :onigiri_largest_screen
-+    invoke-static {v2, v1}, Landroid/view/Display;->onigiriLargestScreenMode(Landroid/view/DisplayAddress;Landroid/view/Display$Mode;)Landroid/view/Display$Mode;
++    invoke-static {v1, p0}, Landroid/view/Display;->onigiriLargestScreenMode(Landroid/view/DisplayAddress;Landroid/view/Display$Mode;)Landroid/view/Display$Mode;
 +
-+    move-result-object v1
++    move-result-object p0
 +
-+    return-object v1
++    return-object p0
 +.end method
 +
 +.method private static blacklist onigiriLargestScreenMode(Landroid/view/DisplayAddress;Landroid/view/Display$Mode;)Landroid/view/Display$Mode;
@@ -81,13 +82,9 @@ diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/
 +
 +    if-lt v0, v1, :cond_5
 +
-+    instance-of v0, p0, Landroid/view/DisplayAddress$Physical;
++    if-eqz p0, :cond_5
 +
-+    if-eqz v0, :cond_5
-+
-+    check-cast p0, Landroid/view/DisplayAddress$Physical;
-+
-+    invoke-virtual {p0}, Landroid/view/DisplayAddress$Physical;->getPort()I
++    invoke-virtual {p0}, Landroid/view/DisplayAddress;->getPort()I
 +
 +    move-result p0
 +
@@ -207,21 +204,33 @@ diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/
 +    goto :goto_2
 +
 +    :cond_4
-+    new-instance v5, Landroid/view/Display$Mode;
++    new-instance v3, Landroid/view/Display$Mode;
++
++    move v9, v8
++
++    move v8, v7
 +
 +    invoke-virtual {p1}, Landroid/view/Display$Mode;->getModeId()I
 +
++    move-result v4
++
++    invoke-virtual {p1}, Landroid/view/Display$Mode;->getParentModeId()I
++
++    move-result v5
++
++    invoke-virtual {p1}, Landroid/view/Display$Mode;->getSfModeId()I
++
 +    move-result v6
++
++    invoke-virtual {p1}, Landroid/view/Display$Mode;->getFlags()I
++
++    move-result v7
 +
 +    invoke-virtual {p1}, Landroid/view/Display$Mode;->getRefreshRate()F
 +
-+    move-result v9
-+
-+    invoke-virtual {p1}, Landroid/view/Display$Mode;->getVsyncRate()F
-+
 +    move-result v10
 +
-+    invoke-virtual {p1}, Landroid/view/Display$Mode;->isSynthetic()Z
++    invoke-virtual {p1}, Landroid/view/Display$Mode;->getVsyncRate()F
 +
 +    move-result v11
 +
@@ -233,9 +242,9 @@ diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/
 +
 +    move-result-object v13
 +
-+    invoke-direct/range {v5 .. v13}, Landroid/view/Display$Mode;-><init>(IIIFFZ[F[I)V
++    invoke-direct/range {v3 .. v13}, Landroid/view/Display$Mode;-><init>(IIIIIIFF[F[I)V
 +
-+    return-object v5
++    return-object v3
 +
 +    :catch_0
 +    :cond_5

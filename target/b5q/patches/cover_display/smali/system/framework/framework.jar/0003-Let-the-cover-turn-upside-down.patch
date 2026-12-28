@@ -8,15 +8,16 @@ there and users needed a rotation app. Allow every rotation. This also lets
 the rotate button offer 180 and keeps 180 when rotation gets locked.
 
 diff --git a/smali_classes6/com/samsung/android/rune/CoreRune.smali b/smali_classes6/com/samsung/android/rune/CoreRune.smali
+index 5bf3f25..8738b02 100644
 --- a/smali_classes6/com/samsung/android/rune/CoreRune.smali
 +++ b/smali_classes6/com/samsung/android/rune/CoreRune.smali
-@@ -3343,7 +3343,8 @@
-
-     sput-boolean v1, Lcom/samsung/android/rune/CoreRune;->FW_DEVELOPMENT_DISABLE_STARTING_WINDOW:Z
-
--    sget-boolean v1, Lcom/samsung/android/rune/CoreRune;->IS_TABLET_DEVICE:Z
+@@ -3758,7 +3758,8 @@
+ 
+     sput-boolean v0, Lcom/samsung/android/rune/CoreRune;->FW_DARK_THEME_SNAPSHOT:Z
+ 
+-    sget-boolean v0, Lcom/samsung/android/rune/CoreRune;->IS_TABLET_DEVICE:Z
 +    # Onigiri: rotation 180 is the cover's hinge-down pose; let auto-rotate reach it.
-+    const/4 v1, 0x1
-
-     sput-boolean v1, Lcom/samsung/android/rune/CoreRune;->FW_ALLOW_ALL_ROTATION:Z
-
++    const/4 v0, 0x1
+ 
+     sput-boolean v0, Lcom/samsung/android/rune/CoreRune;->FW_ALLOW_ALL_ROTATION:Z
+ 
