@@ -1,15 +1,16 @@
 From: Onigiri
 Subject: [PATCH] Disable lazy blockchain service registration
 
-diff --git a/smali/com/android/server/SystemServer$$ExternalSyntheticLambda10.smali b/smali/com/android/server/SystemServer$$ExternalSyntheticLambda10.smali
---- a/smali/com/android/server/SystemServer$$ExternalSyntheticLambda10.smali
-+++ b/smali/com/android/server/SystemServer$$ExternalSyntheticLambda10.smali
-@@ -84,7 +84,7 @@
+diff --git a/smali/com/android/server/SystemServer$$ExternalSyntheticLambda11.smali b/smali/com/android/server/SystemServer$$ExternalSyntheticLambda11.smali
+index b7f9fab..1616ee2 100644
+--- a/smali/com/android/server/SystemServer$$ExternalSyntheticLambda11.smali
++++ b/smali/com/android/server/SystemServer$$ExternalSyntheticLambda11.smali
+@@ -63,8 +63,6 @@
+     const/4 v4, 0x5
  
-     invoke-direct {v4, v5}, Lcom/android/server/SystemServer$4;-><init>(I)V
- 
--    invoke-static {v3, v4}, Landroid/os/ServiceManager;->addService(Ljava/lang/String;Landroid/os/IServiceCreator;)V
-+
+     invoke-direct {v3, v4}, Lcom/android/server/SystemServer$5;-><init>(I)V
+-
+-    invoke-static {v2, v3}, Landroid/os/ServiceManager;->addService(Ljava/lang/String;Landroid/os/IServiceCreator;)V
      :try_end_1
      .catchall {:try_start_1 .. :try_end_1} :catchall_1
  

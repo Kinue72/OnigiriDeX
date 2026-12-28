@@ -1,23 +1,25 @@
 From: Onigiri
-Subject: [PATCH] Remove HDM service creation without altering other enterprise services
+Subject: [PATCH] Keep the HDM service unregistered without altering other enterprise services
+
+The constructor is inlined in One UI 9, so the object is still built and then dropped.
 
 diff --git a/smali/com/android/server/enterprise/EnterpriseDeviceManagerServiceImpl.smali b/smali/com/android/server/enterprise/EnterpriseDeviceManagerServiceImpl.smali
+index 527711d..f68c69a 100644
 --- a/smali/com/android/server/enterprise/EnterpriseDeviceManagerServiceImpl.smali
 +++ b/smali/com/android/server/enterprise/EnterpriseDeviceManagerServiceImpl.smali
-@@ -2120,16 +2120,6 @@
-     const-string/jumbo v1, "edm_proxy"
+@@ -3731,14 +3731,12 @@
  
-     invoke-static {v1, p1}, Landroid/os/ServiceManager;->addService(Ljava/lang/String;Landroid/os/IBinder;)V
--
--    new-instance p1, Lcom/android/server/enterprise/hdm/HdmService;
--
--    iget-object v0, v0, Lcom/android/server/enterprise/EnterpriseDeviceManagerServiceImpl$Injector;->mContext:Landroid/content/Context;
--
--    invoke-direct {p1, v0}, Lcom/android/server/enterprise/hdm/HdmService;-><init>(Landroid/content/Context;)V
--
--    const-string/jumbo v0, "hdm_service"
--
--    invoke-static {p1, v0}, Lcom/android/server/enterprise/EnterpriseDeviceManagerServiceImpl$Injector;->addLazySystemService(Lcom/android/server/enterprise/EnterpriseServiceCallback;Ljava/lang/String;)V
+     const-string v0, "HDM - HdmService"
  
-     iget-object p1, p0, Lcom/android/server/enterprise/EnterpriseDeviceManagerServiceImpl;->mContext:Landroid/content/Context;
+-    const-string v2, "HdmService.java instantiated"
++    const-string v2, "HdmService disabled by Onigiri"
  
+     invoke-static {v0, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+ 
+     invoke-static {}, Ljava/lang/invoke/VarHandle;->storeStoreFence()V
+ 
+-    invoke-static {v4, v3}, Lcom/android/server/enterprise/EnterpriseDeviceManagerServiceImpl$Injector;->addLazySystemService(Lcom/android/server/enterprise/EnterpriseServiceCallback;Ljava/lang/String;)V
+-
+     iget-object v0, v1, Lcom/android/server/enterprise/EnterpriseDeviceManagerServiceImpl;->mContext:Landroid/content/Context;
+ 
+     sget v2, Lcom/android/server/enterprise/appconfig/ApplicationRestrictionsService;->$r8$clinit:I
