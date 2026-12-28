@@ -21,7 +21,7 @@ import com.honeyspace.ui.honeypots.homescreen.viewmodel.HomeGridViewModel;
 import java.util.Locale;
 import kotlin.jvm.internal.Ref;
 import kotlinx.coroutines.BuildersKt;
-import v3.f;
+import nc.c;
 
 /**
  * Onigiri: Home screen grid editor on the primary cover.
@@ -30,7 +30,7 @@ import v3.f;
  * one row and collide on the 748 px cover, and the size chips only offer the hardcoded
  * GridList.foldableCoverGridList (4x6, 5x6). On the cover this puts Cancel, title and Done on
  * one row, and replaces the chips with a column stepper under the preview and a row stepper
- * beside it. A step does what a chip tap does (selects the grid in HomeGridViewModel.k and emits
+ * beside it. A step does what a chip tap does (selects the grid in HomeGridViewModel.h and emits
  * "UpdateHomeGrid"), so the stock preview, Done and Cancel paths handle the rest.
  */
 public final class OnigiriCoverGridControls
@@ -41,11 +41,11 @@ public final class OnigiriCoverGridControls
     // GridController reads a saved 5 as 4 rows and leaves 6 or more untransposed.
     private static final int MIN_COLS = 3, MAX_COLS = 7, MIN_ROWS = 3, MAX_ROWS = 4;
 
-    private static final int ID_PANEL = 0x7f0a0498; // R.id.screen_grid_panel, the tag key
-    private static final int ID_TITLE_LAYOUT = 0x7f0a049b; // R.id.screen_grid_title_layout
-    private static final int ID_TITLE = 0x7f0a049a; // R.id.screen_grid_title
-    private static final int ID_ACTIONS = 0x7f0a0101; // R.id.cancel_save_button_layout
-    private static final int ID_CHIPS = 0x7f0a0496; // R.id.screen_grid_buttons
+    private static final int ID_PANEL = 0x7f0a05d1; // R.id.screen_grid_panel, the tag key
+    private static final int ID_TITLE_LAYOUT = 0x7f0a05d4; // R.id.screen_grid_title_layout
+    private static final int ID_TITLE = 0x7f0a05d3; // R.id.screen_grid_title
+    private static final int ID_ACTIONS = 0x7f0a012d; // R.id.cancel_save_button_layout
+    private static final int ID_CHIPS = 0x7f0a05cf; // R.id.screen_grid_buttons
     private static final String PAGE =
             "com.honeyspace.ui.honeypots.workspace.presentation.WorkspaceCellLayoutContainer";
 
@@ -115,7 +115,7 @@ public final class OnigiriCoverGridControls
 
     private void setActive(boolean on) {
         TextView title = panel.findViewById(ID_TITLE);
-        Button done = panel.e, cancel = panel.f;
+        Button done = panel.b, cancel = panel.c;
         if (on) {
             if (title != null && done != null && cancel != null) {
                 if (!saved) {
@@ -146,7 +146,7 @@ public final class OnigiriCoverGridControls
     private void layoutBar() {
         View title = panel.findViewById(ID_TITLE_LAYOUT);
         View actions = panel.findViewById(ID_ACTIONS);
-        Button done = panel.e, cancel = panel.f;
+        Button done = panel.b, cancel = panel.c;
         if (title == null || actions == null || done == null || cancel == null) return;
         int w = panel.getWidth(), edge = dp(12);
         actions.layout(0, actions.getTop(), w, actions.getBottom());
@@ -243,26 +243,26 @@ public final class OnigiriCoverGridControls
         else if (v == colPlus) cols++;
         else if (v == rowMinus) rows--;
         else if (v == rowPlus) rows++;
-        // What a stock chip tap does (l3.h): select the grid, then emit "UpdateHomeGrid" with its
+        // What a stock chip tap does (dc.h): select the grid, then emit "UpdateHomeGrid" with its
         // name, which redraws the workspace preview. The workspace keeps a landscape grid inverted
         // (columns first) and its handler takes the name as is, so send it in that order.
-        vm.k.setValue(vm.b(rows, cols));
+        vm.h.setValue(vm.q(rows, cols));
         boolean inverted = ContextExtensionKt.getInversionGrid(panel.getContext());
         Ref.ObjectRef name = new Ref.ObjectRef();
-        name.element = SupportedGridStyle.Companion.formatGridName(vm.c,
-                inverted ? cols + "x" + rows : rows + "x" + cols, "x");
-        BuildersKt.launch$default(ViewModelKt.getViewModelScope(vm), null, null, new f(vm, name, null), 3, null);
+        name.element = vm.e.formatGridName(vm.a,
+                inverted ? cols + "x" + rows : rows + "x" + cols, "x", false);
+        BuildersKt.launch$default(ViewModelKt.getViewModelScope(vm), null, null, new c(vm, name, null), 3, null);
         refresh();
     }
 
     /** Rows and columns of the editor's selected grid, or null. */
     private int[] grid() {
         if (vm == null) return null;
-        Object value = vm.k.getValue();
+        Object value = vm.h.getValue();
         if (!(value instanceof String)) return null;
         String[] parts = ((String) value).split("x");
         if (parts.length != 2) return null;
-        boolean swapped = vm.d(); // Arabic digit locales store "YxX"
+        boolean swapped = vm.t(); // Arabic digit locales store "YxX"
         try {
             // A saved 5 rows (stock 5x6) already loads as 4, so show and step from that.
             int rows = Math.min(Integer.parseInt(parts[swapped ? 1 : 0]), MAX_ROWS);
@@ -276,7 +276,7 @@ public final class OnigiriCoverGridControls
         TextView title = panel.findViewById(ID_TITLE);
         int c = title != null ? title.getCurrentTextColor() : 0xfffafaff;
         if (c != color) recolor(c);
-        Object value = vm != null ? vm.k.getValue() : null;
+        Object value = vm != null ? vm.h.getValue() : null;
         if (value == null || value.equals(shown)) return;
         shown = value.toString();
         int[] grid = grid();
