@@ -7,12 +7,12 @@ which here only knows the cover's 60 Hz, so apps on the inner panel saw a
 60 while the panel ran at 120. The inner panel only shows for "Mirroring high
 refresh rate" and "Use inner screen", so return all of its modes and rates.
 
-Do the same for the default display while sys.onigiri.mirror_rate is positive:
+Do the same for the default display while sys.onigiri.mirror_rate is above 60:
 the mirroring daemon sets it to the monitor's rate while a monitor mirrors the
 cover.
 
 diff --git a/smali_classes4/android/view/Display.smali b/smali_classes4/android/view/Display.smali
-index 770af91..e37fc54 100644
+index 770af91..7b5f533 100644
 --- a/smali_classes4/android/view/Display.smali
 +++ b/smali_classes4/android/view/Display.smali
 @@ -471,6 +471,7 @@
@@ -57,7 +57,7 @@ index 770af91..e37fc54 100644
      invoke-virtual {p0}, Landroid/view/Display;->getDisplayId()I
  
      move-result v0
-@@ -617,6 +631,51 @@
+@@ -617,6 +631,53 @@
      return-object p0
  .end method
  
@@ -65,7 +65,7 @@ index 770af91..e37fc54 100644
 +    .locals 2
 +
 +    # Onigiri: RefreshRateConfig only knows the cover's 60 Hz. The inner panel (port 131), and the
-+    # default display while the mirroring daemon runs it at a monitor's rate, show every rate.
++    # default display while it mirrors to a monitor above 60 Hz, show every rate.
 +    iget-object v0, p0, Landroid/view/Display;->mDisplayInfo:Landroid/view/DisplayInfo;
 +
 +    iget-object v0, v0, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
@@ -93,7 +93,9 @@ index 770af91..e37fc54 100644
 +
 +    move-result v0
 +
-+    if-lez v0, :onigiri_filter
++    const/16 v1, 0x3c
++
++    if-le v0, v1, :onigiri_filter
 +
 +    :onigiri_all
 +    const/4 v0, 0x1
