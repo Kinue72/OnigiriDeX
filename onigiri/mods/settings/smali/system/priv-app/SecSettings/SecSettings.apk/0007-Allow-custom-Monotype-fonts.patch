@@ -1,541 +1,330 @@
 From: Onigiri
 Subject: [PATCH] Allow custom Monotype fonts without changing other display utilities
 
-diff --git a/smali_classes4/com/samsung/android/settings/display/SecDisplayUtils.smali b/smali_classes4/com/samsung/android/settings/display/SecDisplayUtils.smali
---- a/smali_classes4/com/samsung/android/settings/display/SecDisplayUtils.smali
-+++ b/smali_classes4/com/samsung/android/settings/display/SecDisplayUtils.smali
-@@ -4340,529 +4340,11 @@
+diff --git a/smali_classes3/com/samsung/android/settings/display/SecDisplayUtils.smali b/smali_classes3/com/samsung/android/settings/display/SecDisplayUtils.smali
+index 27289f1..ea74dde 100644
+--- a/smali_classes3/com/samsung/android/settings/display/SecDisplayUtils.smali
++++ b/smali_classes3/com/samsung/android/settings/display/SecDisplayUtils.smali
+@@ -5827,319 +5827,11 @@
  .end method
  
  .method public static isInvalidFont(Landroid/content/Context;Ljava/lang/String;)Z
--    .locals 16
+-    .locals 9
++    .locals 0
+ 
+-    const-string v0, "Check if it\'s invalid :"
 -
--    move-object/from16 v1, p1
+-    const-string v1, "SecDisplayUtils"
 -
--    new-instance v0, Ljava/lang/StringBuilder;
+-    invoke-static {v0, p1, v1}, Landroidx/fragment/app/Fragment$5$$ExternalSyntheticOutline0;->m$1(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 -
--    const-string v2, "checkFont - "
+-    const/4 v0, 0x1
 -
--    invoke-direct {v0, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+-    if-eqz p0, :cond_d
 -
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-    if-nez p1, :cond_0
 -
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    const-string v2, "SecDisplayUtils"
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->secD(Ljava/lang/String;Ljava/lang/String;)I
--
--    const/4 v3, 0x1
--
--    if-nez p0, :cond_0
--
--    return v3
+-    goto/16 :goto_7
 -
 -    :cond_0
--    invoke-virtual/range {p0 .. p0}, Landroid/content/Context;->getPackageManager()Landroid/content/pm/PackageManager;
+-    invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 -
--    move-result-object v4
+-    move-result v2
 -
--    if-nez v4, :cond_1
+-    const/4 v3, 0x0
+-
+-    if-eqz v2, :cond_1
 -
 -    return v3
 -
 -    :cond_1
--    sget-object v5, Lcom/samsung/android/settings/display/SecDisplayUtils;->APK_SYSTEM_FLIPFONT_NAME_LIST:[Ljava/lang/String;
+-    invoke-virtual {p0}, Landroid/content/Context;->getPackageManager()Landroid/content/pm/PackageManager;
 -
--    array-length v6, v5
+-    move-result-object p0
 -
--    const/4 v8, 0x0
+-    if-nez p0, :cond_2
 -
--    :goto_0
--    const/16 v0, 0x40
--
--    if-ge v8, v6, :cond_a
--
--    aget-object v9, v5, v8
--
--    if-eqz v1, :cond_9
--
--    invoke-virtual {v1, v9}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
--
--    move-result v10
--
--    if-eqz v10, :cond_9
--
--    const-string v10, "android"
--
--    invoke-virtual {v4, v10, v9}, Landroid/content/pm/PackageManager;->checkSignatures(Ljava/lang/String;Ljava/lang/String;)I
--
--    move-result v10
--
--    if-nez v10, :cond_2
--
--    move v10, v3
--
--    goto :goto_1
+-    return v0
 -
 -    :cond_2
--    const/4 v10, 0x0
--
--    :goto_1
--    :try_start_0
--    invoke-virtual/range {p0 .. p0}, Landroid/content/Context;->getPackageManager()Landroid/content/pm/PackageManager;
--
--    move-result-object v11
--
--    invoke-virtual {v11, v9, v0}, Landroid/content/pm/PackageManager;->getPackageInfo(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;
--
--    move-result-object v0
--
--    iget-object v0, v0, Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
--
--    if-eqz v0, :cond_5
--
--    array-length v9, v0
--
--    const/4 v11, 0x0
--
--    const/4 v12, 0x0
--
--    :goto_2
--    if-ge v11, v9, :cond_6
--
--    aget-object v13, v0, v11
--
--    sget-object v14, Lcom/samsung/android/settings/display/SecDisplayUtils;->SIGNATURES:[Landroid/content/pm/Signature;
--
--    array-length v15, v14
--
--    const/4 v3, 0x0
--
--    :goto_3
--    if-ge v3, v15, :cond_4
--
--    aget-object v7, v14, v3
--
--    invoke-virtual {v7, v13}, Landroid/content/pm/Signature;->equals(Ljava/lang/Object;)Z
--
--    move-result v7
--    :try_end_0
--    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_0 .. :try_end_0} :catch_0
--
--    if-eqz v7, :cond_3
--
--    const/4 v12, 0x1
--
--    goto :goto_4
--
--    :cond_3
--    add-int/lit8 v3, v3, 0x1
--
--    goto :goto_3
--
--    :catch_0
--    move-exception v0
--
--    goto :goto_5
--
--    :cond_4
--    :goto_4
--    add-int/lit8 v11, v11, 0x1
--
--    const/4 v3, 0x1
--
--    goto :goto_2
--
--    :goto_5
--    new-instance v3, Ljava/lang/StringBuilder;
--
--    const-string v7, "Can\'t find my package "
--
--    invoke-direct {v3, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v0}, Landroid/content/pm/PackageManager$NameNotFoundException;->getMessage()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    :cond_5
--    const/4 v12, 0x0
--
--    :cond_6
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v3, "apkname : "
--
--    invoke-direct {v0, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    const-string v3, ", isCheckPlatformSignatures : "
--
--    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0, v10}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
--
--    const-string v3, ", isCheckReleaseSignatures : "
--
--    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0, v12}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    if-nez v10, :cond_7
--
--    if-eqz v12, :cond_8
--
--    invoke-static {v4, v1}, Lcom/samsung/android/settings/display/SecDisplayUtils;->isSharedFont(Landroid/content/pm/PackageManager;Ljava/lang/String;)Z
--
--    move-result v0
--
--    if-eqz v0, :cond_7
--
--    goto :goto_7
--
--    :cond_7
--    :goto_6
--    const/4 v1, 0x0
--
--    goto :goto_8
--
--    :cond_8
--    :goto_7
--    invoke-virtual/range {p1 .. p1}, Ljava/lang/String;->isEmpty()Z
--
--    move-result v0
--
--    if-eqz v0, :cond_9
--
--    goto :goto_6
--
--    :goto_8
--    return v1
--
--    :cond_9
--    add-int/lit8 v8, v8, 0x1
--
--    const/4 v3, 0x1
--
--    goto/16 :goto_0
--
--    :cond_a
--    const-string v3, "checkFont - check if valid certificate"
--
--    invoke-static {v2, v3}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    invoke-static {v4, v1}, Lcom/samsung/android/settings/display/SecDisplayUtils;->isSharedFont(Landroid/content/pm/PackageManager;Ljava/lang/String;)Z
--
--    move-result v3
--
--    if-eqz v3, :cond_b
--
--    const/4 v3, 0x1
--
--    return v3
--
--    :cond_b
--    const/4 v3, 0x0
--
--    :try_start_1
--    invoke-virtual {v4, v1, v0}, Landroid/content/pm/PackageManager;->getPackageInfo(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;
--
--    move-result-object v0
--    :try_end_1
--    .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_1
--
--    goto :goto_9
--
--    :catch_1
--    move-object v0, v3
--
--    :goto_9
--    if-eqz v0, :cond_f
--
--    iget-object v0, v0, Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
+-    const/high16 v2, 0x8000000
 -
 -    const/4 v4, 0x0
 -
--    aget-object v5, v0, v4
+-    :try_start_0
+-    invoke-virtual {p0, p1, v2}, Landroid/content/pm/PackageManager;->getPackageInfo(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;
 -
--    invoke-virtual {v5}, Landroid/content/pm/Signature;->toByteArray()[B
+-    move-result-object v2
+-    :try_end_0
+-    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_0 .. :try_end_0} :catch_2
+-
+-    const/16 v5, 0x80
+-
+-    :try_start_1
+-    invoke-virtual {p0, p1, v5}, Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;
+-
+-    move-result-object v5
+-    :try_end_1
+-    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_1 .. :try_end_1} :catch_1
+-
+-    :try_start_2
+-    invoke-virtual {p0, p1}, Landroid/content/pm/PackageManager;->getInstallSourceInfo(Ljava/lang/String;)Landroid/content/pm/InstallSourceInfo;
+-
+-    move-result-object v6
+-    :try_end_2
+-    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_2 .. :try_end_2} :catch_0
+-
+-    :try_start_3
+-    iget-object v4, v2, Landroid/content/pm/PackageInfo;->signingInfo:Landroid/content/pm/SigningInfo;
+-    :try_end_3
+-    .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_3 .. :try_end_3} :catch_3
+-
+-    goto :goto_2
+-
+-    :catch_0
+-    move-object v6, v4
+-
+-    goto :goto_1
+-
+-    :catch_1
+-    move-object v5, v4
+-
+-    :goto_0
+-    move-object v6, v5
+-
+-    goto :goto_1
+-
+-    :catch_2
+-    move-object v2, v4
+-
+-    move-object v5, v2
+-
+-    goto :goto_0
+-
+-    :catch_3
+-    :goto_1
+-    const-string v7, "fontPackageName : "
+-
+-    const-string v8, " was not found."
+-
+-    invoke-static {v7, p1, v8, v1}, Landroidx/compose/ui/text/SaversKt$LocaleSaver$2$$ExternalSyntheticOutline0;->m(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+-
+-    :goto_2
+-    if-eqz v2, :cond_d
+-
+-    if-eqz v5, :cond_d
+-
+-    if-eqz v6, :cond_d
+-
+-    if-nez v4, :cond_3
+-
+-    goto/16 :goto_7
+-
+-    :cond_3
+-    invoke-virtual {v4}, Landroid/content/pm/SigningInfo;->getApkContentsSigners()[Landroid/content/pm/Signature;
+-
+-    move-result-object v2
+-
+-    iget v4, v5, Landroid/content/pm/ApplicationInfo;->flags:I
+-
+-    and-int/2addr v4, v0
+-
+-    if-eqz v4, :cond_4
+-
+-    move v4, v0
+-
+-    goto :goto_3
+-
+-    :cond_4
+-    move v4, v3
+-
+-    :goto_3
+-    if-eqz v4, :cond_7
+-
+-    const-string v5, "android"
+-
+-    invoke-virtual {p0, v5, p1}, Landroid/content/pm/PackageManager;->checkSignatures(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    move-result p0
+-
+-    if-nez p0, :cond_5
+-
+-    move p0, v0
+-
+-    goto :goto_4
+-
+-    :cond_5
+-    move p0, v3
+-
+-    :goto_4
+-    invoke-static {v2}, Ljava/util/Arrays;->stream([Ljava/lang/Object;)Ljava/util/stream/Stream;
 -
 -    move-result-object v5
 -
--    :try_start_2
--    const-string v6, "SHA-256"
+-    new-instance v7, Lcom/samsung/android/settings/display/SecDisplayUtils$$ExternalSyntheticLambda0;
 -
--    invoke-static {v6}, Ljava/security/MessageDigest;->getInstance(Ljava/lang/String;)Ljava/security/MessageDigest;
+-    invoke-direct {v7}, Ljava/lang/Object;-><init>()V
 -
--    move-result-object v6
+-    invoke-interface {v5, v7}, Ljava/util/stream/Stream;->anyMatch(Ljava/util/function/Predicate;)Z
 -
--    aget-object v0, v0, v4
+-    move-result v5
 -
--    invoke-virtual {v0}, Landroid/content/pm/Signature;->toByteArray()[B
+-    if-nez p0, :cond_6
 -
--    move-result-object v0
+-    if-eqz v5, :cond_7
 -
--    invoke-virtual {v6, v0}, Ljava/security/MessageDigest;->update([B)V
+-    :cond_6
+-    const-string p1, "isPlatformSignatureMatched : "
 -
--    invoke-virtual {v6}, Ljava/security/MessageDigest;->digest()[B
+-    const-string v0, ", isReleaseSignatureMatched : "
 -
--    move-result-object v0
+-    invoke-static {p1, p0, v0, v5, v1}, Lcom/android/settings/bluetooth/BluetoothDetailsProfilesController$$ExternalSyntheticOutline0;->m(Ljava/lang/String;ZLjava/lang/String;ZLjava/lang/String;)V
 -
--    invoke-static {v0, v4}, Landroid/util/Base64;->encodeToString([BI)Ljava/lang/String;
+-    return v3
 -
--    move-result-object v0
+-    :cond_7
+-    invoke-virtual {v6}, Landroid/content/pm/InstallSourceInfo;->getInstallingPackageName()Ljava/lang/String;
 -
--    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+-    move-result-object p0
 -
--    move-result-object v0
+-    if-eqz p0, :cond_9
 -
--    const-string v4, "cf80JTE6tM1K+wQqq8r4Js7yneGrnaKmuJl1biThDSA="
+-    const-string v5, "com.sec.android.app.samsungapps"
 -
--    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-    invoke-virtual {p0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 -
--    move-result v0
+-    move-result v5
 -
--    if-eqz v0, :cond_c
+-    if-nez v5, :cond_8
 -
--    const-string v0, "**Signature is correct**"
+-    const-string v5, "com.android.vending"
 -
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->v(Ljava/lang/String;Ljava/lang/String;)I
+-    invoke-virtual {p0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 -
--    const/4 v1, 0x0
+-    move-result v5
 -
--    return v1
+-    if-nez v5, :cond_8
 -
--    :catch_2
--    move-exception v0
+-    const-string v5, "com.skt.skaf.A000Z00040"
 -
--    goto :goto_a
+-    invoke-virtual {p0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-
+-    move-result v5
+-
+-    if-nez v5, :cond_8
+-
+-    const-string v5, "com.kt.olleh.storefront"
+-
+-    invoke-virtual {p0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-
+-    move-result v5
+-
+-    if-nez v5, :cond_8
+-
+-    const-string v5, "com.lguplus.appstore"
+-
+-    invoke-virtual {p0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-
+-    move-result p0
+-
+-    if-eqz p0, :cond_9
+-
+-    :cond_8
+-    move p0, v0
+-
+-    goto :goto_5
+-
+-    :cond_9
+-    move p0, v3
+-
+-    :goto_5
+-    if-nez v4, :cond_a
+-
+-    if-nez p0, :cond_a
+-
+-    const-string p0, "This FlipFonts was installed abnormal way."
+-
+-    invoke-static {v1, p0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    return v0
+-
+-    :cond_a
+-    :try_start_4
+-    const-string p0, "SHA-256"
+-
+-    invoke-static {p0}, Ljava/security/MessageDigest;->getInstance(Ljava/lang/String;)Ljava/security/MessageDigest;
+-
+-    move-result-object p0
+-
+-    aget-object v2, v2, v3
+-
+-    invoke-virtual {v2}, Landroid/content/pm/Signature;->toByteArray()[B
+-
+-    move-result-object v2
+-
+-    invoke-virtual {p0, v2}, Ljava/security/MessageDigest;->update([B)V
+-
+-    invoke-virtual {p0}, Ljava/security/MessageDigest;->digest()[B
+-
+-    move-result-object p0
+-
+-    invoke-static {p0, v3}, Landroid/util/Base64;->encodeToString([BI)Ljava/lang/String;
+-
+-    move-result-object p0
+-
+-    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
+-
+-    move-result-object p0
+-
+-    const-string v2, "uaQt1fxOBUiJrkEnpidM7GTnXEFzPUL1mR5wGfnqXK8="
+-
+-    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-
+-    move-result v2
+-
+-    if-nez v2, :cond_c
+-
+-    const-string v2, "cf80JTE6tM1K+wQqq8r4Js7yneGrnaKmuJl1biThDSA="
+-
+-    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+-
+-    move-result p0
+-
+-    if-eqz p0, :cond_b
+-
+-    goto :goto_6
+-
+-    :cond_b
+-    const-string p0, "**Signature is incorrect**"
+-
+-    invoke-static {v1, p0}, Landroid/util/Log;->v(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    return v0
 -
 -    :cond_c
--    const-string v0, "**Signature is incorrect**"
+-    :goto_6
+-    const-string p0, "**Signature is correct**"
 -
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->v(Ljava/lang/String;Ljava/lang/String;)I
--    :try_end_2
--    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_2
--
--    const/4 v1, 0x1
--
--    return v1
--
--    :goto_a
--    invoke-virtual {v0}, Ljava/lang/Exception;->printStackTrace()V
--
--    new-instance v4, Ljava/io/ByteArrayInputStream;
--
--    invoke-direct {v4, v5}, Ljava/io/ByteArrayInputStream;-><init>([B)V
--
--    :try_start_3
--    const-string v0, "X509"
--
--    invoke-static {v0}, Ljava/security/cert/CertificateFactory;->getInstance(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;
--
--    move-result-object v0
--    :try_end_3
--    .catch Ljava/security/cert/CertificateException; {:try_start_3 .. :try_end_3} :catch_3
--
--    goto :goto_b
--
--    :catch_3
--    move-exception v0
--
--    invoke-virtual {v0}, Ljava/security/cert/CertificateException;->printStackTrace()V
--
--    move-object v0, v3
--
--    :goto_b
--    if-eqz v0, :cond_d
--
--    :try_start_4
--    invoke-virtual {v0, v4}, Ljava/security/cert/CertificateFactory;->generateCertificate(Ljava/io/InputStream;)Ljava/security/cert/Certificate;
--
--    move-result-object v0
--
--    check-cast v0, Ljava/security/cert/X509Certificate;
+-    invoke-static {v1, p0}, Landroid/util/Log;->v(Ljava/lang/String;Ljava/lang/String;)I
 -    :try_end_4
--    .catch Ljava/security/cert/CertificateException; {:try_start_4 .. :try_end_4} :catch_4
--    .catch Ljava/lang/NullPointerException; {:try_start_4 .. :try_end_4} :catch_4
+-    .catch Ljava/security/NoSuchAlgorithmException; {:try_start_4 .. :try_end_4} :catch_4
 -
--    move-object v3, v0
--
--    goto :goto_c
+-    return v3
 -
 -    :catch_4
--    move-exception v0
+-    const-string p0, "Cannot get a APK Signature data for fontPackageName : "
 -
--    invoke-virtual {v0}, Ljava/lang/Exception;->printStackTrace()V
+-    invoke-virtual {p0, p1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
 -
--    :cond_d
--    :goto_c
--    new-instance v0, Ljava/lang/StringBuilder;
+-    move-result-object p0
 -
--    const-string v4, "APK name: "
--
--    invoke-direct {v0, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    if-eqz v3, :cond_e
--
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v1, "Certificate for: "
--
--    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getSubjectDN()Ljava/security/Principal;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v1, "Certificate issued by: "
--
--    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getIssuerDN()Ljava/security/Principal;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v1, "The certificate is valid from "
--
--    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getNotBefore()Ljava/util/Date;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
--
--    const-string v1, " to "
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getNotAfter()Ljava/util/Date;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v1, "Certificate SN# "
--
--    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getSerialNumber()Ljava/math/BigInteger;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    new-instance v0, Ljava/lang/StringBuilder;
--
--    const-string v1, "Generated with "
--
--    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getSigAlgName()Ljava/lang/String;
--
--    move-result-object v1
--
--    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
--
--    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    :cond_e
--    if-eqz v3, :cond_f
--
--    invoke-virtual {v3}, Ljava/security/cert/X509Certificate;->getIssuerDN()Ljava/security/Principal;
--
--    move-result-object v0
--
--    invoke-interface {v0}, Ljava/security/Principal;->toString()Ljava/lang/String;
--
--    move-result-object v0
--
--    const-string v1, "CN=Ed Platz, OU=Display Imaging, O=Monotype Imanging Inc., L=Woburn, ST=MA, C=US"
--
--    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
--
--    move-result v0
--
--    if-eqz v0, :cond_f
--
--    const-string v0, "**Certificate data is correct**"
--
--    invoke-static {v2, v0}, Landroid/util/secutil/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
--
--    const/4 v1, 0x0
--
--    return v1
--
--    :cond_f
--    const/4 v1, 0x1
--
--    return v1
-+    .locals 0
-+
+-    invoke-static {v1, p0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 +    const/4 p0, 0x0
-+
+ 
+-    :cond_d
+-    :goto_7
+-    return v0
 +    return p0
  .end method
  
- .method public static isScreenSaverEnabled(Landroid/content/Context;)Z
+ .method public static isMultiWindowMode(Landroid/content/Context;)Z
