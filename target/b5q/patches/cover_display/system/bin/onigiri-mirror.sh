@@ -1,4 +1,12 @@
 #!/system/bin/sh
+# What the phone does while a wired monitor runs, polled every 2 s; started by onigiri-mirror.rc.
+# - Pace: with the matching high refresh switch on, the monitor becomes SurfaceFlinger's
+#   pacesetter (AIDL call 84, undone by 85), so mirroring and DeX follow its rate while the cover
+#   stays at 60 Hz. The confirmed rate is published for the apps that ask (framework.jar 0004).
+# - Fit: while the monitor mirrors the phone, display 0 takes the monitor's shape at 240 dpi, so
+#   the mirror fills it. "Fit mirroring to monitor" (on by default) turns that off.
+# - Zone apps: opened once each time DeX starts.
+# - Power saving, which holds every screen to 60 Hz, stays off while the phone charges.
 
 DP=/sys/class/drm/card0-DP-1/status
 DPI=240
@@ -16,6 +24,8 @@ UNPLUGGED=3  # polls without charging before that: USB mode changes drop the cha
 
 log() { /system/bin/log -t onigiri-mirror "$*"; }
 
+# "<display id> <Hz> dex <desktop id>" or "<display id> <Hz> <WxH>" for the monitor, "hold" while
+# it sleeps, nothing without one.
 monitor() {
     read status 2>/dev/null < "$DP"
     [ "$status" = connected ] || return
@@ -47,6 +57,12 @@ leader() {
     dumpsys SurfaceFlinger --scheduler | sed -n 's/^ *pacesetterDisplayId=\([0-9]*\).*/\1/p' | head -n 1
 }
 
+# Whether no display is forced to lead.
+unforced() {
+    dumpsys SurfaceFlinger --scheduler | grep -q 'forcedPacesetterDisplayId=nullopt'
+}
+
+# Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX), else undo it.
 pace() {
     rate=0
     want=
@@ -70,7 +86,9 @@ pace() {
             case $2 in *.[5-9]*) rate=$((rate + 1)) ;; esac
         fi
     elif [ -n "$paced" ]; then
-        service call SurfaceFlingerAIDL 85 >/dev/null && paced=
+        # `service` succeeds even when the call fails: ask, and try again next poll if it did.
+        service call SurfaceFlingerAIDL 85 >/dev/null
+        unforced && paced=
     fi
     if [ "$published" != "$rate" ]; then
         setprop "$RATE" "$rate" && cmd display onigiri-mirror-changed && published=$rate
@@ -207,10 +225,11 @@ while :; do
     snapshot=$(monitor)
     [ "$snapshot" = hold ] && { pace; sleep 2; continue; }
     now=${snapshot#* * }
-    if [ "$snapshot" = "$seen" ]; then
+    # The same monitor and desktop at another rate is not a new one.
+    if [ "${snapshot%% *} $now" = "$seen" ]; then
         count=$((count + 1))
     else
-        seen=$snapshot
+        seen="${snapshot%% *} $now"
         count=0
     fi
     if [ "$count" -ge 2 ]; then

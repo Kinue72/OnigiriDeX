@@ -15,12 +15,12 @@ display='  mBaseDisplayInfo=DisplayInfo{"LG", displayId 7, displayGroupId 0, rea
 dumpsys() {
     case "$*" in
         display) echo "$display" ;;
-        "SurfaceFlinger --scheduler") echo "  pacesetterDisplayId=$current" ;;
+        "SurfaceFlinger --scheduler") echo "  pacesetterDisplayId=$current"; echo "  forcedPacesetterDisplayId=$forced" ;;
     esac
 }
 service() {
     echo "$*" >>calls
-    [ "$deny" = yes ] || current=$5
+    [ "$deny" = yes ] || { current=$5; forced=${5:-nullopt}; }
 }
 getprop() {
     case $1 in
@@ -63,10 +63,13 @@ pace $(monitor)
 pace $(monitor)
 current=132
 pace $(monitor)
+deny=yes
+pace
+deny=no
 pace
 pace
 cat calls
-'''), [FORCE, 'sys.onigiri.mirror_rate 165', CHANGE, FORCE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE])
+'''), [FORCE, 'sys.onigiri.mirror_rate 165', CHANGE, FORCE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE, RESET])
 
     def test_dex_has_its_own_switch_and_no_display_zero_override(self):
         self.assertEqual(self.run_shell('''
