@@ -2,28 +2,43 @@ From: Onigiri
 Subject: [PATCH] Allow the optional app target SDK bypass
 
 diff --git a/smali_classes2/com/android/server/pm/InstallPackageHelper.smali b/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
+index 6c40e7c..8c10109 100644
 --- a/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
 +++ b/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
-@@ -17150,6 +17150,22 @@
-     const/4 v2, 0x1
+@@ -16343,6 +16343,12 @@
+     goto :goto_12
  
-     :cond_14
-+    if-nez v2, :cond_16
+     :cond_18
++    invoke-virtual {v1}, Lcom/android/server/pm/InstallPackageHelper;->isLowTargetSdkAllowed()Z
 +
-+    iget-object v14, v1, Lcom/android/server/pm/InstallPackageHelper;->mContext:Landroid/content/Context;
++    move-result v0
 +
-+    invoke-virtual {v14}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++    if-nez v0, :goto_12
 +
-+    move-result-object v14
-+
-+    const-string v2, "onigiri_allow_sdkbypass"
-+
-+    const/4 v5, 0x0
-+
-+    invoke-static {v14, v2, v5}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
-+
-+    move-result v2
-+
-     if-nez v2, :cond_16
+     const-string/jumbo v0, "PackageManager"
  
-     invoke-interface {v13}, Lcom/android/internal/pm/parsing/pkg/ParsedPackage;->getTargetSdkVersion()I
+     new-instance v1, Ljava/lang/StringBuilder;
+@@ -25026,3 +25032,23 @@
+ 
+     throw v0
+ .end method
++
++.method public final isLowTargetSdkAllowed()Z
++    .locals 2
++
++    iget-object v0, p0, Lcom/android/server/pm/InstallPackageHelper;->mContext:Landroid/content/Context;
++
++    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++
++    move-result-object v0
++
++    const-string v1, "onigiri_allow_sdkbypass"
++
++    const/4 p0, 0x0
++
++    invoke-static {v0, v1, p0}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
++
++    move-result v0
++
++    return v0
++.end method
