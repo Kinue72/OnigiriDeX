@@ -47,6 +47,12 @@ bin/install-recovery.sh
 etc/init/vendor_flash_recovery.rc
 "
 
+# Battery heatmap service: needs a sec_auth battery driver the Flip5 kernel does not have
+SYSTEM_DEBLOAT+="
+system/bin/heatmap
+system/etc/init/init.sec-heatmap.rc
+"
+
 # Background app installers
 # - OMCAgent5: downloads the CSC app lists (restore_<CSC>.json, appres.json and
 #   server-pushed ones) after setup; One UI Home shows them as gray icons while offline
@@ -75,7 +81,8 @@ priv-app/SearchSelector
 SYSTEM_DEBLOAT+="
 system/app/AutomationTest_FB
 system/app/DRParser
-system/app/DictDiotekForSec
+system/app/DeviceKeystring
+system/app/FacAtFunction
 system/app/FactoryAirCommandManager
 system/app/FactoryCameraFB
 system/app/FBAppManager_NS
@@ -106,8 +113,10 @@ system/etc/permissions/privapp-permissions-com.sec.bcservice.xml
 system/etc/permissions/privapp-permissions-com.sec.epdgtestapp.xml
 system/etc/permissions/privapp-permissions-com.sec.facatfunction.xml
 system/etc/permissions/privapp-permissions-com.sem.factoryapp.xml
-system/etc/permissions/privapp-permissions-de.axelspringer.yana.zeropage.xml
 system/etc/permissions/privapp-permissions-meta.xml
+system/etc/permissions/signature-permissions-com.samsung.android.samsungpass.xml
+system/etc/permissions/signature-permissions-com.samsung.android.samsungpassautofill.xml
+system/etc/permissions/signature-permissions-com.samsung.android.spayfw.xml
 system/etc/sysconfig/digitalkey.xml
 system/etc/sysconfig/meta-hiddenapi-package-allowlist.xml
 system/etc/sysconfig/preinstalled-packages-com.samsung.android.dkey.xml
@@ -120,12 +129,10 @@ system/preload
 system/priv-app/AuthFramework
 system/priv-app/BCService
 system/priv-app/CIDManager
-system/priv-app/DeviceKeystring
-system/priv-app/DiagMonAgent91
+system/priv-app/DiagMonAgent97
 system/priv-app/DigitalKey
 system/priv-app/FBInstaller_NS
 system/priv-app/FBServices
-system/priv-app/FacAtFunction
 system/priv-app/FactoryTestProvider
 system/priv-app/GameHome
 system/priv-app/ModemServiceMode
@@ -135,5 +142,4 @@ system/priv-app/SEMFactoryApp
 system/priv-app/SamsungCarKeyFw
 system/priv-app/SamsungPass
 system/priv-app/SmartEpdgTestApp
-system/priv-app/Upday
 "
