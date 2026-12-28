@@ -14,10 +14,10 @@ RelativeLayout/ConstraintLayout roots and overflows vertically, measure the
 child unconstrained and scroll it via FrameLayout's own mScrollY without
 changing the view hierarchy (see OnigiriCoverScroll).
 
-diff --git a/smali_classes4/android/widget/FrameLayout.smali b/smali_classes4/android/widget/FrameLayout.smali
-index 877661c..f68bd35 100644
---- a/smali_classes4/android/widget/FrameLayout.smali
-+++ b/smali_classes4/android/widget/FrameLayout.smali
+diff --git a/smali_classes5/android/widget/FrameLayout.smali b/smali_classes5/android/widget/FrameLayout.smali
+index 7883ec6..dc4c96b 100644
+--- a/smali_classes5/android/widget/FrameLayout.smali
++++ b/smali_classes5/android/widget/FrameLayout.smali
 @@ -21,6 +21,8 @@
  
  
@@ -27,25 +27,25 @@ index 877661c..f68bd35 100644
  .field private greylist mForegroundPaddingBottom:I
      .annotation runtime Landroid/view/ViewDebug$ExportedProperty;
          category = "padding"
-@@ -722,6 +724,25 @@
+@@ -669,6 +671,25 @@
  
-     invoke-virtual/range {v0 .. v5}, Landroid/widget/FrameLayout;->layoutChildren(IIIIZ)V
+     invoke-virtual/range {p0 .. p5}, Landroid/widget/FrameLayout;->layoutChildren(IIIIZ)V
  
 +    # Onigiri: keep overflowing cover content aligned, initialize scrollbars from the
 +    # window theme (android.R.id.content inflates without android:scrollbars), and hint once.
-+    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++    iget-object p1, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
 +
-+    if-eqz v0, :onigiri_layout_done
++    if-eqz p1, :onigiri_layout_done
 +
-+    invoke-virtual {v0, p0}, Landroid/widget/OnigiriCoverScroll;->afterLayout(Landroid/widget/FrameLayout;)Z
++    invoke-virtual {p1, p0}, Landroid/widget/OnigiriCoverScroll;->afterLayout(Landroid/widget/FrameLayout;)Z
 +
-+    move-result v0
++    move-result p1
 +
-+    if-eqz v0, :onigiri_layout_done
++    if-eqz p1, :onigiri_layout_done
 +
-+    const/4 v0, 0x0
++    const/4 p1, 0x0
 +
-+    invoke-virtual {p0, v0}, Landroid/widget/FrameLayout;->initializeScrollbars(Landroid/content/res/TypedArray;)V
++    invoke-virtual {p0, p1}, Landroid/widget/FrameLayout;->initializeScrollbars(Landroid/content/res/TypedArray;)V
 +
 +    invoke-virtual {p0}, Landroid/widget/FrameLayout;->awakenScrollBars()Z
 +
@@ -53,28 +53,31 @@ index 877661c..f68bd35 100644
      return-void
  .end method
  
-@@ -1193,6 +1214,15 @@
-     goto/16 :goto_6
+@@ -1082,6 +1103,15 @@
+     goto/16 :goto_5
  
-     :cond_b
+     :cond_a
 +    # Onigiri: let overflowing non-scrollable content scroll on the near-square cover.
-+    iget-object v0, v6, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++    iget-object v1, v0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
 +
-+    invoke-static {v6, v0, v7, v8}, Landroid/widget/OnigiriCoverScroll;->afterMeasure(Landroid/widget/FrameLayout;Landroid/widget/OnigiriCoverScroll;II)Landroid/widget/OnigiriCoverScroll;
++    invoke-static {v0, v1, v2, v4}, Landroid/widget/OnigiriCoverScroll;->afterMeasure(Landroid/widget/FrameLayout;Landroid/widget/OnigiriCoverScroll;II)Landroid/widget/OnigiriCoverScroll;
 +
-+    move-result-object v0
++    move-result-object v1
 +
-+    iput-object v0, v6, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
++    iput-object v1, v0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
 +
      return-void
  .end method
  
-@@ -1325,7 +1355,264 @@
- .method public whitelist shouldDelayChildPressedState()Z
-     .locals 1
+@@ -1212,9 +1242,266 @@
+ .end method
  
-+    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
+ .method public whitelist shouldDelayChildPressedState()Z
+-    .locals 0
++    .locals 1
 +
++    iget-object v0, p0, Landroid/widget/FrameLayout;->mOnigiriCoverScroll:Landroid/widget/OnigiriCoverScroll;
+ 
 +    if-eqz v0, :onigiri_no_delay
 +
 +    invoke-virtual {v0}, Landroid/widget/OnigiriCoverScroll;->isActive()Z
@@ -88,9 +91,9 @@ index 877661c..f68bd35 100644
 +    return v0
 +
 +    :onigiri_no_delay
-     const/4 v0, 0x0
+     const/4 p0, 0x0
  
-     return v0
+     return p0
  .end method
 +
 +.method public whitelist canScrollVertically(I)Z
