@@ -45,7 +45,7 @@ python3 scripts/extract_adaptive_display.py firmware/s24.zip
 onigiri build_kernel && onigiri make_rom && onigiri build_odin
 ```
 
-For `SM-F731N` or `SM-F7310`, import its firmware and run `source ./buildenv.sh <model>` **before** `onigiri extract_fw` (so its OTA tools are extracted), then `onigiri build_odin`.
+For `SM-F731N` or `SM-F7310`, import both of its ZIPs the same way (`<model>` and `<model>-system`, versions in `onigiri/configs/firmware.json`) and run `source ./buildenv.sh <model>` **before** `onigiri extract_fw` (so its OTA tools are extracted), then `onigiri build_odin`.
 
 - **Trying an APK or JAR without flashing**: on a rooted phone already running Onigiri, `onigiri live_push /system/framework/services.jar` mounts the one `make_rom` just built over the installed one, restarts Android and returns when it is back (`<path>=<file>` takes another file). `onigiri live_push --undo` or a reboot restores the ROM's own.
 - **Signing keys**: Back up `security/onigiri_{platform,ota}.{pk8,x509.pem}` and reuse the same keys for updates (losing the OTA key requires reflashing recovery with Odin). Upload as a flat archive to CI:
