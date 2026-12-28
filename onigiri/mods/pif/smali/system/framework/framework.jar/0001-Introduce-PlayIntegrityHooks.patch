@@ -1,57 +1,155 @@
-From 6898acad7347f3cb381688173a75bfeefe2b9c11 Mon Sep 17 00:00:00 2001
 From: Salvo Giangreco <giangrecosalvo9@gmail.com>
-Date: Fri, 13 Sep 2024 11:04:24 +0200
 Subject: [PATCH] Introduce PlayIntegrityHooks
 
----
- smali/android/app/Instrumentation.smali       |    4 +
- .../keystore2/AndroidKeyStoreSpi.smali        |    2 +
- ...grityHooks$$ExternalSyntheticLambda0.smali |   30 +
- .../foss/onigiri/PlayIntegrityHooks$1.smali |   79 ++
- .../foss/onigiri/PlayIntegrityHooks.smali   | 1049 +++++++++++++++++
- 5 files changed, 1164 insertions(+)
- create mode 100644 smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$$ExternalSyntheticLambda0.smali
- create mode 100644 smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$1.smali
- create mode 100644 smali_classes6/moe/foss/onigiri/PlayIntegrityHooks.smali
+Android 17 no longer lets apps that target it write static final fields through reflection, so the
+Build fields our hooks (this one, SamsungPropsHooks and GamesPropsUtils) spoof are not final here.
 
 diff --git a/smali/android/app/Instrumentation.smali b/smali/android/app/Instrumentation.smali
-index 86460ff3..a0f4bf02 100644
+index 9b92c99..356c3c6 100644
 --- a/smali/android/app/Instrumentation.smali
 +++ b/smali/android/app/Instrumentation.smali
-@@ -632,6 +632,8 @@
+@@ -779,6 +779,8 @@
  
-     invoke-virtual {v0, p1}, Landroid/app/Application;->attach(Landroid/content/Context;)V
+     invoke-virtual {p0, p1}, Landroid/app/Application;->attach(Landroid/content/Context;)V
  
 +    invoke-static {p1}, Lmoe/foss/onigiri/PlayIntegrityHooks;->setProps(Landroid/content/Context;)V
 +
-     return-object v0
+     return-object p0
  .end method
  
-@@ -3842,6 +3844,8 @@
+@@ -4245,6 +4247,8 @@
  
-     invoke-virtual {v0, p3}, Landroid/app/Application;->attach(Landroid/content/Context;)V
+     invoke-virtual {p0, p3}, Landroid/app/Application;->attach(Landroid/content/Context;)V
  
 +    invoke-static {p3}, Lmoe/foss/onigiri/PlayIntegrityHooks;->setProps(Landroid/content/Context;)V
 +
-     return-object v0
+     return-object p0
  .end method
  
-diff --git a/smali_classes3/android/security/keystore2/AndroidKeyStoreSpi.smali b/smali_classes3/android/security/keystore2/AndroidKeyStoreSpi.smali
-index f8640991..502e7662 100644
---- a/smali_classes3/android/security/keystore2/AndroidKeyStoreSpi.smali
-+++ b/smali_classes3/android/security/keystore2/AndroidKeyStoreSpi.smali
-@@ -3877,6 +3877,8 @@
+diff --git a/smali_classes2/android/security/keystore2/AndroidKeyStoreSpi.smali b/smali_classes2/android/security/keystore2/AndroidKeyStoreSpi.smali
+index 02b0dea..534b349 100644
+--- a/smali_classes2/android/security/keystore2/AndroidKeyStoreSpi.smali
++++ b/smali_classes2/android/security/keystore2/AndroidKeyStoreSpi.smali
+@@ -3266,6 +3266,8 @@
  .method public whitelist test-api engineGetCertificateChain(Ljava/lang/String;)[Ljava/security/cert/Certificate;
-     .locals 9
+     .locals 4
  
 +    invoke-static {}, Lmoe/foss/onigiri/PlayIntegrityHooks;->onEngineGetCertificateChain()V
 +
      invoke-direct {p0, p1}, Landroid/security/keystore2/AndroidKeyStoreSpi;->getKeyMetadata(Ljava/lang/String;)Landroid/system/keystore2/KeyEntryResponse;
  
-     move-result-object v0
+     move-result-object p0
+diff --git a/smali_classes3/android/os/Build$VERSION.smali b/smali_classes3/android/os/Build$VERSION.smali
+index 4615d06..e86ed42 100644
+--- a/smali_classes3/android/os/Build$VERSION.smali
++++ b/smali_classes3/android/os/Build$VERSION.smali
+@@ -23,13 +23,13 @@
+ 
+ .field public static final whitelist CODENAME:Ljava/lang/String;
+ 
+-.field public static final blacklist DEVICE_INITIAL_SDK_INT:I
++.field public static blacklist DEVICE_INITIAL_SDK_INT:I
+     .annotation runtime Landroid/annotation/SystemApi;
+         client = .enum Landroid/annotation/SystemApi$Client;->MODULE_LIBRARIES:Landroid/annotation/SystemApi$Client;
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist INCREMENTAL:Ljava/lang/String;
++.field public static whitelist INCREMENTAL:Ljava/lang/String;
+ 
+ .field public static final whitelist KNOWN_CODENAMES:Ljava/util/Set;
+     .annotation runtime Landroid/annotation/SystemApi;
+@@ -55,7 +55,7 @@
+ 
+ .field public static final whitelist PREVIEW_SDK_INT:I
+ 
+-.field public static final whitelist RELEASE:Ljava/lang/String;
++.field public static whitelist RELEASE:Ljava/lang/String;
+ 
+ .field public static final whitelist RELEASE_OR_CODENAME:Ljava/lang/String;
+ 
+@@ -76,7 +76,7 @@
+ 
+ .field public static final blacklist SECURITY_INDEX:Ljava/lang/String;
+ 
+-.field public static final whitelist SECURITY_PATCH:Ljava/lang/String;
++.field public static whitelist SECURITY_PATCH:Ljava/lang/String;
+ 
+ .field public static final whitelist SEM_FIRST_SDK_INT:I
+ 
+diff --git a/smali_classes3/android/os/Build.smali b/smali_classes3/android/os/Build.smali
+index 2afbd13..04532a0 100644
+--- a/smali_classes3/android/os/Build.smali
++++ b/smali_classes3/android/os/Build.smali
+@@ -29,7 +29,7 @@
+ 
+ .field public static final whitelist BOOTLOADER:Ljava/lang/String;
+ 
+-.field public static final whitelist BRAND:Ljava/lang/String;
++.field public static whitelist BRAND:Ljava/lang/String;
+ 
+ .field public static final blacklist BRAND_FOR_ATTESTATION:Ljava/lang/String;
+ 
+@@ -43,13 +43,13 @@
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist DEVICE:Ljava/lang/String;
++.field public static whitelist DEVICE:Ljava/lang/String;
+ 
+ .field public static final blacklist DEVICE_FOR_ATTESTATION:Ljava/lang/String;
+ 
+ .field public static final whitelist DISPLAY:Ljava/lang/String;
+ 
+-.field public static final whitelist FINGERPRINT:Ljava/lang/String;
++.field public static whitelist FINGERPRINT:Ljava/lang/String;
+ 
+ .field public static final whitelist HARDWARE:Ljava/lang/String;
+ 
+@@ -57,7 +57,7 @@
+ 
+ .field public static final blacklist HW_TIMEOUT_MULTIPLIER:I
+ 
+-.field public static final whitelist ID:Ljava/lang/String;
++.field public static whitelist ID:Ljava/lang/String;
+ 
+ .field public static final blacklist IS_ARC:Z
+ 
+@@ -71,11 +71,11 @@
+ 
+ .field public static final greylist-max-o IS_USERDEBUG:Z
+ 
+-.field public static final whitelist MANUFACTURER:Ljava/lang/String;
++.field public static whitelist MANUFACTURER:Ljava/lang/String;
+ 
+ .field public static final blacklist MANUFACTURER_FOR_ATTESTATION:Ljava/lang/String;
+ 
+-.field public static final whitelist MODEL:Ljava/lang/String;
++.field public static whitelist MODEL:Ljava/lang/String;
+ 
+ .field public static final blacklist MODEL_FOR_ATTESTATION:Ljava/lang/String;
+ 
+@@ -86,7 +86,7 @@
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist PRODUCT:Ljava/lang/String;
++.field public static whitelist PRODUCT:Ljava/lang/String;
+ 
+ .field public static final blacklist PRODUCT_FOR_ATTESTATION:Ljava/lang/String;
+ 
+@@ -120,7 +120,7 @@
+ 
+ .field public static final whitelist TAGS:Ljava/lang/String;
+ 
+-.field public static final whitelist TIME:J
++.field public static whitelist TIME:J
+ 
+ .field public static final whitelist TYPE:Ljava/lang/String;
+ 
 diff --git a/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$$ExternalSyntheticLambda0.smali b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$$ExternalSyntheticLambda0.smali
 new file mode 100644
-index 00000000..807bf498
+index 0000000..a5e816c
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$$ExternalSyntheticLambda0.smali
 @@ -0,0 +1,30 @@
@@ -87,7 +185,7 @@ index 00000000..807bf498
 +.end method
 diff --git a/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$1.smali b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$1.smali
 new file mode 100644
-index 00000000..fe159605
+index 0000000..13152e4
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks$1.smali
 @@ -0,0 +1,79 @@
@@ -172,7 +270,7 @@ index 00000000..fe159605
 +.end method
 diff --git a/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks.smali b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks.smali
 new file mode 100644
-index 00000000..0d5593e1
+index 0000000..1f5042b
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/PlayIntegrityHooks.smali
 @@ -0,0 +1,1053 @@
@@ -1229,6 +1327,3 @@ index 00000000..0d5593e1
 +    :cond_b
 +    return-void
 +.end method
--- 
-2.49.0
-
