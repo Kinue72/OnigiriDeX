@@ -256,8 +256,14 @@ public final class OnigiriZoneController implements Consumer<Task> {
         Rect frame = new Rect();
         display.getStableRect(frame);
         int gap = OnigiriZones.space();
-        if (from.span(frame, gap, bounds) != null) {
-            return;
+        // A window put in a zone lands exactly on its lines; a border drag seldom does, however short.
+        int[] span = from.span(frame, gap, bounds);
+        if (span != null) {
+            Rect zone = new Rect();
+            from.rect(frame, span[0], span[1], span[2], span[3], gap, zone);
+            if (zone.equals(bounds)) {
+                return;
+            }
         }
         OnigiriZones to = OnigiriZones.named(from.name);
         int min = OnigiriZones.minSize(task.getConfiguration().densityDpi);
