@@ -4,6 +4,7 @@ import android.graphics.Rect;
 
 public class LaunchParamsController {
     public static class LaunchParams {
+        public boolean mBoundsSet;
         public Rect mBounds;
         public TaskDisplayArea mPreferredTaskDisplayArea;
         public int mWindowingMode;

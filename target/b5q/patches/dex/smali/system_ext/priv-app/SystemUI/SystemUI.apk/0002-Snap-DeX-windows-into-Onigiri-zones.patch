@@ -1,83 +1,56 @@
 From: Onigiri
 Subject: [PATCH] Snap DeX windows into Onigiri zones
 
-diff --git a/smali_classes3/com/android/wm/shell/freeform/DexSnappingGuide.smali b/smali_classes3/com/android/wm/shell/freeform/DexSnappingGuide.smali
-index 9840f40..bb9ed32 100644
---- a/smali_classes3/com/android/wm/shell/freeform/DexSnappingGuide.smali
-+++ b/smali_classes3/com/android/wm/shell/freeform/DexSnappingGuide.smali
-@@ -262,6 +262,18 @@
- .method public final show(FFLandroid/app/TaskInfo;II)I
-     .locals 9
+diff --git a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
+index f005751..e2ec0ee 100644
+--- a/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
++++ b/smali_classes4/com/android/wm/shell/desktopmode/DesktopTasksController.smali
+@@ -17012,6 +17012,12 @@
  
-+    # Onigiri zones: Shift held snaps into the zone under the pointer.
-+    invoke-static {p0, p1, p2, p3, p5}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->show(Lcom/android/wm/shell/freeform/DexSnappingGuide;FFLandroid/app/TaskInfo;I)I
+     move-result-object v8
+ 
++    invoke-static {v12, v4}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->finish(ILandroid/graphics/Rect;)Z
++    move-result v9
++    if-eqz v9, :stock_end
++    sget-object v8, Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;->NO_INDICATOR:Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;
 +
-+    move-result v0
++    :stock_end
+     invoke-virtual {v11, v12, v8}, Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator;->updateIndicatorWithType(ILcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;)V
+ 
+     iget-object v9, v0, Lcom/android/wm/shell/desktopmode/DesktopTasksController;->dragHintToFullscreenManager:Lcom/android/wm/shell/common/DragHintToFullscreenManager;
+@@ -17923,6 +17929,13 @@
+ 
+     move-result-object v4
+ 
++    iget-object v5, v0, Lcom/android/wm/shell/desktopmode/DesktopTasksController;->displayController:Lcom/android/wm/shell/common/DisplayController;
++    invoke-static {v5, v3, v8, v9}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->move(Lcom/android/wm/shell/common/DisplayController;IFF)Z
++    move-result v5
++    if-eqz v5, :stock_move
++    sget-object v4, Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;->NO_INDICATOR:Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator$IndicatorType;
 +
-+    if-ltz v0, :onigiri_edges
++    :stock_move
+     invoke-virtual {v4}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+ 
+     sget-object v5, Lcom/android/wm/shell/desktopmode/DesktopTasksController$WhenMappings;->$EnumSwitchMapping$4:[I
+@@ -18803,6 +18816,8 @@
+ .method public final releaseVisualIndicator()V
+     .locals 4
+ 
++    invoke-static {}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->clear()V
 +
-+    iput v0, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mLastSnapType:I
-+
-+    return v0
-+
-+    :onigiri_edges
-     iget-object v0, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mVisibleFrame:Landroid/graphics/Rect;
+     iget-object v0, p0, Lcom/android/wm/shell/desktopmode/DesktopTasksController;->visualIndicator:Lcom/android/wm/shell/desktopmode/DesktopModeVisualIndicator;
  
-     const/4 v1, 0x0
-@@ -503,11 +515,9 @@
- 
-     iget-object p3, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mSnappingOtherBounds:Landroid/graphics/Rect;
- 
--    invoke-static {v7, p5, p1, p2, p3}, Lcom/android/wm/shell/freeform/DexSnappingGuide;->calculateGuideSize(IILandroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Rect;)V
-+    invoke-static {p0, v7, p5}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->guide(Lcom/android/wm/shell/freeform/DexSnappingGuide;II)I
- 
--    iget-object p1, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mSnappingBounds:Landroid/graphics/Rect;
--
--    invoke-virtual {v6, v7, p1}, Lcom/android/wm/shell/freeform/DexSnappingGuideView;->show(ILandroid/graphics/Rect;)V
-+    move-result v7
- 
-     goto/16 :goto_a
- 
-@@ -664,11 +674,9 @@
- 
-     iget-object p3, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mSnappingOtherBounds:Landroid/graphics/Rect;
- 
--    invoke-static {v7, p5, p1, p2, p3}, Lcom/android/wm/shell/freeform/DexSnappingGuide;->calculateGuideSize(IILandroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Rect;)V
-+    invoke-static {p0, v7, p5}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->guide(Lcom/android/wm/shell/freeform/DexSnappingGuide;II)I
- 
--    iget-object p1, p0, Lcom/android/wm/shell/freeform/DexSnappingGuide;->mSnappingBounds:Landroid/graphics/Rect;
--
--    invoke-virtual {v6, v7, p1}, Lcom/android/wm/shell/freeform/DexSnappingGuideView;->show(ILandroid/graphics/Rect;)V
-+    move-result v7
- 
-     :cond_1a
-     :goto_a
-diff --git a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingTaskPositioner.smali b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingTaskPositioner.smali
-index 0c12e86..bcbf14a 100644
---- a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingTaskPositioner.smali
-+++ b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingTaskPositioner.smali
-@@ -961,6 +961,10 @@
-     goto/16 :goto_2
- 
-     :cond_b
-+    # Onigiri zones: a border drag of a tiled window moves the zone line and its neighbours.
-+    # Stock docked halves took the branch above.
-+    invoke-static {v1}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->onResize(Lcom/android/wm/shell/windowdecor/MultiTaskingTaskPositioner;)V
-+
-     iget-object v2, v1, Lcom/android/wm/shell/windowdecor/MultiTaskingTaskPositioner;->mWindowDecoration:Lcom/android/wm/shell/windowdecor/WindowDecoration;
- 
-     iget-object v2, v2, Lcom/android/wm/shell/windowdecor/WindowDecoration;->mTaskInfo:Landroid/app/ActivityManager$RunningTaskInfo;
-diff --git a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel$CaptionTouchEventListener.smali b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel$CaptionTouchEventListener.smali
-index 3563e59..635127c 100644
---- a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel$CaptionTouchEventListener.smali
-+++ b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel$CaptionTouchEventListener.smali
-@@ -3170,6 +3170,9 @@
+     if-eqz v0, :cond_0
+diff --git a/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeTouchEventListener.smali b/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeTouchEventListener.smali
+index 978aca8..6b11308 100644
+--- a/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeTouchEventListener.smali
++++ b/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeTouchEventListener.smali
+@@ -5281,6 +5281,8 @@
  .method public final onTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z
-     .locals 20
+     .locals 7
  
-+    # Onigiri zones: the layout and Shift for the drag this touch may start.
-+    invoke-static/range {p2 .. p2}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->onTouch(Landroid/view/MotionEvent;)V
++    invoke-static/range {p2 .. p2}, Lcom/android/wm/shell/freeform/OnigiriZoneGuide;->touch(Landroid/view/MotionEvent;)V
 +
-     move-object/from16 v0, p0
+     const-string v0, "onTouch"
  
-     move-object/from16 v1, p1
+     invoke-virtual {p0, p1, p2, v0}, Lcom/android/wm/shell/windowdecor/DesktopModeTouchEventListener;->updateStateOnTouchEvent(Landroid/view/View;Landroid/view/MotionEvent;Ljava/lang/String;)Lcom/android/wm/shell/windowdecor/WindowDecorationWrapper;
