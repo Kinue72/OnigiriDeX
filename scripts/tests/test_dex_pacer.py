@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Run the monitor daemon's display selection and pacesetter lifecycle with fake Android services."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / 'target/b5q/patches/cover_display/system/bin/onigiri-mirror.sh'
+FUNCTIONS = SCRIPT.read_text().split('mkdir -p $DATA')[0]
+ANDROID = r'''
+DP=status
+echo connected > "$DP"
+display='  mBaseDisplayInfo=DisplayInfo{"LG", displayId 7, displayGroupId 0, real 3840 x 2160, mode 4, renderFrameRate 60.0, supportedModes [{id=1, fps=60.0, vsync=60.0}, {id=4, parentModeId=4, sfModeId=1, flags=, width=3840, height=2160, fps=164.96, vsync=164.96}], state ON, committedState ON, type EXTERNAL, uniqueId "local:4611686018427388180", app 3840 x 2160, canHostTasks false}'
+dumpsys() {
+    case "$*" in
+        display) echo "$display" ;;
+        "SurfaceFlinger --scheduler") echo "  pacesetterDisplayId=$current" ;;
+    esac
+}
+service() {
+    echo "$*" >>calls
+    [ "$deny" = yes ] || current=$5
+}
+getprop() {
+    case $1 in
+        persist.sys.onigiri.mirror_high_refresh) echo "$mirror" ;;
+        persist.sys.onigiri.dex_high_refresh) echo "$dex" ;;
+    esac
+}
+setprop() { echo "$*" >>calls; }
+cmd() { echo "$*" >>calls; }
+log() { :; }
+mirror=true
+published=0
+'''
+ID = '4611686018427388180'
+FORCE = f'call SurfaceFlingerAIDL 84 i64 {ID}'
+RESET = 'call SurfaceFlingerAIDL 85'
+CHANGE = 'display onigiri-mirror-changed'
+
+
+class MonitorTest(unittest.TestCase):
+    def run_shell(self, body):
+        with tempfile.TemporaryDirectory() as directory:
+            return subprocess.check_output(['bash', '-c', FUNCTIONS + ANDROID + body],
+                                           text=True, cwd=directory).splitlines()
+
+    def test_active_mode_not_render_rate_and_physical_not_logical_id(self):
+        self.assertEqual(self.run_shell('''
+monitor
+display=${display/false/true}
+monitor
+display=${display/state ON/state OFF}
+monitor
+echo disconnected > "$DP"
+monitor || :
+'''), [f'{ID} 164.96 2560x1440', f'{ID} 164.96 dex 7', 'hold'])
+
+    def test_reclaims_lost_clock_then_resets_on_disconnect(self):
+        self.assertEqual(self.run_shell('''
+pace $(monitor)
+pace $(monitor)
+current=132
+pace $(monitor)
+pace
+pace
+cat calls
+'''), [FORCE, 'sys.onigiri.mirror_rate 165', CHANGE, FORCE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE])
+
+    def test_dex_has_its_own_switch_and_no_display_zero_override(self):
+        self.assertEqual(self.run_shell('''
+display=${display/false/true}
+pace $(monitor)
+dex=true
+pace $(monitor)
+dex=false
+pace $(monitor)
+cat calls
+'''), [FORCE, RESET])
+
+    def test_only_publish_confirmed_rate(self):
+        self.assertEqual(self.run_shell('''
+display=${display/164.96/239.99}
+deny=yes
+pace $(monitor)
+deny=no
+pace $(monitor)
+display=${display/mode 4/mode 1}
+pace $(monitor)
+cat calls
+'''), [FORCE, FORCE, 'sys.onigiri.mirror_rate 240', CHANGE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE])
+
+
+if __name__ == '__main__':
+    unittest.main()

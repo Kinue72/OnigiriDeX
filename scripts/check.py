@@ -12,7 +12,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -37,7 +36,7 @@ def methods(suite):
             yield test.id()
 
 
-def checks(temp):
+def checks():
     """(name, commands): the commands of a check run in order, the checks in any order."""
     shell, python = tracked('*.sh'), tracked('*.py')
     yield 'shell syntax', [['bash', '-n', name] for name in shell]
@@ -49,9 +48,6 @@ def checks(temp):
                     '        sys.exit(f"{name}: {error}")', *tracked('*.json')]]
     yield 'patches', [[sys.executable, 'scripts/check_patches.py'],
                       [sys.executable, 'scripts/check_patches.py', *tracked('*.patch')]]
-    pacer = str(Path(temp) / 'test-dex-pacer')
-    yield 'dex pacer', [['cc', '-Wall', '-Wextra', '-Werror', 'scripts/tests/test_dex_pacer.c', '-o', pacer], [pacer]]
-
     sys.path.insert(0, str(ROOT))
     for path in sorted(TESTS.glob('test_*.py')):
         if 'unittest.main()' not in path.read_text(encoding='utf-8'):
@@ -86,21 +82,20 @@ def main():
     filters = [word for word in sys.argv[1:] if word != '-v']
     start = time.monotonic()
     results = []
-    with tempfile.TemporaryDirectory(prefix='onigiri-check-') as temp:
-        todo = [check for check in checks(temp) if not filters or any(word in check[0] for word in filters)]
-        if not todo:
-            sys.exit(f'No check matches: {" ".join(filters)}')
-        # Half the threads: builds share the machine, and each check starts processes itself.
-        with concurrent.futures.ThreadPoolExecutor(max(4, (os.cpu_count() or 4) // 2)) as pool:
-            for done in concurrent.futures.as_completed([pool.submit(run, *check) for check in todo]):
-                results.append(done.result())
-                name, passed, output, seconds = results[-1]
-                if passed is None:
-                    print(f'SKIP {name}: {output}', flush=True)
-                elif not passed:
-                    print(f'FAIL {name}\n{output.rstrip()}\n', flush=True)
-                elif verbose:
-                    print(f'ok   {seconds:5.1f}s {name}', flush=True)
+    todo = [check for check in checks() if not filters or any(word in check[0] for word in filters)]
+    if not todo:
+        sys.exit(f'No check matches: {" ".join(filters)}')
+    # Half the threads: builds share the machine, and each check starts processes itself.
+    with concurrent.futures.ThreadPoolExecutor(max(4, (os.cpu_count() or 4) // 2)) as pool:
+        for done in concurrent.futures.as_completed([pool.submit(run, *check) for check in todo]):
+            results.append(done.result())
+            name, passed, output, seconds = results[-1]
+            if passed is None:
+                print(f'SKIP {name}: {output}', flush=True)
+            elif not passed:
+                print(f'FAIL {name}\n{output.rstrip()}\n', flush=True)
+            elif verbose:
+                print(f'ok   {seconds:5.1f}s {name}', flush=True)
     if not verbose:
         slowest = sorted(results, key=lambda result: -result[3])[:3]
         print('Slowest: ' + ', '.join(f'{name} {seconds:.1f}s' for name, _, _, seconds in slowest))
