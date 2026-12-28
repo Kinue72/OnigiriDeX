@@ -1,13 +1,13 @@
 From: Onigiri
 Subject: [PATCH] Hide the DeX caption on the Gemini assistant overlay
 
-diff --git a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel.smali b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel.smali
-index 5752899..5c4585e 100644
---- a/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel.smali
-+++ b/smali_classes3/com/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel.smali
-@@ -2489,6 +2489,29 @@
- .method public final shouldShowWindowDecor(Landroid/app/ActivityManager$RunningTaskInfo;Z)Z
-     .locals 4
+diff --git a/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.smali b/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.smali
+index 16ae903..e5f71f0 100644
+--- a/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.smali
++++ b/smali_classes4/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.smali
+@@ -7955,6 +7955,29 @@
+ .method public final shouldCreateWindowDecor(Landroid/app/ActivityManager$RunningTaskInfo;Z)Z
+     .locals 7
  
 +    # Onigiri: Google's assistant/Gemini overlay floats over DeX without a caption.
 +    iget-object v0, p1, Landroid/app/TaskInfo;->baseIntent:Landroid/content/Intent;
@@ -32,6 +32,6 @@ index 5752899..5c4585e 100644
 +
 +    :onigiri_not_assistant_overlay
 +
-     iget-object v0, p0, Lcom/android/wm/shell/windowdecor/MultiTaskingWindowDecorViewModel;->mSplitScreenController:Lcom/android/wm/shell/splitscreen/SplitScreenController;
+     sget-boolean v0, Lcom/samsung/android/rune/CoreRune;->MW_CAPTION_BUG_FIX:Z
  
-     const/4 v1, 0x1
+     const/4 v1, 0x0
