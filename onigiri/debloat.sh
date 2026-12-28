@@ -66,6 +66,37 @@ system/priv-app/AppUpdateCenter
 system/priv-app/OMCAgent5
 "
 
+# Samsung TTS voices: about 450 MB that One UI 9 no longer leaves room for. The engine and the
+# English and Vietnamese voices stay; Samsung TTS gets the others from the Galaxy Store.
+SYSTEM_DEBLOAT+="
+system/app/SamsungTTSVoice_ar_AE_m00
+system/app/SamsungTTSVoice_de_DE_f00
+system/app/SamsungTTSVoice_es_ES_f00
+system/app/SamsungTTSVoice_es_MX_f00
+system/app/SamsungTTSVoice_es_US_f00
+system/app/SamsungTTSVoice_fr_FR_f00
+system/app/SamsungTTSVoice_hi_IN_f00
+system/app/SamsungTTSVoice_id_ID_f00
+system/app/SamsungTTSVoice_it_IT_f00
+system/app/SamsungTTSVoice_pl_PL_f00
+system/app/SamsungTTSVoice_pt_BR_f00
+system/app/SamsungTTSVoice_ru_RU_f00
+system/app/SamsungTTSVoice_th_TH_f00
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_ar_ae_m00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_de_de_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_es_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_mx_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_us_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_fr_fr_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_hi_in_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_id_id_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_it_it_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_pl_pl_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_pt_br_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_ru_ru_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_th_th_f00.xml
+"
+
 # Apps debloat
 PRODUCT_DEBLOAT+="
 app/AssistantShell
