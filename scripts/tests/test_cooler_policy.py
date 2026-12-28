@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The cooler profile must not replace the Flip5's safety or calibration data."""
-from copy import deepcopy
+import subprocess
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -24,14 +24,14 @@ def final_stage(limiter):
 
 
 class CoolerPolicyTest(unittest.TestCase):
-    def setUp(self):
+    def test_apply_to_parsed_flip_policy(self):
         self.stock = ET.fromstring('''<siop_document>
           <overheatcontrol><complex><EMR formula="SKIN" temp="470"/>
             <SS formula="SKIN*BAT" temp="550.470"/></complex></overheatcontrol>
           <modelsettings><Skin type="LRP2"/><sensors><custom value="keep"/></sensors></modelsettings>
           <components>
-            <component name="AP" tempType="SKIN"><limiter name="CPUFreqMax" temp="360:390:410:440"/>
-              <limiter name="GPUFreqMax" temp="360:390:410:440"/>
+            <component name="AP" tempType="SKIN"><limiter multistage="1" name="CPUFreqMax" temp="360:390:410:440"/>
+              <limiter multistage="1" name="GPUFreqMax" temp="360:390:410:440"/>
               <limiter name="OverLimit" value="2092800:1977600:-1"/>
               <limiter name="JobRestriction" temp="360" value="-1:1"/></component>
             <component name="CP" tempType="SKIN"><limiter name="CpLowMode" temp="340:360:415:440" value="-1:2:2:1"/>
@@ -42,43 +42,58 @@ class CoolerPolicyTest(unittest.TestCase):
             <component name="DISPLAY" tempType="SKIN"><limiter name="Brightness" temp="399:400:420:450:470"/></component>
           </components>
           <scenarios><scenario name="DefaultLowHeatMode" tempType="SKIN">
-            <limiter name="CPUFreqMax"/><limiter name="GPUFreqMax"/><limiter name="OverLimit"/>
+            <limiter multistage="1" name="CPUFreqMax"/><limiter multistage="1" name="GPUFreqMax"/><limiter name="OverLimit"/>
           </scenario><scenario name="LowTemp" tempType="BAT"><limiter name="Charging" value="-1"/></scenario>
           <scenario name="CameraControl"><limiter name="CameraFps" temp="320:340:370:390"/></scenario></scenarios>
         </siop_document>''')
         for name in ('SIPStart', 'AppStart', 'Badge', 'CallStart', 'WakeUp'):
             scenario = ET.SubElement(self.stock.find('scenarios'), 'scenario', name=name, tempType='SKIN')
             ET.SubElement(scenario, 'limiter', name='CPUFreqMax', temp='370:390', value='-1:2092800')
-        self.fold = deepcopy(self.stock)
-        for parent in [self.fold.find("components/component[@name='AP']"),
-                       self.fold.find("scenarios/scenario[@name='DefaultLowHeatMode']")]:
-            for limiter in parent:
-                if limiter.get('name') != 'JobRestriction':
-                    limiter.set('temp', '380:400:420:450')
-        ap = self.fold.find("components/component[@name='AP']")
-        ap.find("limiter[@name='CPUFreqMax']").set('min', '1843200:1593600:1363200:1132800')
-        ap.find("limiter[@name='GPUFreqMax']").set('min', '348:295:295:220')
-        for name in ('SIPStart', 'AppStart', 'Badge', 'CallStart', 'WakeUp'):
-            self.fold.find(f"scenarios/scenario[@name='{name}']/limiter").set('value', '-1:2841600')
         self.default = ET.fromstring('''<siop_document><scenarios>
           <scenario name="Dex" tempType="SKIN"><limiter name="LimitHrr" temp="430" value="-1:1"/>
             <limiter name="DynamicFpsLevel" temp="430" value="-1:30"/></scenario>
           <scenario name="MultiWindow" tempType="SKIN"><limiter name="LimitHrr" temp="430" value="-1:1"/></scenario>
         </scenarios></siop_document>''')
 
-    def test_preserves_safety_sensor_calibration_and_unrelated_limits(self):
-        before = ET.tostring(self.stock)
-        policy = cooler.cooler_policy(self.stock, self.fold, self.default)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            for key, root in [('stock', self.stock), ('defaults', self.default), ('changes', cooler.cooler_policy())]:
+                ET.ElementTree(root).write(path / key)
+            (path / 'Test.java').write_text("""
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import moe.foss.onigiri.CoolerPolicy;
+
+class Test {
+    public static void main(String[] args) throws Exception {
+        var parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        var stock = parser.parse("stock");
+        var before = stock.getDocumentElement().cloneNode(true);
+        var policy = CoolerPolicy.apply(stock, parser.parse("defaults"), parser.parse("changes"));
+        if (!before.isEqualNode(stock.getDocumentElement())) throw new AssertionError();
+        TransformerFactory.newInstance().newTransformer().transform(new DOMSource(policy), new StreamResult(System.out));
+    }
+}
+""")
+            source = ROOT / 'target/b5q/patches/thermal/java/src/moe/foss/onigiri/CoolerPolicy.java'
+            subprocess.run(['javac', '-d', '.', source, 'Test.java'], cwd=path, check=True)
+            policy = ET.fromstring(subprocess.check_output(['java', 'Test'], cwd=path))
+        self.check_safety(policy)
+        self.check_limits(policy)
+        self.check_floors(policy)
+
+    def check_safety(self, policy):
         for path in ['overheatcontrol', 'modelsettings', "scenarios/scenario[@name='LowTemp']",
                      "scenarios/scenario[@name='CameraControl']", "components/component[@region='JP']",
                      "components/component[@name='CP']/limiter[@region='China']",
                      "components/component[@name='DISPLAY']/limiter[@name='Brightness']"]:
             with self.subTest(path=path):
-                self.assertEqual(ET.tostring(policy.find(path)), ET.tostring(self.stock.find(path)))
-        self.assertEqual(ET.tostring(self.stock), before)
+                self.assertEqual(ET.canonicalize(ET.tostring(policy.find(path))),
+                                 ET.canonicalize(ET.tostring(self.stock.find(path))))
 
-    def test_early_limits_engage_at_46c_before_the_47c_emergency(self):
-        policy = cooler.cooler_policy(self.stock, self.fold, self.default)
+    def check_limits(self, policy):
         limiters = (list(policy.find("components/component[@name='CP']"))
                     + policy.findall("scenarios/scenario[@name='Dex']/limiter")
                     + policy.findall("scenarios/scenario[@name='MultiWindow']/limiter"))
@@ -90,21 +105,20 @@ class CoolerPolicyTest(unittest.TestCase):
         dex = policy.find("scenarios/scenario[@name='Dex']/limiter[@name='DynamicFpsLevel']")
         self.assertEqual(dex.get('value'), '-1:30')
         launch = policy.find("scenarios/scenario[@name='AppStart']/limiter[@name='CPUFreqMax']")
-        self.assertEqual(launch.get('value'), '-1:2841600')
+        self.assertEqual(launch.get('value'), '-1:2841600:2476800:1843200:1843200:1248000')
 
-    def test_raises_only_the_first_two_ap_stage_minimums(self):
-        policy = cooler.cooler_policy(self.stock, self.fold, self.default)
-        for name, floor in (('CPUFreqMax', '2092800:1843200'), ('GPUFreqMax', '550:401')):
+    def check_floors(self, policy):
+        for name, floor in (('CPUFreqMax', '2092800:1843200:1363200:1132800'), ('GPUFreqMax', '550:401:295:220')):
             path = f"components/component[@name='AP']/limiter[@name='{name}']"
-            raised, donor = policy.find(path), self.fold.find(path)
+            raised = policy.find(path)
             with self.subTest(name=name):
-                self.assertEqual(raised.get('temp'), donor.get('temp'))
-                self.assertEqual(raised.get('min'), floor + ':' + donor.get('min').split(':', 2)[2])
+                self.assertEqual(raised.get('temp'), '380:400:420:450')
+                self.assertEqual(raised.get('min'), floor)
 
     def test_unknown_donor_fails_before_writing_a_policy(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
-            (source / 'siop_default.xml').write_text('<siop_document/>')
+            (source / 'siop_default').write_text('<siop_document/>')
             output = source / 'assets/onigiri-cooler.xml'
             with self.assertRaisesRegex(ValueError, 'Unsupported Samsung thermal table'):
                 cooler.main(source, output)
