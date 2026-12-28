@@ -2,14 +2,17 @@ From: Onigiri
 Subject: [PATCH] Add Onigiri Settings without ROM OTA integration
 
 Adapted from UN1CA fifteen c2fcd66df3d9f846df02cdb50299c9f2135a63ee.
+The search registration follows UN1CA's One UI 9 port (unica/mods/settings/smali-37, GPL-3.0): One UI 9
+fills the search index in SearchFeatureProviderImpl instead of SearchIndexableResourcesBase.
 
 diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 9314960..a653e3a 100644
 --- a/AndroidManifest.xml
 +++ b/AndroidManifest.xml
-@@ -5507,5 +5507,13 @@
-             </intent-filter>
-         </receiver>
+@@ -6574,5 +6574,13 @@
          <service android:exported="true" android:name="androidx.glance.appwidget.GlanceRemoteViewsService" android:permission="android.permission.BIND_REMOTEVIEWS"/>
+         <activity android:exported="false" android:name="androidx.car.app.CarAppPermissionActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+         <receiver android:exported="false" android:name="androidx.car.app.notification.CarAppNotificationBroadcastReceiver"/>
 +        <activity android:exported="true" android:label="@string/onigiri_settings_title" android:name="com.android.settings.Settings$OnigiriSettingsActivity">
 +            <intent-filter>
 +                <action android:name="android.intent.action.MAIN"/>
@@ -22,6 +25,7 @@ diff --git a/AndroidManifest.xml b/AndroidManifest.xml
  </manifest>
 diff --git a/res/drawable/sec_ic_settings_onigiri.xml b/res/drawable/sec_ic_settings_onigiri.xml
 new file mode 100644
+index 0000000..948c518
 --- /dev/null
 +++ b/res/drawable/sec_ic_settings_onigiri.xml
 @@ -0,0 +1,9 @@
@@ -35,9 +39,10 @@ new file mode 100644
 +    <path android:fillColor="@color/sec_dashboard_layer_color" android:pathData="M24.856,3.144C23.13,1.522 20.774,0.601 18.174,0.257C15.691,-0.072 14,0.009 14,0.009C14,0.009 12.309,-0.072 9.826,0.257C7.226,0.601 4.87,1.522 3.144,3.144C1.521,4.87 0.601,7.226 0.257,9.826C-0.072,12.309 0.009,14 0.009,14C0.009,14 -0.072,15.691 0.257,18.174C0.601,20.774 1.521,23.13 3.144,24.856C4.87,26.478 7.226,27.399 9.826,27.743C12.309,28.072 14,27.991 14,27.991C14,27.991 15.691,28.072 18.174,27.743C20.774,27.399 23.13,26.478 24.856,24.856C26.479,23.13 27.399,20.774 27.743,18.174C28.072,15.691 27.991,14 27.991,14C27.991,14 28.072,12.309 27.743,9.826C27.399,7.226 26.479,4.87 24.856,3.144Z" android:strokeColor="#00000000" android:strokeWidth="1.0" android:fillType="evenOdd" />
 +</vector>
 diff --git a/res/values-ar/strings.xml b/res/values-ar/strings.xml
+index 507d265..9cdea75 100644
 --- a/res/values-ar/strings.xml
 +++ b/res/values-ar/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8543,4 +8543,34 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">تحديد حسب المنطقة</string>
      <string name="zone_time_type_dst">توقيت الصيفي</string>
      <string name="zone_time_type_standard">الوقت العادي</string>
@@ -73,9 +78,10 @@ diff --git a/res/values-ar/strings.xml b/res/values-ar/strings.xml
 +    <string name="onigiri_ui_settings_title">إعدادات واجهة المستخدم</string>
  </resources>
 diff --git a/res/values-az-rAZ/strings.xml b/res/values-az-rAZ/strings.xml
+index 7288b6a..6d14da8 100644
 --- a/res/values-az-rAZ/strings.xml
 +++ b/res/values-az-rAZ/strings.xml
-@@ -7064,4 +7064,33 @@
+@@ -7421,4 +7421,33 @@ Kamera proqramında Yuxarı düymədən şəkil çəkmək üçün istifadə edə
      <string name="zone_menu_by_region">Regiona görə seç</string>
      <string name="zone_time_type_dst">Gündüz işığa qənaət vaxtı</string>
      <string name="zone_time_type_standard">Standart vaxt</string>
@@ -110,9 +116,10 @@ diff --git a/res/values-az-rAZ/strings.xml b/res/values-az-rAZ/strings.xml
 +    <string name="onigiri_ui_settings_title">İstifadəçi interfeysi parametrləri</string>
  </resources>
 diff --git a/res/values-b+sr+Latn/strings.xml b/res/values-b+sr+Latn/strings.xml
+index bfbacfa..c6d17de 100644
 --- a/res/values-b+sr+Latn/strings.xml
 +++ b/res/values-b+sr+Latn/strings.xml
-@@ -7969,4 +7969,34 @@
+@@ -8536,4 +8536,34 @@ U aplikaciji Kamera možete da koristite gornje dugme da biste snimali slike."</
      <string name="zone_menu_by_region">Izaberi prema regionu</string>
      <string name="zone_time_type_dst">Letnje računanje vremena</string>
      <string name="zone_time_type_standard">Standardno vreme</string>
@@ -148,9 +155,10 @@ diff --git a/res/values-b+sr+Latn/strings.xml b/res/values-b+sr+Latn/strings.xml
 +    <string name="onigiri_ui_settings_title">UI podešavanja</string>
  </resources>
 diff --git a/res/values-bg/strings.xml b/res/values-bg/strings.xml
+index eaa9b11..bade053 100644
 --- a/res/values-bg/strings.xml
 +++ b/res/values-bg/strings.xml
-@@ -7980,4 +7980,33 @@
+@@ -8540,4 +8540,33 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">Избор по регион</string>
      <string name="zone_time_type_dst">Лятно часово време</string>
      <string name="zone_time_type_standard">Стандартно време</string>
@@ -185,9 +193,10 @@ diff --git a/res/values-bg/strings.xml b/res/values-bg/strings.xml
 +    <string name="onigiri_ui_settings_title">UI настройки</string>
  </resources>
 diff --git a/res/values-de/strings.xml b/res/values-de/strings.xml
+index 6ac7c24..ce70421 100644
 --- a/res/values-de/strings.xml
 +++ b/res/values-de/strings.xml
-@@ -7982,4 +7982,33 @@
+@@ -8542,4 +8542,33 @@ In „Kamera“ kannst du die obere Taste verwenden, um Bilder aufzunehmen."</st
      <string name="zone_menu_by_region">Nach Region auswählen</string>
      <string name="zone_time_type_dst">Sommerzeit</string>
      <string name="zone_time_type_standard">Standardzeit</string>
@@ -222,9 +231,10 @@ diff --git a/res/values-de/strings.xml b/res/values-de/strings.xml
 +    <string name="onigiri_ui_settings_title">UI-Einstellungen</string>
  </resources>
 diff --git a/res/values-en-rCA/strings.xml b/res/values-en-rCA/strings.xml
+index 67a2c48..f0e5f7b 100644
 --- a/res/values-en-rCA/strings.xml
 +++ b/res/values-en-rCA/strings.xml
-@@ -7892,4 +7892,34 @@
+@@ -8442,4 +8442,34 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="zone_menu_by_region">Select by region</string>
      <string name="zone_time_type_dst">Daylight saving time</string>
      <string name="zone_time_type_standard">Standard time</string>
@@ -260,9 +270,10 @@ diff --git a/res/values-en-rCA/strings.xml b/res/values-en-rCA/strings.xml
 +    <string name="onigiri_ui_settings_title">UI settings</string>
  </resources>
 diff --git a/res/values-en-rPH/strings.xml b/res/values-en-rPH/strings.xml
+index 7036645..d6d9f19 100644
 --- a/res/values-en-rPH/strings.xml
 +++ b/res/values-en-rPH/strings.xml
-@@ -7063,4 +7063,34 @@
+@@ -7420,4 +7420,34 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="zone_menu_by_region">Select by region</string>
      <string name="zone_time_type_dst">Daylight saving time</string>
      <string name="zone_time_type_standard">Standard time</string>
@@ -298,9 +309,10 @@ diff --git a/res/values-en-rPH/strings.xml b/res/values-en-rPH/strings.xml
 +    <string name="onigiri_ui_settings_title">UI settings</string>
  </resources>
 diff --git a/res/values-en-rUS/strings.xml b/res/values-en-rUS/strings.xml
+index 0715818..b3278d7 100644
 --- a/res/values-en-rUS/strings.xml
 +++ b/res/values-en-rUS/strings.xml
-@@ -7064,4 +7064,34 @@
+@@ -7420,4 +7420,34 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="zone_menu_by_region">Select by region</string>
      <string name="zone_time_type_dst">Daylight saving time</string>
      <string name="zone_time_type_standard">Standard time</string>
@@ -335,48 +347,11 @@ diff --git a/res/values-en-rUS/strings.xml b/res/values-en-rUS/strings.xml
 +    <string name="onigiri_ss_detection_title">Disable screenshot detection</string>
 +    <string name="onigiri_ui_settings_title">UI settings</string>
  </resources>
-diff --git a/res/values-en-rZG/strings.xml b/res/values-en-rZG/strings.xml
---- a/res/values-en-rZG/strings.xml
-+++ b/res/values-en-rZG/strings.xml
-@@ -120,4 +120,34 @@
-     <string name="vswl_off_tts">Off</string>
-     <string name="vswl_on_tts">On</string>
-     <string name="vswl_voice_guide_tts">Voice guide</string>
-+    <string name="onigiri_allow_downgrade_title">Allow application downgrade</string>
-+    <string name="onigiri_allow_sdkbypass_title">Disable low target SDK block</string>
-+    <string name="onigiri_asks_title">Disable ASKS</string>
-+    <string name="onigiri_boot_sound_title">Play power on sound effect</string>
-+    <string name="onigiri_device_name_title">Device name</string>
-+    <string name="onigiri_extra_settings_title">Extra settings</string>
-+    <string name="onigiri_fod_anim_type_optical_g">Optical sensor (green)</string>
-+    <string name="onigiri_fod_anim_type_optical_w">Optical sensor (white)</string>
-+    <string name="onigiri_fod_anim_type_ultrasonic">Ultrasonic sensor</string>
-+    <string name="onigiri_fod_anim_type_title">Fingerprint unlock animation style</string>
-+    <string name="onigiri_games_spoof_title">Unlock higher FPS in games</string>
-+    <string name="onigiri_hide_dev_title">Hide developer status from apps</string>
-+    <string name="onigiri_max_refresh_rate_title">Force peak refresh rate</string>
-+    <string name="onigiri_native_blur_dialog_msg">To apply the changes, a restart is required.</string>
-+    <string name="onigiri_native_blur_dialog_negative">Not now</string>
-+    <string name="onigiri_native_blur_dialog_positive">Restart</string>
-+    <string name="onigiri_native_blur_dialog_title">Restart required</string>
-+    <string name="onigiri_native_blur_title">Enable live blur effect</string>
-+    <string name="onigiri_pif_checking">Checking for updates…</string>
-+    <string name="onigiri_pif_error">An error occurred.</string>
-+    <string name="onigiri_pif_no_root">Root is required for Play Integrity Fix to work.</string>
-+    <string name="onigiri_pif_up_to_date">"You're running the latest version."</string>
-+    <string name="onigiri_pif_updated">Update completed successfully.</string>
-+    <string name="onigiri_pif_version_title">Play Integrity Fix</string>
-+    <string name="onigiri_rom_version_title">ROM version</string>
-+    <string name="onigiri_secure_ss_title">Allow secure screenshot</string>
-+    <string name="onigiri_settings_title">Onigiri Software</string>
-+    <string name="onigiri_spoof_settings_title">Spoof settings</string>
-+    <string name="onigiri_ss_detection_title">Disable screenshot detection</string>
-+    <string name="onigiri_ui_settings_title">UI settings</string>
- </resources>
 diff --git a/res/values-en/strings.xml b/res/values-en/strings.xml
+index 764b16b..1ca733f 100644
 --- a/res/values-en/strings.xml
 +++ b/res/values-en/strings.xml
-@@ -7063,4 +7063,34 @@
+@@ -7420,4 +7420,34 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="zone_menu_by_region">Select by region</string>
      <string name="zone_time_type_dst">Daylight saving time</string>
      <string name="zone_time_type_standard">Standard time</string>
@@ -412,9 +387,10 @@ diff --git a/res/values-en/strings.xml b/res/values-en/strings.xml
 +    <string name="onigiri_ui_settings_title">UI settings</string>
  </resources>
 diff --git a/res/values-es-rES/strings.xml b/res/values-es-rES/strings.xml
+index d1eed54..14cdfd6 100644
 --- a/res/values-es-rES/strings.xml
 +++ b/res/values-es-rES/strings.xml
-@@ -7062,4 +7062,34 @@
+@@ -7419,4 +7419,34 @@ En la aplicación Cámara, puedes usar este botón para sacar fotos."</string>
      <string name="zone_menu_by_region">Seleccionar por región</string>
      <string name="zone_time_type_dst">Horario de verano</string>
      <string name="zone_time_type_standard">Hora estándar</string>
@@ -450,9 +426,10 @@ diff --git a/res/values-es-rES/strings.xml b/res/values-es-rES/strings.xml
 +    <string name="onigiri_ui_settings_title">Ajustes de la interfaz de usuario</string>
  </resources>
 diff --git a/res/values-es-rUS/strings.xml b/res/values-es-rUS/strings.xml
+index 4ddae3c..71a9d60 100644
 --- a/res/values-es-rUS/strings.xml
 +++ b/res/values-es-rUS/strings.xml
-@@ -7979,4 +7979,34 @@
+@@ -8541,4 +8541,34 @@ En Cámara, puede usar el botón Superior para capturar imágenes."</string>
      <string name="zone_menu_by_region">Seleccionar por región</string>
      <string name="zone_time_type_dst">Horario de verano</string>
      <string name="zone_time_type_standard">Hora estándar</string>
@@ -488,9 +465,10 @@ diff --git a/res/values-es-rUS/strings.xml b/res/values-es-rUS/strings.xml
 +    <string name="onigiri_ui_settings_title">Ajustes de la interfaz de usuario</string>
  </resources>
 diff --git a/res/values-fa/strings.xml b/res/values-fa/strings.xml
+index d3a84d8..e02eb07 100644
 --- a/res/values-fa/strings.xml
 +++ b/res/values-fa/strings.xml
-@@ -7979,4 +7979,33 @@
+@@ -8541,4 +8541,33 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">انتخاب بر اساس منطقه</string>
      <string name="zone_time_type_dst">زمان ساعت تابستانی</string>
      <string name="zone_time_type_standard">زمان استاندارد</string>
@@ -525,9 +503,10 @@ diff --git a/res/values-fa/strings.xml b/res/values-fa/strings.xml
 +    <string name="onigiri_ui_settings_title">تنظیمات یوآی</string>
  </resources>
 diff --git a/res/values-fr/strings.xml b/res/values-fr/strings.xml
+index 2fa78c4..2bd99b2 100644
 --- a/res/values-fr/strings.xml
 +++ b/res/values-fr/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8542,4 +8542,34 @@ Dans l'application Appareil photo, vous pouvez utiliser la touche du haut pour p
      <string name="zone_menu_by_region">Sélectionner par région</string>
      <string name="zone_time_type_dst">"Heure d'été"</string>
      <string name="zone_time_type_standard">Heure standard</string>
@@ -563,9 +542,10 @@ diff --git a/res/values-fr/strings.xml b/res/values-fr/strings.xml
 +    <string name="onigiri_ui_settings_title">Paramètres de l\'interface utilisateur</string>
  </resources>
 diff --git a/res/values-hu/strings.xml b/res/values-hu/strings.xml
+index 6100a0c..8dd666d 100644
 --- a/res/values-hu/strings.xml
 +++ b/res/values-hu/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8542,4 +8542,34 @@ A Kamera alkalmazásban a Felső gomb megnyomásával fényképezhet."</string>
      <string name="zone_menu_by_region">Kiválasztás régió szerint</string>
      <string name="zone_time_type_dst">Nyári időszámítás</string>
      <string name="zone_time_type_standard">Normál idő</string>
@@ -601,9 +581,10 @@ diff --git a/res/values-hu/strings.xml b/res/values-hu/strings.xml
 +    <string name="onigiri_ui_settings_title">UI beállítások</string>
  </resources>
 diff --git a/res/values-in/strings.xml b/res/values-in/strings.xml
+index f953162..936c48d 100644
 --- a/res/values-in/strings.xml
 +++ b/res/values-in/strings.xml
-@@ -7980,4 +7980,33 @@
+@@ -8540,4 +8540,33 @@ Di Kamera, Anda dapat menggunakan Tombol atas untuk mengambil gambar."</string>
      <string name="zone_menu_by_region">Pilih menurut wilayah</string>
      <string name="zone_time_type_dst">Waktu musim panas</string>
      <string name="zone_time_type_standard">Waktu standar</string>
@@ -638,9 +619,10 @@ diff --git a/res/values-in/strings.xml b/res/values-in/strings.xml
 +    <string name="onigiri_ui_settings_title">Pengaturan UI</string>
  </resources>
 diff --git a/res/values-it/strings.xml b/res/values-it/strings.xml
+index bd6a4bb..adb79c1 100644
 --- a/res/values-it/strings.xml
 +++ b/res/values-it/strings.xml
-@@ -7979,4 +7979,34 @@
+@@ -8541,4 +8541,34 @@ In Camera potete utilizzare il pulsante Alto per scattare foto."</string>
      <string name="zone_menu_by_region">Seleziona per regione</string>
      <string name="zone_time_type_dst">Ora legale</string>
      <string name="zone_time_type_standard">Fuso orario standard</string>
@@ -676,9 +658,10 @@ diff --git a/res/values-it/strings.xml b/res/values-it/strings.xml
 +    <string name="onigiri_ui_settings_title">Opzioni interfaccia</string>
  </resources>
 diff --git a/res/values-pl/strings.xml b/res/values-pl/strings.xml
+index bc92ef9..fb5d5ca 100644
 --- a/res/values-pl/strings.xml
 +++ b/res/values-pl/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8540,4 +8540,34 @@ W aplikacji Aparat możesz używać górnego przycisku do robienia zdjęć."</st
      <string name="zone_menu_by_region">Wybierz wg regionu</string>
      <string name="zone_time_type_dst">Zmiana czasu</string>
      <string name="zone_time_type_standard">Czas standardowy</string>
@@ -714,9 +697,10 @@ diff --git a/res/values-pl/strings.xml b/res/values-pl/strings.xml
 +    <string name="onigiri_ui_settings_title">Ustawienia interfejsu</string>
  </resources>
 diff --git a/res/values-pt-rBR/strings.xml b/res/values-pt-rBR/strings.xml
+index e3c76df..1db01ee 100644
 --- a/res/values-pt-rBR/strings.xml
 +++ b/res/values-pt-rBR/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8543,4 +8543,34 @@ Na Câmera, use o botão Superior para tirar fotos."</string>
      <string name="zone_menu_by_region">Selecionar por região</string>
      <string name="zone_time_type_dst">Horário de verão</string>
      <string name="zone_time_type_standard">Horário padrão</string>
@@ -752,9 +736,10 @@ diff --git a/res/values-pt-rBR/strings.xml b/res/values-pt-rBR/strings.xml
 +    <string name="onigiri_ui_settings_title">Configurações da interface</string>
  </resources>
 diff --git a/res/values-pt-rPT/strings.xml b/res/values-pt-rPT/strings.xml
+index 970ad52..4964a9e 100644
 --- a/res/values-pt-rPT/strings.xml
 +++ b/res/values-pt-rPT/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8542,4 +8542,34 @@ Na Câmara, pode utilizar o Botão superior para tirar fotografias."</string>
      <string name="zone_menu_by_region">Selecionar por região</string>
      <string name="zone_time_type_dst">Horário de Verão</string>
      <string name="zone_time_type_standard">Hora padrão</string>
@@ -790,9 +775,10 @@ diff --git a/res/values-pt-rPT/strings.xml b/res/values-pt-rPT/strings.xml
 +    <string name="onigiri_ui_settings_title">Configurações da interface</string>
  </resources>
 diff --git a/res/values-ro/strings.xml b/res/values-ro/strings.xml
+index 306908f..0be5531 100644
 --- a/res/values-ro/strings.xml
 +++ b/res/values-ro/strings.xml
-@@ -7980,4 +7980,33 @@
+@@ -8542,4 +8542,33 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">Selectare după regiune</string>
      <string name="zone_time_type_dst">Oră de vară</string>
      <string name="zone_time_type_standard">Oră standard</string>
@@ -827,9 +813,10 @@ diff --git a/res/values-ro/strings.xml b/res/values-ro/strings.xml
 +    <string name="onigiri_ui_settings_title">Setări IU</string>
  </resources>
 diff --git a/res/values-ru/strings.xml b/res/values-ru/strings.xml
+index 7d168d0..b40e38d 100644
 --- a/res/values-ru/strings.xml
 +++ b/res/values-ru/strings.xml
-@@ -7980,4 +7980,33 @@
+@@ -8542,4 +8542,33 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">Выбрать по региону</string>
      <string name="zone_time_type_dst">Летнее время</string>
      <string name="zone_time_type_standard">Стандартное время</string>
@@ -864,9 +851,10 @@ diff --git a/res/values-ru/strings.xml b/res/values-ru/strings.xml
 +    <string name="onigiri_ui_settings_title">Настройки пользовательского интерфейса</string>
  </resources>
 diff --git a/res/values-sq-rAL/strings.xml b/res/values-sq-rAL/strings.xml
+index bff1934..0bf308c 100644
 --- a/res/values-sq-rAL/strings.xml
 +++ b/res/values-sq-rAL/strings.xml
-@@ -7092,4 +7092,33 @@
+@@ -7449,4 +7449,33 @@ Te Kamera, mund ta përdorësh Butonin Krye për të nxjerrë foto."</string>
      <string name="zone_menu_by_region">Sipas rajonit</string>
      <string name="zone_time_type_dst">Ora verore</string>
      <string name="zone_time_type_standard">Ora standard</string>
@@ -901,9 +889,10 @@ diff --git a/res/values-sq-rAL/strings.xml b/res/values-sq-rAL/strings.xml
 +    <string name="onigiri_ui_settings_title">Cilësimet e UI</string>
  </resources>
 diff --git a/res/values-sr/strings.xml b/res/values-sr/strings.xml
+index adc9104..2154c5c 100644
 --- a/res/values-sr/strings.xml
 +++ b/res/values-sr/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8540,4 +8540,34 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">Изабери према региону</string>
      <string name="zone_time_type_dst">Летње рачунање времена</string>
      <string name="zone_time_type_standard">Стандардно време</string>
@@ -939,9 +928,10 @@ diff --git a/res/values-sr/strings.xml b/res/values-sr/strings.xml
 +    <string name="onigiri_ui_settings_title">UI подешавања</string>
  </resources>
 diff --git a/res/values-th/strings.xml b/res/values-th/strings.xml
+index 82b583f..6e2a5c4 100644
 --- a/res/values-th/strings.xml
 +++ b/res/values-th/strings.xml
-@@ -7986,4 +7986,32 @@
+@@ -8546,4 +8546,32 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">เลือกตามภูมิภาค</string>
      <string name="zone_time_type_dst">การชดเชยเวลากลางวัน</string>
      <string name="zone_time_type_standard">เวลามาตรฐาน</string>
@@ -975,9 +965,10 @@ diff --git a/res/values-th/strings.xml b/res/values-th/strings.xml
 +    <string name="onigiri_ui_settings_title">การตั้งค่า UI</string>
  </resources>
 diff --git a/res/values-tr/strings.xml b/res/values-tr/strings.xml
+index 15d532d..20dfc93 100644
 --- a/res/values-tr/strings.xml
 +++ b/res/values-tr/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8540,4 +8540,34 @@ Kamera'da Üst tuşu fotoğraf çekmek için kullanabilirsiniz."</string>
      <string name="zone_menu_by_region">Bölgeye göre seç</string>
      <string name="zone_time_type_dst">Gün ışığından yararlanma</string>
      <string name="zone_time_type_standard">Standart saat</string>
@@ -1013,9 +1004,10 @@ diff --git a/res/values-tr/strings.xml b/res/values-tr/strings.xml
 +    <string name="onigiri_ui_settings_title">Arayüz Ayarları</string>
  </resources>
 diff --git a/res/values-uk/strings.xml b/res/values-uk/strings.xml
+index 51f7376..fcc26ad 100644
 --- a/res/values-uk/strings.xml
 +++ b/res/values-uk/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8540,4 +8540,34 @@ You will switch back to Wi-Fi Sharing when a Wi-Fi network becomes available."</
      <string name="zone_menu_by_region">Вибрати за регіоном</string>
      <string name="zone_time_type_dst">Літній час</string>
      <string name="zone_time_type_standard">Стандартний час</string>
@@ -1051,9 +1043,10 @@ diff --git a/res/values-uk/strings.xml b/res/values-uk/strings.xml
 +    <string name="onigiri_ui_settings_title">Налаштування інтерфейсу</string>
  </resources>
 diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index 62454a2..3f4ca0d 100644
 --- a/res/values-vi/strings.xml
 +++ b/res/values-vi/strings.xml
-@@ -7980,4 +7980,34 @@
+@@ -8540,4 +8540,34 @@ Trong Máy ảnh, bạn có thể sử dụng phím Trên cùng để chụp ả
      <string name="zone_menu_by_region">Chọn theo vùng</string>
      <string name="zone_time_type_dst">Giờ theo mùa</string>
      <string name="zone_time_type_standard">Giờ tiêu chuẩn</string>
@@ -1089,51 +1082,53 @@ diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
 +    <string name="onigiri_ui_settings_title">Giao diện</string>
  </resources>
 diff --git a/res/values/public.xml b/res/values/public.xml
+index 266e3d9..491cd27 100644
 --- a/res/values/public.xml
 +++ b/res/values/public.xml
-@@ -40953,4 +40953,38 @@
-     <public type="xml" name="zen_mode_select_bypassing_apps" id="0x7f1702b8" />
-     <public type="xml" name="zen_mode_settings" id="0x7f1702b9" />
-     <public type="xml" name="zen_mode_sound_vibration_settings" id="0x7f1702ba" />
-+    <public type="drawable" name="sec_ic_settings_onigiri" id="0x7f080e2c" />
-+    <public type="string" name="keywords_onigiri_settings" id="0x7f14391f" />
-+    <public type="string" name="menu_key_onigiri_settings" id="0x7f143921" />
-+    <public type="string" name="onigiri_allow_downgrade_title" id="0x7f143922" />
-+    <public type="string" name="onigiri_allow_sdkbypass_title" id="0x7f143923" />
-+    <public type="string" name="onigiri_asks_title" id="0x7f143924" />
-+    <public type="string" name="onigiri_boot_sound_title" id="0x7f143925" />
-+    <public type="string" name="onigiri_device_name_title" id="0x7f143926" />
-+    <public type="string" name="onigiri_extra_settings_title" id="0x7f143927" />
-+    <public type="string" name="onigiri_fod_anim_type_optical_g" id="0x7f143928" />
-+    <public type="string" name="onigiri_fod_anim_type_optical_w" id="0x7f143929" />
-+    <public type="string" name="onigiri_fod_anim_type_title" id="0x7f14392a" />
-+    <public type="string" name="onigiri_fod_anim_type_ultrasonic" id="0x7f14392b" />
-+    <public type="string" name="onigiri_games_spoof_title" id="0x7f14392c" />
-+    <public type="string" name="onigiri_hide_dev_title" id="0x7f14392d" />
-+    <public type="string" name="onigiri_max_refresh_rate_title" id="0x7f14392e" />
-+    <public type="string" name="onigiri_native_blur_dialog_msg" id="0x7f14392f" />
-+    <public type="string" name="onigiri_native_blur_dialog_negative" id="0x7f143930" />
-+    <public type="string" name="onigiri_native_blur_dialog_positive" id="0x7f143931" />
-+    <public type="string" name="onigiri_native_blur_dialog_title" id="0x7f143932" />
-+    <public type="string" name="onigiri_native_blur_title" id="0x7f143933" />
-+    <public type="string" name="onigiri_pif_checking" id="0x7f143934" />
-+    <public type="string" name="onigiri_pif_error" id="0x7f143935" />
-+    <public type="string" name="onigiri_pif_no_root" id="0x7f143936" />
-+    <public type="string" name="onigiri_pif_up_to_date" id="0x7f143937" />
-+    <public type="string" name="onigiri_pif_updated" id="0x7f143938" />
-+    <public type="string" name="onigiri_pif_version_title" id="0x7f143939" />
-+    <public type="string" name="onigiri_rom_version_title" id="0x7f14393a" />
-+    <public type="string" name="onigiri_secure_ss_title" id="0x7f14393b" />
-+    <public type="string" name="onigiri_settings_title" id="0x7f14393c" />
-+    <public type="string" name="onigiri_spoof_settings_title" id="0x7f14393d" />
-+    <public type="string" name="onigiri_ss_detection_title" id="0x7f14393e" />
-+    <public type="string" name="onigiri_ui_settings_title" id="0x7f14393f" />
-+    <public type="xml" name="onigiri_settings" id="0x7f1702bb" />
+@@ -48953,4 +48953,38 @@
+     <public type="xml" name="zen_mode_select_bypassing_apps" id="0x7f18033e" />
+     <public type="xml" name="zen_mode_settings" id="0x7f18033f" />
+     <public type="xml" name="zen_mode_sound_vibration_settings" id="0x7f180340" />
++    <public type="drawable" name="sec_ic_settings_onigiri" id="0x7f08115b" />
++    <public type="string" name="keywords_onigiri_settings" id="0x7f15448b" />
++    <public type="string" name="menu_key_onigiri_settings" id="0x7f15448d" />
++    <public type="string" name="onigiri_allow_downgrade_title" id="0x7f15448e" />
++    <public type="string" name="onigiri_allow_sdkbypass_title" id="0x7f15448f" />
++    <public type="string" name="onigiri_asks_title" id="0x7f154490" />
++    <public type="string" name="onigiri_boot_sound_title" id="0x7f154491" />
++    <public type="string" name="onigiri_device_name_title" id="0x7f154492" />
++    <public type="string" name="onigiri_extra_settings_title" id="0x7f154493" />
++    <public type="string" name="onigiri_fod_anim_type_optical_g" id="0x7f154494" />
++    <public type="string" name="onigiri_fod_anim_type_optical_w" id="0x7f154495" />
++    <public type="string" name="onigiri_fod_anim_type_title" id="0x7f154496" />
++    <public type="string" name="onigiri_fod_anim_type_ultrasonic" id="0x7f154497" />
++    <public type="string" name="onigiri_games_spoof_title" id="0x7f154498" />
++    <public type="string" name="onigiri_hide_dev_title" id="0x7f154499" />
++    <public type="string" name="onigiri_max_refresh_rate_title" id="0x7f15449a" />
++    <public type="string" name="onigiri_native_blur_dialog_msg" id="0x7f15449b" />
++    <public type="string" name="onigiri_native_blur_dialog_negative" id="0x7f15449c" />
++    <public type="string" name="onigiri_native_blur_dialog_positive" id="0x7f15449d" />
++    <public type="string" name="onigiri_native_blur_dialog_title" id="0x7f15449e" />
++    <public type="string" name="onigiri_native_blur_title" id="0x7f15449f" />
++    <public type="string" name="onigiri_pif_checking" id="0x7f1544a0" />
++    <public type="string" name="onigiri_pif_error" id="0x7f1544a1" />
++    <public type="string" name="onigiri_pif_no_root" id="0x7f1544a2" />
++    <public type="string" name="onigiri_pif_up_to_date" id="0x7f1544a3" />
++    <public type="string" name="onigiri_pif_updated" id="0x7f1544a4" />
++    <public type="string" name="onigiri_pif_version_title" id="0x7f1544a5" />
++    <public type="string" name="onigiri_rom_version_title" id="0x7f1544a6" />
++    <public type="string" name="onigiri_secure_ss_title" id="0x7f1544a7" />
++    <public type="string" name="onigiri_settings_title" id="0x7f1544a8" />
++    <public type="string" name="onigiri_spoof_settings_title" id="0x7f1544a9" />
++    <public type="string" name="onigiri_ss_detection_title" id="0x7f1544aa" />
++    <public type="string" name="onigiri_ui_settings_title" id="0x7f1544ab" />
++    <public type="xml" name="onigiri_settings" id="0x7f180341" />
  </resources>
 diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 3fcb2c4..41bbfbb 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -15345,4 +15345,38 @@
+@@ -18329,4 +18329,38 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="zone_time_type_standard">Standard time</string>
      <string name="zzz_lgt_password_wrong_pin_code1">The PIN was entered incorrectly %d time.</string>
      <string name="zzz_lgt_password_wrong_pin_code2">After 3 incorrect PIN attempts, you have to enter the personal unlocking key (PUK).</string>
@@ -1172,19 +1167,9 @@ diff --git a/res/values/strings.xml b/res/values/strings.xml
 +    <string name="onigiri_ss_detection_title">Disable screenshot detection</string>
 +    <string name="onigiri_ui_settings_title">UI settings</string>
  </resources>
-diff --git a/res/xml/sec_top_level_settings.xml b/res/xml/sec_top_level_settings.xml
---- a/res/xml/sec_top_level_settings.xml
-+++ b/res/xml/sec_top_level_settings.xml
-@@ -62,6 +62,7 @@
-     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_cloud_and_account" android:title="@string/cloud_and_accounts_title" android:key="top_level_accounts_backup" android:summary="@string/summary_placeholder" android:order="-130000" android:fragment="com.samsung.android.settings.account.CloudAccountSettings" settings:controller="com.samsung.android.settings.homepage.TopLevelCloudAccountPreferenceController" settings:highlightableMenuKey="@string/menu_key_accounts_backup" />
-     <com.samsung.android.settings.widget.SecInsetCategoryPreference android:order="-100000" />
-     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_advanced_feature" android:layout="@layout/sec_homepage_software_update_preference" android:title="@string/useful_feature_title" android:key="top_level_advanced_features" android:summary="@string/summary_placeholder" android:order="-40000" android:fragment="com.samsung.android.settings.usefulfeature.Usefulfeature" settings:controller="com.samsung.android.settings.homepage.TopLevelAdvancedFeaturesPreferenceController" settings:highlightableMenuKey="@string/menu_key_advanced_features" settings:keywords="@string/keywords_advanced_features_settings" />
-+    <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_onigiri" android:title="@string/onigiri_settings_title" android:key="top_level_onigiri" android:summary="@string/onigiri_settings_summary" android:order="-39999" android:fragment="moe.foss.onigiri.OnigiriSettingsFragment" settings:controller="moe.foss.onigiri.OnigiriSettingsPreferenceController" settings:highlightableMenuKey="@string/menu_key_onigiri_settings" settings:keywords="@string/keywords_onigiri_settings" />
-     <com.samsung.android.settings.widget.SecInsetCategoryPreference android:order="0" />
-     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_digitalwellbeing" android:title="@string/app_name_digital_wellbeing" android:key="top_level_digitalwellbeing" android:summary="@string/summary_placeholder" android:order="40000" settings:controller="com.samsung.android.settings.homepage.TopLevelDigitalWellbeingPreferenceController" settings:highlightableMenuKey="@string/menu_key_digitalwellbeing">
-         <intent android:targetPackage="@string/config_sec_toplevel_digitalwellbeing_package" android:targetClass="@string/config_sec_toplevel_digitalwellbeing_class">
 diff --git a/res/xml/onigiri_settings.xml b/res/xml/onigiri_settings.xml
 new file mode 100644
+index 0000000..25991cb
 --- /dev/null
 +++ b/res/xml/onigiri_settings.xml
 @@ -0,0 +1,25 @@
@@ -1213,118 +1198,135 @@ new file mode 100644
 +        <SecSwitchPreference android:title="@string/onigiri_ss_detection_title" android:key="onigiri_ss_detection" settings:controller="moe.foss.onigiri.settings.CaptureDetectionPreferenceController" />
 +    </SecPreferenceCategory>
 +</PreferenceScreen>
+diff --git a/res/xml/sec_top_level_settings.xml b/res/xml/sec_top_level_settings.xml
+index 39468ec..5dec59e 100644
+--- a/res/xml/sec_top_level_settings.xml
++++ b/res/xml/sec_top_level_settings.xml
+@@ -68,6 +68,7 @@
+     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_cloud_and_account" android:title="@string/cloud_and_accounts_title" android:key="top_level_accounts_backup" android:summary="@string/summary_placeholder" android:order="-130000" android:fragment="com.samsung.android.settings.account.CloudAccountSettings" settings:controller="com.samsung.android.settings.homepage.TopLevelCloudAccountPreferenceController" settings:highlightableMenuKey="@string/menu_key_accounts_backup" />
+     <com.samsung.android.settings.widget.SecInsetCategoryPreference android:order="-100000" />
+     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_advanced_feature" android:layout="@layout/sec_homepage_software_update_preference" android:title="@string/useful_feature_title" android:key="top_level_advanced_features" android:summary="@string/summary_placeholder" android:order="-40000" android:fragment="com.samsung.android.settings.usefulfeature.Usefulfeature" settings:controller="com.samsung.android.settings.homepage.TopLevelAdvancedFeaturesPreferenceController" settings:highlightableMenuKey="@string/menu_key_advanced_features" settings:keywords="@string/keywords_advanced_features_settings" />
++    <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_onigiri" android:title="@string/onigiri_settings_title" android:key="top_level_onigiri" android:summary="@string/onigiri_settings_summary" android:order="-39999" android:fragment="moe.foss.onigiri.OnigiriSettingsFragment" settings:controller="moe.foss.onigiri.OnigiriSettingsPreferenceController" settings:highlightableMenuKey="@string/menu_key_onigiri_settings" settings:keywords="@string/keywords_onigiri_settings" />
+     <com.samsung.android.settings.widget.SecInsetCategoryPreference android:order="0" />
+     <com.android.settings.widget.HomepagePreference android:icon="@drawable/sec_ic_settings_digitalwellbeing" android:title="@string/app_name_digital_wellbeing" android:key="top_level_digitalwellbeing" android:summary="@string/summary_placeholder" android:order="40000" settings:controller="com.samsung.android.settings.homepage.TopLevelDigitalWellbeingPreferenceController" settings:highlightableMenuKey="@string/menu_key_digitalwellbeing">
+         <intent android:targetPackage="@string/config_sec_toplevel_digitalwellbeing_package" android:targetClass="@string/config_sec_toplevel_digitalwellbeing_class">
+diff --git a/smali/com/android/settings/core/gateway/SettingsGateway.smali b/smali/com/android/settings/core/gateway/SettingsGateway.smali
+index d6962e7..7cfcdb7 100644
+--- a/smali/com/android/settings/core/gateway/SettingsGateway.smali
++++ b/smali/com/android/settings/core/gateway/SettingsGateway.smali
+@@ -3621,7 +3621,9 @@
+ 
+     const-string v179, "com.samsung.android.fast.ui.MainActivity"
+ 
+-    filled-new-array/range {v1 .. v186}, [Ljava/lang/String;
++    const-string v187, "moe.foss.onigiri.OnigiriSettingsFragment"
++
++    filled-new-array/range {v1 .. v187}, [Ljava/lang/String;
+ 
+     move-result-object v0
+ 
 diff --git a/smali_classes2/com/android/settings/R$drawable.smali b/smali_classes2/com/android/settings/R$drawable.smali
 new file mode 100644
+index 0000000..e4f8f8e
 --- /dev/null
 +++ b/smali_classes2/com/android/settings/R$drawable.smali
 @@ -0,0 +1,4 @@
 +.class public final Lcom/android/settings/R$drawable;
 +.super Ljava/lang/Object;
 +
-+.field public static final sec_ic_settings_onigiri:I = 0x7f080e2c
++.field public static final sec_ic_settings_onigiri:I = 0x7f08115b
 diff --git a/smali_classes2/com/android/settings/R$string.smali b/smali_classes2/com/android/settings/R$string.smali
 new file mode 100644
+index 0000000..74e1ce6
 --- /dev/null
 +++ b/smali_classes2/com/android/settings/R$string.smali
 @@ -0,0 +1,68 @@
 +.class public final Lcom/android/settings/R$string;
 +.super Ljava/lang/Object;
 +
-+.field public static final keywords_onigiri_settings:I = 0x7f14391f
++.field public static final keywords_onigiri_settings:I = 0x7f15448b
 +
 +
-+.field public static final menu_key_onigiri_settings:I = 0x7f143921
++.field public static final menu_key_onigiri_settings:I = 0x7f15448d
 +
-+.field public static final onigiri_allow_downgrade_title:I = 0x7f143922
++.field public static final onigiri_allow_downgrade_title:I = 0x7f15448e
 +
-+.field public static final onigiri_allow_sdkbypass_title:I = 0x7f143923
++.field public static final onigiri_allow_sdkbypass_title:I = 0x7f15448f
 +
-+.field public static final onigiri_asks_title:I = 0x7f143924
++.field public static final onigiri_asks_title:I = 0x7f154490
 +
-+.field public static final onigiri_boot_sound_title:I = 0x7f143925
++.field public static final onigiri_boot_sound_title:I = 0x7f154491
 +
-+.field public static final onigiri_device_name_title:I = 0x7f143926
++.field public static final onigiri_device_name_title:I = 0x7f154492
 +
-+.field public static final onigiri_extra_settings_title:I = 0x7f143927
++.field public static final onigiri_extra_settings_title:I = 0x7f154493
 +
-+.field public static final onigiri_fod_anim_type_optical_g:I = 0x7f143928
++.field public static final onigiri_fod_anim_type_optical_g:I = 0x7f154494
 +
-+.field public static final onigiri_fod_anim_type_optical_w:I = 0x7f143929
++.field public static final onigiri_fod_anim_type_optical_w:I = 0x7f154495
 +
-+.field public static final onigiri_fod_anim_type_title:I = 0x7f14392a
++.field public static final onigiri_fod_anim_type_title:I = 0x7f154496
 +
-+.field public static final onigiri_fod_anim_type_ultrasonic:I = 0x7f14392b
++.field public static final onigiri_fod_anim_type_ultrasonic:I = 0x7f154497
 +
-+.field public static final onigiri_games_spoof_title:I = 0x7f14392c
++.field public static final onigiri_games_spoof_title:I = 0x7f154498
 +
-+.field public static final onigiri_hide_dev_title:I = 0x7f14392d
++.field public static final onigiri_hide_dev_title:I = 0x7f154499
 +
-+.field public static final onigiri_max_refresh_rate_title:I = 0x7f14392e
++.field public static final onigiri_max_refresh_rate_title:I = 0x7f15449a
 +
-+.field public static final onigiri_native_blur_dialog_msg:I = 0x7f14392f
++.field public static final onigiri_native_blur_dialog_msg:I = 0x7f15449b
 +
-+.field public static final onigiri_native_blur_dialog_negative:I = 0x7f143930
++.field public static final onigiri_native_blur_dialog_negative:I = 0x7f15449c
 +
-+.field public static final onigiri_native_blur_dialog_positive:I = 0x7f143931
++.field public static final onigiri_native_blur_dialog_positive:I = 0x7f15449d
 +
-+.field public static final onigiri_native_blur_dialog_title:I = 0x7f143932
++.field public static final onigiri_native_blur_dialog_title:I = 0x7f15449e
 +
-+.field public static final onigiri_native_blur_title:I = 0x7f143933
++.field public static final onigiri_native_blur_title:I = 0x7f15449f
 +
-+.field public static final onigiri_pif_checking:I = 0x7f143934
++.field public static final onigiri_pif_checking:I = 0x7f1544a0
 +
-+.field public static final onigiri_pif_error:I = 0x7f143935
++.field public static final onigiri_pif_error:I = 0x7f1544a1
 +
-+.field public static final onigiri_pif_no_root:I = 0x7f143936
++.field public static final onigiri_pif_no_root:I = 0x7f1544a2
 +
-+.field public static final onigiri_pif_up_to_date:I = 0x7f143937
++.field public static final onigiri_pif_up_to_date:I = 0x7f1544a3
 +
-+.field public static final onigiri_pif_updated:I = 0x7f143938
++.field public static final onigiri_pif_updated:I = 0x7f1544a4
 +
-+.field public static final onigiri_pif_version_title:I = 0x7f143939
++.field public static final onigiri_pif_version_title:I = 0x7f1544a5
 +
-+.field public static final onigiri_rom_version_title:I = 0x7f14393a
++.field public static final onigiri_rom_version_title:I = 0x7f1544a6
 +
-+.field public static final onigiri_secure_ss_title:I = 0x7f14393b
++.field public static final onigiri_secure_ss_title:I = 0x7f1544a7
 +
-+.field public static final onigiri_settings_title:I = 0x7f14393c
++.field public static final onigiri_settings_title:I = 0x7f1544a8
 +
-+.field public static final onigiri_spoof_settings_title:I = 0x7f14393d
++.field public static final onigiri_spoof_settings_title:I = 0x7f1544a9
 +
-+.field public static final onigiri_ss_detection_title:I = 0x7f14393e
++.field public static final onigiri_ss_detection_title:I = 0x7f1544aa
 +
-+.field public static final onigiri_ui_settings_title:I = 0x7f14393f
++.field public static final onigiri_ui_settings_title:I = 0x7f1544ab
 +
 diff --git a/smali_classes2/com/android/settings/R$xml.smali b/smali_classes2/com/android/settings/R$xml.smali
 new file mode 100644
+index 0000000..af30243
 --- /dev/null
 +++ b/smali_classes2/com/android/settings/R$xml.smali
 @@ -0,0 +1,4 @@
 +.class public final Lcom/android/settings/R$xml;
 +.super Ljava/lang/Object;
 +
-+.field public static final onigiri_settings:I = 0x7f1702bb
-diff --git a/smali_classes2/com/android/settings/core/gateway/SettingsGateway.smali b/smali_classes2/com/android/settings/core/gateway/SettingsGateway.smali
---- a/smali_classes2/com/android/settings/core/gateway/SettingsGateway.smali
-+++ b/smali_classes2/com/android/settings/core/gateway/SettingsGateway.smali
-@@ -3101,7 +3101,9 @@
++.field public static final onigiri_settings:I = 0x7f180341
+diff --git a/smali_classes2/com/android/settings/search/SearchFeatureProviderImpl$$ExternalSyntheticLambda0.smali b/smali_classes2/com/android/settings/search/SearchFeatureProviderImpl$$ExternalSyntheticLambda0.smali
+index 821788c..21e6ef4 100644
+--- a/smali_classes2/com/android/settings/search/SearchFeatureProviderImpl$$ExternalSyntheticLambda0.smali
++++ b/smali_classes2/com/android/settings/search/SearchFeatureProviderImpl$$ExternalSyntheticLambda0.smali
+@@ -2246,5 +2246,15 @@
+     goto :goto_1
  
-     const-string v136, "com.samsung.android.fast.ui.MainActivity"
- 
--    filled-new-array/range {v1 .. v139}, [Ljava/lang/String;
-+    const-string v140, "moe.foss.onigiri.OnigiriSettingsFragment"
-+
-+    filled-new-array/range {v1 .. v140}, [Ljava/lang/String;
- 
-     move-result-object v0
- 
-diff --git a/smali_classes2/com/android/settingslib/search/SearchIndexableResourcesBase.smali b/smali_classes2/com/android/settingslib/search/SearchIndexableResourcesBase.smali
---- a/smali_classes2/com/android/settingslib/search/SearchIndexableResourcesBase.smali
-+++ b/smali_classes2/com/android/settingslib/search/SearchIndexableResourcesBase.smali
-@@ -1572,6 +1572,16 @@
- 
-     invoke-virtual {p0, v0}, Lcom/android/settingslib/search/SearchIndexableResourcesBase;->addIndex(Lcom/android/settingslib/search/SearchIndexableData;)V
- 
+     :cond_1
 +    new-instance v0, Lcom/android/settingslib/search/SearchIndexableData;
 +
 +    const-class v1, Lmoe/foss/onigiri/OnigiriSettingsFragment;
@@ -1335,11 +1337,11 @@ diff --git a/smali_classes2/com/android/settingslib/search/SearchIndexableResour
 +
 +    invoke-virtual {p0, v0}, Lcom/android/settingslib/search/SearchIndexableResourcesBase;->addIndex(Lcom/android/settingslib/search/SearchIndexableData;)V
 +
-     return-void
+     return-object p0
  .end method
- 
 diff --git a/smali_classes4/com/android/settings/Settings$OnigiriSettingsActivity.smali b/smali_classes4/com/android/settings/Settings$OnigiriSettingsActivity.smali
 new file mode 100644
+index 0000000..81ff9df
 --- /dev/null
 +++ b/smali_classes4/com/android/settings/Settings$OnigiriSettingsActivity.smali
 @@ -0,0 +1,13 @@
@@ -1358,6 +1360,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/OnigiriSettingsFragment.smali b/smali_classes4/moe/foss/onigiri/OnigiriSettingsFragment.smali
 new file mode 100644
+index 0000000..18b22cf
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/OnigiriSettingsFragment.smali
 @@ -0,0 +1,112 @@
@@ -1475,7 +1478,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/OnigiriSettingsPreferenceController.smali b/smali_classes4/moe/foss/onigiri/OnigiriSettingsPreferenceController.smali
 new file mode 100644
-index 0000000..8e48381
+index 0000000..7fdd94f
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/OnigiriSettingsPreferenceController.smali
 @@ -0,0 +1,163 @@
@@ -1644,6 +1647,7 @@ index 0000000..8e48381
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda0.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda0.smali
 new file mode 100644
+index 0000000..87914c0
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda0.smali
 @@ -0,0 +1,46 @@
@@ -1695,6 +1699,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda1.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda1.smali
 new file mode 100644
+index 0000000..97aaf51
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda1.smali
 @@ -0,0 +1,34 @@
@@ -1734,6 +1739,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda2.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda2.smali
 new file mode 100644
+index 0000000..963404b
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils$$ExternalSyntheticLambda2.smali
 @@ -0,0 +1,46 @@
@@ -1785,6 +1791,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
 new file mode 100644
+index 0000000..03b21da
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
 @@ -0,0 +1,583 @@
@@ -2373,7 +2380,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/ASKSPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/ASKSPreferenceController.smali
 new file mode 100644
-index 0000000..f636085
+index 0000000..dbd0664
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/ASKSPreferenceController.smali
 @@ -0,0 +1,171 @@
@@ -2550,7 +2557,7 @@ index 0000000..f636085
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/AppDowngradePreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/AppDowngradePreferenceController.smali
 new file mode 100644
-index 0000000..637e009
+index 0000000..d640c40
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/AppDowngradePreferenceController.smali
 @@ -0,0 +1,183 @@
@@ -2739,7 +2746,7 @@ index 0000000..637e009
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/AppTargetSDKBypassPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/AppTargetSDKBypassPreferenceController.smali
 new file mode 100644
-index 0000000..235fe46
+index 0000000..7619862
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/AppTargetSDKBypassPreferenceController.smali
 @@ -0,0 +1,183 @@
@@ -2928,7 +2935,7 @@ index 0000000..235fe46
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/BootSoundPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/BootSoundPreferenceController.smali
 new file mode 100644
-index 0000000..6217969
+index 0000000..b27a884
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/BootSoundPreferenceController.smali
 @@ -0,0 +1,167 @@
@@ -3101,7 +3108,7 @@ index 0000000..6217969
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali
 new file mode 100644
-index 0000000..73a00e4
+index 0000000..5fa3c0a
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali
 @@ -0,0 +1,183 @@
@@ -3290,7 +3297,7 @@ index 0000000..73a00e4
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/DeviceNamePreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/DeviceNamePreferenceController.smali
 new file mode 100644
-index 0000000..3e0ad92
+index 0000000..7553df5
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/DeviceNamePreferenceController.smali
 @@ -0,0 +1,175 @@
@@ -3471,7 +3478,7 @@ index 0000000..3e0ad92
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/ForceMaxRefreshRatePreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/ForceMaxRefreshRatePreferenceController.smali
 new file mode 100644
-index 0000000..6b8a2d3
+index 0000000..a610139
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/ForceMaxRefreshRatePreferenceController.smali
 @@ -0,0 +1,266 @@
@@ -3743,7 +3750,7 @@ index 0000000..6b8a2d3
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/GamesPropsPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/GamesPropsPreferenceController.smali
 new file mode 100644
-index 0000000..68af51c
+index 0000000..c97f6e0
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/GamesPropsPreferenceController.smali
 @@ -0,0 +1,167 @@
@@ -3916,7 +3923,7 @@ index 0000000..68af51c
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/HideDeveloperStatusPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/HideDeveloperStatusPreferenceController.smali
 new file mode 100644
-index 0000000..571a3c0
+index 0000000..ebd306c
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/HideDeveloperStatusPreferenceController.smali
 @@ -0,0 +1,183 @@
@@ -4105,6 +4112,7 @@ index 0000000..571a3c0
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController$$ExternalSyntheticLambda0.smali b/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController$$ExternalSyntheticLambda0.smali
 new file mode 100644
+index 0000000..a8c2d18
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController$$ExternalSyntheticLambda0.smali
 @@ -0,0 +1,34 @@
@@ -4144,7 +4152,7 @@ new file mode 100644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController.smali
 new file mode 100644
-index 0000000..5cc2644
+index 0000000..ea09ab9
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/LiveBlurPreferenceController.smali
 @@ -0,0 +1,318 @@
@@ -4468,7 +4476,7 @@ index 0000000..5cc2644
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali
 new file mode 100644
-index 0000000..1922a64
+index 0000000..9dfdd32
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali
 @@ -0,0 +1,214 @@
@@ -4688,7 +4696,7 @@ index 0000000..1922a64
 +.end method
 diff --git a/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
 new file mode 100644
-index 0000000..3ba2474
+index 0000000..fcfb680
 --- /dev/null
 +++ b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
 @@ -0,0 +1,185 @@
