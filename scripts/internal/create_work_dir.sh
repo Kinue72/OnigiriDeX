@@ -7,6 +7,7 @@ CHECK_BUILD_DEPENDENCIES || exit 1
 
 python3 "$SRC_DIR/scripts/verify_fw.py" "$SOURCE_FIRMWARE" "$FW_DIR/${SOURCE_FIRMWARE/\//_}" || exit 1
 python3 "$SRC_DIR/scripts/verify_fw.py" "$TARGET_FIRMWARE" "$FW_DIR/${TARGET_FIRMWARE/\//_}" || exit 1
+python3 "$SRC_DIR/scripts/verify_fw.py" "$TARGET_SYSTEM_FIRMWARE" "$FW_DIR/${TARGET_SYSTEM_FIRMWARE/\//_}" || exit 1
 
 SOURCE_FIRMWARE_PATH="${SOURCE_FIRMWARE/\//_}"
 TARGET_FIRMWARE_PATH="${TARGET_FIRMWARE/\//_}"

@@ -29,15 +29,17 @@ import verify_fw  # noqa: E402
 
 
 class TestSlimFw(unittest.TestCase):
-    def _make_fw(self, root: Path, model: str, csc: str, device: str, version: str):
-        d = root / f"{model}_{csc}"
+    def _make_fw(self, root: Path, spec: dict, suffix: str = ""):
+        model, csc, device, version = spec["model"], spec["csc"], spec["device"], spec["version"].split("/")[0]
+        d = root / f"{model}_{csc}{suffix}"
         for part in ("system", "vendor", "product", "odm", "system_ext"):
             (d / part).mkdir(parents=True, exist_ok=True)
             (d / f"fs_config-{part}").write_text(f"{part} 0 0 755\n")
             (d / f"file_context-{part}").write_text(f"/{part} u:object_r:system_file:s0\n")
         (d / "system/system").mkdir(parents=True, exist_ok=True)
         (d / "system/system/build.prop").write_text(
-            f"ro.build.version.incremental={version}\nro.build.version.sdk=35\n"
+            f"ro.build.version.incremental={version}\nro.build.version.sdk={spec['sdk']}\n"
+            f"ro.product.system.device={device}\n"
         )
         (d / "vendor/build.prop").write_text(
             f"ro.product.vendor.model={model}\nro.product.vendor.device={device}\n"
@@ -72,7 +74,7 @@ class TestSlimFw(unittest.TestCase):
             tmp = Path(tmp)
             fw = tmp / "src/fw"
             out_archives = tmp / "archives"
-            donor_d = self._make_fw(fw, donor["model"], donor["csc"], donor["device"], donor["version"].split("/")[0])
+            donor_d = self._make_fw(fw, donor)
             # Populate several donor system subdirs + unused vendor blob
             for i in range(6):
                 p = donor_d / f"system/system/priv-app/App{i}"
@@ -80,18 +82,20 @@ class TestSlimFw(unittest.TestCase):
                 (p / f"App{i}.apk").write_bytes(bytes([i]) * (8192 * (i + 1)))
             (donor_d / "vendor/huge_unused.bin").write_bytes(b"X" * 65536)
 
-            tgt_d = self._make_fw(fw, target["model"], target["csc"], target["device"], target["version"].split("/")[0])
+            tgt_d = self._make_fw(fw, target)
+            system = {**target, **target["system"]}
+            sys_d = self._make_fw(fw, system, "-system")
             (tgt_d / "vendor/etc/selinux").mkdir(parents=True)
             (tgt_d / "vendor/etc/selinux/plat_sepolicy_vers.txt").write_text("35.0\n")
             (tgt_d / "vendor/etc/selinux/plat_pub_versioned.cil").write_text("(type foo)\n")
             (tgt_d / "vendor/lib64/hw").mkdir(parents=True)
             (tgt_d / "vendor/lib64/hw/camera.qcom.so").write_bytes(b"CAMHAL")
-            (tgt_d / "product/overlay").mkdir(parents=True)
-            (tgt_d / "product/overlay/framework-res__b5qxxx__auto_generated_rro_product.apk").write_bytes(b"RRO")
-            (tgt_d / "system/system/lib64").mkdir(parents=True)
-            (tgt_d / "system/system/lib64/libfoo.camera.samsung.so").write_bytes(b"CAMLIB")
-            (tgt_d / "system/system/priv-app/UnusedFlipApp").mkdir(parents=True)
-            (tgt_d / "system/system/priv-app/UnusedFlipApp/Unused.apk").write_bytes(b"BLOAT" * 10000)
+            (sys_d / "product/overlay").mkdir(parents=True)
+            (sys_d / "product/overlay/framework-res__b5qxxx__auto_generated_rro_product.apk").write_bytes(b"RRO")
+            (sys_d / "system/system/lib64").mkdir(parents=True)
+            (sys_d / "system/system/lib64/libfoo.camera.samsung.so").write_bytes(b"CAMLIB")
+            (sys_d / "system/system/priv-app/UnusedFlipApp").mkdir(parents=True)
+            (sys_d / "system/system/priv-app/UnusedFlipApp/Unused.apk").write_bytes(b"BLOAT" * 10000)
 
             donor_archives = slim_fw.build_donor_shards(fw, out_archives, "abc123", f"{donor['model']}_{donor['csc']}")
             tgt_archives = slim_fw.build_target_archives(fw, out_archives, "abc123", target["model"], target["csc"])
@@ -121,8 +125,10 @@ class TestSlimFw(unittest.TestCase):
             # Extract ONLY fw-target (without fw-vendor): verify_fw must pass and unused Flip5 app is absent.
             subprocess.run(["sh", "-c", f'zstd -dc "{tgt_archives[0]}" | tar -x -C "{dst}"'], check=True)
             dst_tgt = dst / f"fw/{target['model']}_{target['csc']}"
-            self.assertFalse((dst_tgt / "system/system/priv-app/UnusedFlipApp/Unused.apk").exists())
-            self.assertTrue((dst_tgt / "system/system/lib64/libfoo.camera.samsung.so").is_file())
+            dst_sys = dst / f"fw/{target['model']}_{target['csc']}-system"
+            self.assertFalse((dst_sys / "system/system/priv-app/UnusedFlipApp/Unused.apk").exists())
+            self.assertTrue((dst_sys / "system/system/lib64/libfoo.camera.samsung.so").is_file())
+            verify_fw.verify_system(dst_sys, system)
             self.assertTrue((dst_tgt / "vendor/etc/selinux/plat_sepolicy_vers.txt").is_file())
             self.assertFalse((dst_tgt / "vendor/lib64/hw/camera.qcom.so").exists())
             verify_fw.verify_firmware(dst_tgt, target)

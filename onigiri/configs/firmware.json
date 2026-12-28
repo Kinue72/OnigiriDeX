@@ -3,10 +3,15 @@
     "SM-F731B": {
       "model": "SM-F731B",
       "csc": "XXV",
-      "version": "F731BXXS7HZL2/F731BOXM7HZIJ/F731BXXS7HZL2",
-      "md5": "a708e3f4984e7f694ae266f5eb475258",
+      "version": "F731BXXS5EYI1/F731BOXM5EYD9/F731BXXS5EYI1",
+      "md5": "e3ef1e549d42be28552c4ec057da5e4f",
       "device": "b5q",
-      "sdk": 37
+      "sdk": 35,
+      "system": {
+        "version": "F731BXXS7HZL2/F731BOXM7HZIJ/F731BXXS7HZL2",
+        "md5": "a708e3f4984e7f694ae266f5eb475258",
+        "sdk": 37
+      }
     },
     "SM-F731N": {
       "model": "SM-F731N",
