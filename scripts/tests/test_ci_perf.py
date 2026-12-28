@@ -90,6 +90,8 @@ class TestSlimFw(unittest.TestCase):
             (tgt_d / "vendor/etc/selinux/plat_pub_versioned.cil").write_text("(type foo)\n")
             (tgt_d / "vendor/lib64/hw").mkdir(parents=True)
             (tgt_d / "vendor/lib64/hw/camera.qcom.so").write_bytes(b"CAMHAL")
+            (sys_d / "product/etc/build.prop").write_text(
+                f"ro.product.build.version.incremental={system['version'].split('/')[0]}\n")
             (sys_d / "product/overlay").mkdir(parents=True)
             (sys_d / "product/overlay/framework-res__b5qxxx__auto_generated_rro_product.apk").write_bytes(b"RRO")
             (sys_d / "system/system/lib64").mkdir(parents=True)
