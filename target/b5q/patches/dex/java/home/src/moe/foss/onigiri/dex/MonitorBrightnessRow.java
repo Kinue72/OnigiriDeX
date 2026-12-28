@@ -7,6 +7,7 @@ import android.os.SemSystemProperties;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.AttributeSet;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -108,7 +109,10 @@ public final class MonitorBrightnessRow extends FrameLayout
     public void run() {
         String level = SemSystemProperties.get("sys.onigiri.monitor.level", "");
         boolean known = level.matches("\\d+");
-        setVisibility(known || level.equals("ready") ? VISIBLE : GONE);
+        DisplayMetrics screen = getResources().getDisplayMetrics();
+        // A low screen (1080p at 2x) only has room for the volume slider.
+        boolean room = screen.heightPixels >= 600 * screen.density;
+        setVisibility(room && (known || level.equals("ready")) ? VISIBLE : GONE);
         if (!mTracking && SystemClock.uptimeMillis() - mWritten > POLL_MS) {
             mSlider.setProgress(known ? Integer.parseInt(level)
                     : Settings.Global.getInt(getContext().getContentResolver(), LEVEL, 50));
