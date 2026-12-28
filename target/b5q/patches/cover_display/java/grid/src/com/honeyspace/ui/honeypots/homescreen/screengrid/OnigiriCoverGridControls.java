@@ -46,6 +46,7 @@ public final class OnigiriCoverGridControls
     private static final int ID_TITLE = 0x7f0a05d3; // R.id.screen_grid_title
     private static final int ID_ACTIONS = 0x7f0a012d; // R.id.cancel_save_button_layout
     private static final int ID_CHIPS = 0x7f0a05cf; // R.id.screen_grid_buttons
+    private static final int ID_DOTS = 0x7f0a04ee; // R.id.page_indicator_container
     private static final String PAGE =
             "com.honeyspace.ui.honeypots.workspace.presentation.WorkspaceCellLayoutContainer";
 
@@ -58,6 +59,7 @@ public final class OnigiriCoverGridControls
     private int stockTitleGravity, color;
     private String shown;
     private ViewGroup pages;
+    private View dots;
     private final Rect rect = new Rect();
     private final int[] loc = new int[2];
 
@@ -150,12 +152,11 @@ public final class OnigiriCoverGridControls
         if (title == null || actions == null || done == null || cancel == null) return;
         int w = panel.getWidth(), edge = dp(12);
         actions.layout(0, actions.getTop(), w, actions.getBottom());
-        int cw = cancel.getMeasuredWidth(), dw = done.getMeasuredWidth();
+        // The buttons' stock min width leaves the title half the room it needs.
+        int cw = fit(cancel), dw = fit(done);
         cancel.layout(edge, cancel.getTop(), edge + cw, cancel.getBottom());
         done.layout(w - edge - dw, done.getTop(), w - edge, done.getBottom());
-        // Buttons center their text in a min-width box: keep the title clear of the text only.
-        int side = Math.max((cw + textWidth(cancel)) / 2, (dw + textWidth(done)) / 2);
-        int avail = w - 2 * (edge + side + dp(8));
+        int avail = w - 2 * (edge + Math.max(cw, dw));
         int tw = title.getMeasuredWidth(), th = title.getMeasuredHeight();
         if (tw > avail) {
             tw = Math.max(avail, 0);
@@ -167,17 +168,32 @@ public final class OnigiriCoverGridControls
         place();
     }
 
-    private static int textWidth(TextView t) {
-        return (int) Math.ceil(t.getPaint().measureText(t.getText().toString()));
+    private int fit(Button b) {
+        int text = (int) Math.ceil(b.getPaint().measureText(b.getText().toString()));
+        int width = Math.min(b.getMeasuredWidth(), text + dp(24));
+        b.setPadding(0, b.getPaddingTop(), 0, b.getPaddingBottom());
+        b.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(b.getMeasuredHeight(), View.MeasureSpec.EXACTLY));
+        return width;
     }
 
     @Override
     public boolean onPreDraw() {
-        if (active && panel.isShown()) {
+        boolean shown = active && panel.isShown();
+        if (shown) {
             refresh();
             place();
         }
+        showDots(!shown);
         return true;
+    }
+
+    /** The column stepper takes the place of Home's page dots. */
+    private void showDots(boolean show) {
+        if (dots == null && !show) dots = panel.getRootView().findViewById(ID_DOTS);
+        if (dots == null) return;
+        dots.setTransitionAlpha(show ? 1f : 0f);
+        if (show) dots = null;
     }
 
     /**
@@ -363,6 +379,7 @@ public final class OnigiriCoverGridControls
     @Override
     public void onViewDetachedFromWindow(View v) {
         v.getViewTreeObserver().removeOnPreDrawListener(this);
+        showDots(true);
         pages = null;
     }
 }
