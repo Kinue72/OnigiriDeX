@@ -2,13 +2,23 @@
 """Pin the HZL2 Flip5 policy and emit the High performance limiter changes."""
 import hashlib
 from pathlib import Path
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+# Of the decrypted tables: Samsung encrypts the same ones afresh for every build and region.
 HASHES = {
-    'siop_default': 'd358450abae9f1c196fcccaf12846835ecbd55f3694e59f44c370774e9bea0b8',
-    'siop_model': 'c94ffeddd2b973e6d4df2f6cfe773ca06b8c6afe2ad2e610c91bc8b428a7ae26',
+    'siop_default': '78994fdb4c3e2ebee66f3919bfde7f6ecc80ce4d10edff1055031791270a5d66',
+    'siop_model': 'f10d1ce3cced189f77b2f1ebd34581da74e4acaa8c5102904cede60a28e0a4d1',
 }
+KEY = hashlib.sha256(b'siop_b5q_sm8550').hexdigest()
+
+
+def table_hash(path):
+    data = path.read_bytes()
+    table = subprocess.run(['openssl', 'enc', '-d', '-aes-256-cbc', '-K', KEY, '-iv', data[:16].hex()],
+                           input=data[16:], capture_output=True)
+    return hashlib.sha256(table.stdout).hexdigest() if table.returncode == 0 else None
 
 
 def cooler_policy():
@@ -49,7 +59,7 @@ def cooler_policy():
 
 def main(source, output):
     for name, expected in HASHES.items():
-        if hashlib.sha256((source / name).read_bytes()).hexdigest() != expected:
+        if table_hash(source / name) != expected:
             raise ValueError(f'Unsupported Samsung thermal table: {name}')
     policy = cooler_policy()
     ET.indent(policy)
