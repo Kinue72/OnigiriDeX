@@ -32,6 +32,7 @@ setprop() { echo "$*" >>calls; }
 cmd() { echo "$*" >>calls; }
 log() { :; }
 taskset() { :; }
+settings() { echo "$saver"; }
 mirror=true
 published=0
 '''
@@ -72,16 +73,20 @@ pace
 cat calls
 '''), [FORCE, 'sys.onigiri.mirror_rate 165', CHANGE, FORCE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE, RESET])
 
-    def test_dex_has_its_own_switch_and_no_display_zero_override(self):
+    def test_dex_has_its_own_switch_no_display_zero_override_and_stops_for_power_saving(self):
         self.assertEqual(self.run_shell('''
 display=${display/false/true}
 pace $(monitor)
 dex=true
 pace $(monitor)
+saver=1
+pace $(monitor)
+saver=0
+pace $(monitor)
 dex=false
 pace $(monitor)
 cat calls
-'''), [FORCE, RESET])
+'''), [FORCE, RESET, FORCE, RESET])
 
     def test_only_publish_confirmed_rate(self):
         self.assertEqual(self.run_shell('''

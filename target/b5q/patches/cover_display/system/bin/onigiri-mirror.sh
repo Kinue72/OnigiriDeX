@@ -6,7 +6,8 @@
 # - Fit: while the monitor mirrors the phone, display 0 takes the monitor's shape at 240 dpi, so
 #   the mirror fills it. "Fit mirroring to monitor" (on by default) turns that off.
 # - Zone apps: opened once each time DeX starts.
-# - Power saving, which holds every screen to 60 Hz, stays off while the phone charges.
+# - Power saving, which holds every screen to 60 Hz, stays off while the phone charges; without
+#   a charger it keeps the monitor from leading.
 
 DP=/sys/class/drm/card0-DP-1/status
 DPI=240
@@ -68,7 +69,8 @@ sf_cpus() {
     taskset -p "$1" "$(pidof surfaceflinger)" >/dev/null 2>&1
 }
 
-# Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX), else undo it.
+# Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX) and power saving
+# is not, else undo it.
 pace() {
     rate=0
     want=
@@ -76,17 +78,17 @@ pace() {
         dex) switch=dex_high_refresh ;;
         *) switch=mirror_high_refresh ;;
     esac
-    if [ -n "$1" ] && [ "${2%%.*}" -gt 60 ] && [ "$(getprop persist.sys.onigiri.$switch)" = true ]; then
+    if [ -n "$1" ] && [ "${2%%.*}" -gt 60 ] && [ "$(getprop persist.sys.onigiri.$switch)" = true ] &&
+        [ "$(settings get global low_power)" != 1 ]; then
         want=$1
     fi
     if [ -n "$want" ]; then
         active=$(leader)
         if [ "$paced" != "$want" ] || [ "$active" != "$want" ]; then
             service call SurfaceFlingerAIDL 84 i64 "$want" >/dev/null
-            sf_cpus f8
             paced=$want
             active=$(leader)
-            [ "$active" = "$want" ] && log "monitor $want pacing at $2 Hz"
+            [ "$active" = "$want" ] && sf_cpus f8 && log "monitor $want pacing at $2 Hz"
         fi
         if [ "$active" = "$want" ] && [ "$3" != dex ]; then
             rate=${2%%.*}
@@ -95,8 +97,7 @@ pace() {
     elif [ -n "$paced" ]; then
         # `service` succeeds even when the call fails: ask, and try again next poll if it did.
         service call SurfaceFlingerAIDL 85 >/dev/null
-        sf_cpus ff
-        unforced && paced=
+        sf_cpus ff && unforced && paced=
     fi
     if [ "$published" != "$rate" ]; then
         setprop "$RATE" "$rate" && cmd display onigiri-mirror-changed && published=$rate
