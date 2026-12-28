@@ -7,8 +7,12 @@ SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_LCD_CONFIG_HFR_SUPPORTED_REFRE
 SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_LCD_CONFIG_SUB_HFR_MODE" "0"
 SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_LCD_CONFIG_SUB_HFR_SUPPORTED_REFRESH_RATE" "60"
 
-# Quick Shot launches on display 1, which is the disabled inner panel in this ROM.
-sed -i '/name="SUPPORT_QUICK_SHOT"/s/value="true"/value="false"/' \
+# Quick Shot launches on display 1, which is the disabled inner panel in this ROM, and FlipShot turns
+# on a separate cover display, which is the main one here. The F731B One UI 9 file no longer lists Quick
+# Shot (the FLIP feature deleted above turns it on); it stays in the list for models that still do.
+# Camera Assistant's focus peaking needs two vendor tags (focusPeakingColor and focusPeakingIntensity)
+# that the One UI 7 camera HAL doesn't have, so its switch would do nothing.
+sed -i -E '/name="SUPPORT_(QUICK_SHOT|FLIP_SHOT|CAMERA_ASSISTANT_FOCUS_PEAKING)"/s/value="true"/value="false"/' \
     "$WORK_DIR/system/system/cameradata/camera-feature.xml"
 
 if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ]; then
