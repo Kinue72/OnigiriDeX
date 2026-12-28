@@ -9,45 +9,44 @@ crashed on the shutter ("Camera failed"). Offer the front camera only while
 uses the rear lenses: no switch button or gesture, and saved or requested
 selfie launches open the rear lenses.
 
-diff --git a/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali b/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
---- a/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
-+++ b/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
-@@ -2633,6 +2633,25 @@
+diff --git a/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali b/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
+index 552bc29..aa709d8 100644
+--- a/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
++++ b/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
+@@ -2529,7 +2529,22 @@
  
-     invoke-direct {p0, p1}, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->updateInitialSettingsForFoldableDevices(Landroid/content/Intent;)V
+     iput v3, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
  
 +    # Onigiri: a saved selfie facing, a voice selfie or a front-camera intent opens the rear
-+    # lenses on the cover (see FoldUtil.isInnerPanelShown).
-+    iget p1, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialFacing:I
++    # lenses on the cover (see ui.o0.isInnerPanelShown).
+     :cond_32
++    iget p1, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
 +
-+    const/4 p2, 0x1
++    if-ne p1, v8, :onigiri_initial_facing
 +
-+    if-ne p1, p2, :onigiri_initial_facing
-+
-+    invoke-static {}, Lcom/sec/android/app/camera/util/FoldUtil;->isInnerPanelShown()Z
++    invoke-static {}, Lui/o0;->isInnerPanelShown()Z
 +
 +    move-result p1
 +
 +    if-nez p1, :onigiri_initial_facing
 +
-+    const/4 p1, 0x0
-+
-+    iput p1, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialFacing:I
++    iput v3, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
 +
 +    :onigiri_initial_facing
-     iget p1, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialShootingModeId:I
+     iget p1, p0, Lcom/sec/android/app/camera/shootingmode/e;->k:I
  
-     iget p2, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialFacing:I
-diff --git a/smali_classes4/com/sec/android/app/camera/util/CameraShootingMode$ShortcutInfo.smali b/smali_classes4/com/sec/android/app/camera/util/CameraShootingMode$ShortcutInfo.smali
---- a/smali_classes4/com/sec/android/app/camera/util/CameraShootingMode$ShortcutInfo.smali
-+++ b/smali_classes4/com/sec/android/app/camera/util/CameraShootingMode$ShortcutInfo.smali
-@@ -374,6 +374,20 @@
- .method public isFrontFacingSupported()Z
+     iget p2, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
+diff --git a/smali_classes4/ui/g0.smali b/smali_classes4/ui/g0.smali
+index 1a04293..2b80656 100644
+--- a/smali_classes4/ui/g0.smali
++++ b/smali_classes4/ui/g0.smali
+@@ -289,6 +289,20 @@
+ .method public final e()Z
      .locals 4
  
 +    # Onigiri: no mode offers the front camera on the cover, like the stock Flip cover camera
 +    # (rear lenses only). This hides the switch button and refuses the switch gesture.
-+    invoke-static {}, Lcom/sec/android/app/camera/util/FoldUtil;->isInnerPanelShown()Z
++    invoke-static {}, Lui/o0;->isInnerPanelShown()Z
 +
 +    move-result v0
 +
@@ -59,14 +58,15 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/CameraShootingMode$S
 +
 +    :onigiri_front_camera_shown
 +
-     invoke-static {}, Lcom/sec/android/app/camera/util/CameraShootingMode;->d()Ljava/lang/Object;
+     sget-object v0, Lui/h0;->a:Ljava/lang/Object;
  
-     move-result-object v0
-diff --git a/smali_classes4/com/sec/android/app/camera/util/FoldUtil.smali b/smali_classes4/com/sec/android/app/camera/util/FoldUtil.smali
---- a/smali_classes4/com/sec/android/app/camera/util/FoldUtil.smali
-+++ b/smali_classes4/com/sec/android/app/camera/util/FoldUtil.smali
-@@ -840,6 +840,57 @@
-     .end packed-switch
+     monitor-enter v0
+diff --git a/smali_classes4/ui/o0.smali b/smali_classes4/ui/o0.smali
+index 5b70eb4..98eed4b 100644
+--- a/smali_classes4/ui/o0.smali
++++ b/smali_classes4/ui/o0.smali
+@@ -572,6 +572,57 @@
+     return p0
  .end method
  
 +.method public static isInnerPanelShown()Z
@@ -120,6 +120,6 @@ diff --git a/smali_classes4/com/sec/android/app/camera/util/FoldUtil.smali b/sma
 +    return v1
 +.end method
 +
- .method public static isMainScreen()Z
+ .method public static p()Z
      .locals 1
  
