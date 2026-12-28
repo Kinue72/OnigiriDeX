@@ -10,44 +10,10 @@ Subject: [PATCH] Introduce FloatingFeatureHooks
  create mode 100644 smali_classes6/moe/foss/onigiri/FloatingFeatureHooks.smali
 
 diff --git a/smali_classes6/com/samsung/android/feature/SemFloatingFeature.smali b/smali_classes6/com/samsung/android/feature/SemFloatingFeature.smali
-index 8a5dc15b..a6ce5287 100644
+index df11b72..1a9265f 100644
 --- a/smali_classes6/com/samsung/android/feature/SemFloatingFeature.smali
 +++ b/smali_classes6/com/samsung/android/feature/SemFloatingFeature.smali
-@@ -570,6 +570,19 @@
-     return v0
- 
-     :cond_0
-+    invoke-static {p1}, Lmoe/foss/onigiri/FloatingFeatureHooks;->onGetBooleanHook(Ljava/lang/String;)Ljava/lang/Boolean;
-+
-+    move-result-object v1
-+
-+    if-eqz v1, :cond_1
-+
-+    invoke-virtual {v1}, Ljava/lang/Boolean;->booleanValue()Z
-+
-+    move-result v0
-+
-+    goto :goto_0
-+
-+    :cond_1
-     iget-object v1, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
- 
-     invoke-virtual {v1, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
-@@ -578,11 +591,11 @@
- 
-     check-cast v1, Ljava/lang/String;
- 
--    if-nez v1, :cond_1
-+    if-nez v1, :cond_2
- 
-     goto :goto_0
- 
--    :cond_1
-+    :cond_2
-     invoke-static {v1}, Ljava/lang/Boolean;->parseBoolean(Ljava/lang/String;)Z
- 
-     move-result v0
-@@ -633,6 +646,19 @@
+@@ -499,6 +499,21 @@
      return v0
  
      :cond_0
@@ -55,65 +21,21 @@ index 8a5dc15b..a6ce5287 100644
 +
 +    move-result-object v0
 +
-+    if-eqz v0, :cond_1
++    if-eqz v0, :onigiri_stock
 +
 +    invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
 +
-+    move-result v1
++    move-result p0
 +
-+    goto :goto_0
++    return p0
 +
-+    :cond_1
-     iget-object v0, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
- 
-     invoke-virtual {v0, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
-@@ -641,13 +667,13 @@
- 
-     check-cast v0, Ljava/lang/String;
- 
--    if-nez v0, :cond_1
-+    if-nez v0, :cond_2
- 
-     move v1, p2
- 
-     goto :goto_0
- 
--    :cond_1
-+    :cond_2
-     invoke-static {v0}, Ljava/lang/Boolean;->parseBoolean(Ljava/lang/String;)Z
- 
-     move-result v1
-@@ -826,6 +852,15 @@
-     return-object v0
- 
-     :cond_0
-+    invoke-static {p1}, Lmoe/foss/onigiri/FloatingFeatureHooks;->onGetStringHook(Ljava/lang/String;)Ljava/lang/String;
++    :onigiri_stock
++    const/4 v0, 0x0
 +
-+    move-result-object v1
-+
-+    if-eqz v1, :cond_1
-+
-+    return-object v1
-+
-+    :cond_1
-     iget-object v1, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
+     iget-object p0, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
  
-     invoke-virtual {v1, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
-@@ -834,11 +869,11 @@
- 
-     check-cast v1, Ljava/lang/String;
- 
--    if-nez v1, :cond_1
-+    if-nez v1, :cond_2
- 
-     goto :goto_0
- 
--    :cond_1
-+    :cond_2
-     move-object v0, v1
- 
-     :goto_0
-@@ -887,6 +922,15 @@
+     invoke-virtual {p0, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
+@@ -625,6 +640,17 @@
      return-object v0
  
      :cond_0
@@ -121,33 +43,19 @@ index 8a5dc15b..a6ce5287 100644
 +
 +    move-result-object v0
 +
-+    if-eqz v0, :cond_1
++    if-eqz v0, :onigiri_stock
 +
 +    return-object v0
 +
-+    :cond_1
-     iget-object v0, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
++    :onigiri_stock
++    const-string v0, ""
++
+     iget-object p0, p0, Lcom/samsung/android/feature/SemFloatingFeature;->mFeatureList:Ljava/util/Hashtable;
  
-     invoke-virtual {v0, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
-@@ -895,13 +939,13 @@
- 
-     check-cast v0, Ljava/lang/String;
- 
--    if-nez v0, :cond_1
-+    if-nez v0, :cond_2
- 
-     move-object v1, p2
- 
-     goto :goto_0
- 
--    :cond_1
-+    :cond_2
-     move-object v1, v0
- 
-     :goto_0
+     invoke-virtual {p0, p1}, Ljava/util/Hashtable;->get(Ljava/lang/Object;)Ljava/lang/Object;
 diff --git a/smali_classes6/moe/foss/onigiri/FloatingFeatureHooks.smali b/smali_classes6/moe/foss/onigiri/FloatingFeatureHooks.smali
 new file mode 100644
-index 00000000..6b06b7ef
+index 0000000..67e8ee1
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/FloatingFeatureHooks.smali
 @@ -0,0 +1,272 @@
@@ -423,6 +331,3 @@ index 00000000..6b06b7ef
 +    :cond_1
 +    return-object v0
 +.end method
--- 
-2.46.0
-

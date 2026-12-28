@@ -1,0 +1,2 @@
+# Disable scroll triple buffering (extra frames queued during flings), as on One UI 7
+debug.enable.stb=false
