@@ -32,6 +32,9 @@ def verify_system(folder, spec):
     ):
         if system.get(key) != value:
             raise ValueError(f"System firmware mismatch: {key} is {system.get(key)!r}, expected {value}")
+    product = read_values(folder / "product/etc/build.prop")
+    if product.get("ro.product.build.version.incremental") != spec["version"].split("/")[0]:
+        raise ValueError("System firmware mismatch: product is from another build")
     for partition in ("system", "product"):
         for path in (folder / partition, folder / f"fs_config-{partition}", folder / f"file_context-{partition}"):
             if not path.exists():
