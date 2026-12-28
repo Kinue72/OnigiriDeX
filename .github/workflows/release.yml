@@ -609,7 +609,7 @@ jobs:
             rm -rf out/cache/apktool
           fi
 
-          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc' onigiri/configs/firmware.json |
+          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc + ("", if .system then "-system" else empty end)' onigiri/configs/firmware.json |
             while read -r FIRMWARE; do
               python3 scripts/verify_fw.py "$FIRMWARE" "out/fw/${FIRMWARE/\//_}"
             done

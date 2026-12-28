@@ -22,6 +22,22 @@ def read_values(path):
     return values
 
 
+def verify_system(folder, spec):
+    """The model's newer firmware, of which extract_fw.sh keeps only system and product."""
+    system = read_values(folder / "system/system/build.prop")
+    for key, value in (
+        ("ro.product.system.device", spec["device"]),
+        ("ro.build.version.incremental", spec["version"].split("/")[0]),
+        ("ro.build.version.sdk", str(spec["sdk"])),
+    ):
+        if system.get(key) != value:
+            raise ValueError(f"System firmware mismatch: {key} is {system.get(key)!r}, expected {value}")
+    for partition in ("system", "product"):
+        for path in (folder / partition, folder / f"fs_config-{partition}", folder / f"file_context-{partition}"):
+            if not path.exists():
+                raise ValueError(f"Missing from the system firmware: {path.name}")
+
+
 def verify_firmware(folder, spec):
     system = read_values(folder / "system/system/build.prop")
     vendor = read_values(folder / "vendor/build.prop")
@@ -77,12 +93,14 @@ def verify_firmware(folder, spec):
 def main():
     entries = json.loads((ROOT / "onigiri/configs/firmware.json").read_text())
     specs = {f"{spec['model']}/{spec['csc']}": spec for spec in (*entries["targets"].values(), entries["donor"])}
+    specs |= {f"{spec['model']}/{spec['csc']}-system": {**spec, **spec["system"]}
+              for spec in entries["targets"].values() if "system" in spec}
     parser = argparse.ArgumentParser(description="Verify original firmware identity and partition metadata")
     parser.add_argument("firmware", choices=specs)
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     try:
-        verify_firmware(args.folder, specs[args.firmware])
+        (verify_system if args.firmware.endswith("-system") else verify_firmware)(args.folder, specs[args.firmware])
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(f"Verified original firmware: {args.firmware}")

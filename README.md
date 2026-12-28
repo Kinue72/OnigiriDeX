@@ -1,6 +1,6 @@
 # OnigiriDeX
 
-Custom Android 15 / One UI 7 system for **Galaxy Z Flip5 (SM-F731B, SM-F731N, SM-F7310)** based on [UN1CA](https://github.com/salvogiangri/UN1CA/tree/fifteen), using Galaxy Z Fold5 software so the cover screen works as a full phone screen alongside wired Samsung DeX.
+Custom Android 17 / One UI 9 system for **Galaxy Z Flip5 (SM-F731B, SM-F731N, SM-F7310)** based on [UN1CA](https://github.com/GoRhanHee-World/UN1CA/tree/seventeen), using Galaxy Z Fold5 software so the cover screen works as a full phone screen alongside wired Samsung DeX.
 
 > **Disclaimer:** Most of this project was written by AI with partial human review. Back up your data and keep stock Samsung firmware before flashing. Use at your own risk.
 
@@ -19,7 +19,7 @@ Custom Android 15 / One UI 7 system for **Galaxy Z Flip5 (SM-F731B, SM-F731N, SM
 
 ## Installing & Updating
 
-Requires a Galaxy Z Flip5 (`SM-F731B`, `SM-F731N`, or `SM-F7310`) with an **unlocked bootloader** (US and Japanese models cannot unlock; unlocking requires Android 15 / One UI 7 or older) and stock BL, CP, and CSC for your exact model (**never flash Fold5 files**):
+Requires a Galaxy Z Flip5 (`SM-F731B`, `SM-F731N`, or `SM-F7310`) with an **unlocked bootloader** (US and Japanese models cannot unlock; unlocking requires Android 15 / One UI 7 or older) and stock BL, CP, and CSC for your exact model (**never flash Fold5 files, or a One UI 8 or 9 BL: it removes bootloader unlocking**):
 - SM-F731B: [F731BXXS5EYI1](https://samfw.com/firmware/SM-F731B/XXV/F731BXXS5EYI1)
 - SM-F731N: [F731NKSS5EYGB](https://samfw.com/firmware/SM-F731N/KOO/F731NKSS5EYGB)
 - SM-F7310: [F7310ZSS7EYI1](https://samfw.com/firmware/SM-F7310/BRI/F7310ZSS7EYI1)
@@ -31,13 +31,14 @@ Requires a Galaxy Z Flip5 (`SM-F731B`, `SM-F731N`, or `SM-F7310`) with an **unlo
 <details>
 <summary><b>Building & Releasing</b></summary>
 
-Requires Linux with Bash, Python 3, and JDK 21. Put stock firmware ZIPs for `SM-F731B`, donor Fold5 `SM-F946B` (`F946BXXS5EYI1`), S24 (`S921BXXS9BYH1`), and any extra target models in `firmware/`.
+Requires Linux with Bash, Python 3, and JDK 21. Put stock firmware ZIPs for `SM-F731B` (`F731BXXS5EYI1` for its vendor and device trees, `F731BXXS7HZL2` for its One UI 9 system files), donor Fold5 `SM-F946B` (`F946BXXS7HZL2`), S24 (`S921BXXS9BYH1`), and any extra target models in `firmware/`.
 
 ```sh
 git clone --recurse-submodules https://github.com/Kinue72/OnigiriDeX.git && cd OnigiriDeX
 source ./buildenv.sh SM-F731B
 onigiri build_dependencies
 python3 scripts/import_fw.py SM-F731B firmware/flip5.zip
+python3 scripts/import_fw.py SM-F731B-system firmware/flip5-oneui9.zip
 python3 scripts/import_fw.py donor firmware/fold5.zip
 onigiri extract_fw
 python3 scripts/extract_adaptive_display.py firmware/s24.zip
@@ -51,11 +52,11 @@ For `SM-F731N` or `SM-F7310`, import its firmware and run `source ./buildenv.sh 
   `tar -C security -cz onigiri_platform.pk8 onigiri_platform.x509.pem onigiri_ota.pk8 onigiri_ota.x509.pem | base64 -w0 | gh secret set ONIGIRI_SIGNING_KEYS --repo Kinue72/OnigiriDeX`
 - **CI firmware draft**: Never publish the private `firmware` or `build-cache` drafts. After extracting firmware locally, pack `onigiri-fw.tar.zst.NN` (donor + `SM-F731B` + `SM-S921B_XXV/software`) and one `onigiri-fw-<model>.tar.zst.NN` per extra model, then replace the draft:
   ```sh
-  jq -r '(.targets[], .donor) | "\(.model)/\(.csc)"' onigiri/configs/firmware.json | while read -r F; do python3 scripts/verify_fw.py "$F" "out/fw/${F/\//_}" || exit 1; done
+  jq -r '(.targets[], .donor) | "\(.model)/\(.csc)" + ("", if .system then "-system" else empty end)' onigiri/configs/firmware.json | while read -r F; do python3 scripts/verify_fw.py "$F" "out/fw/${F/\//_}" || exit 1; done
   rm -rf out/tmp/fw && mkdir -p out/tmp/fw
-  tar -C out -cf - fw/SM-F946B_XXV fw/SM-F731B_XXV fw/SM-S921B_XXV/software | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw.tar.zst.
-  tar -C out -cf - fw/SM-F731N_KOO | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F731N.tar.zst.
-  tar -C out -cf - fw/SM-F7310_BRI | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F7310.tar.zst.
+  tar -C out -cf - fw/SM-F946B_XXV fw/SM-F731B_XXV fw/SM-F731B_XXV-system fw/SM-S921B_XXV/software | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw.tar.zst.
+  tar -C out -cf - fw/SM-F731N_KOO fw/SM-F731N_KOO-system | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F731N.tar.zst.
+  tar -C out -cf - fw/SM-F7310_BRI fw/SM-F7310_BRI-system | zstd -T0 -10 | split -b 1900M -d -a 2 - out/tmp/fw/onigiri-fw-SM-F7310.tar.zst.
   gh release delete firmware --repo Kinue72/OnigiriDeX --yes
   gh release create firmware --repo Kinue72/OnigiriDeX --draft --title "Firmware for CI (never publish)" \
     --notes "Pre-extracted pinned Samsung firmware for .github/workflows/release.yml." out/tmp/fw/onigiri-fw*.tar.zst.*

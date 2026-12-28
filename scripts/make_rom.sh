@@ -11,6 +11,7 @@ START_TIME="$(date +%s)"
 
 SOURCE_FIRMWARE_PATH="${SOURCE_FIRMWARE/\//_}"
 TARGET_FIRMWARE_PATH="${TARGET_FIRMWARE/\//_}"
+TARGET_SYSTEM_FIRMWARE_PATH="${TARGET_SYSTEM_FIRMWARE/\//_}"
 
 GET_WORK_DIR_HASH()
 {
@@ -94,7 +95,8 @@ if $BUILD_ROM; then
     rm -rf "$APKTOOL_DIR" "$APKTOOL_DIR-tmp"
     [ -f "$WORK_DIR/.completed" ] && rm -f "$WORK_DIR/.completed"
 
-    if [ ! -f "$FW_DIR/$SOURCE_FIRMWARE_PATH/.extracted" ] || [ ! -f "$FW_DIR/$TARGET_FIRMWARE_PATH/.extracted" ]; then
+    if [ ! -f "$FW_DIR/$SOURCE_FIRMWARE_PATH/.extracted" ] || [ ! -f "$FW_DIR/$TARGET_FIRMWARE_PATH/.extracted" ] || \
+            [ ! -f "$FW_DIR/$TARGET_SYSTEM_FIRMWARE_PATH/.extracted" ]; then
         LOG_STEP_IN true "Extracting required firmwares"
         "$SRC_DIR/scripts/extract_fw.sh" || exit 1
         LOG_STEP_OUT
