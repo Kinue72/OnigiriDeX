@@ -24,5 +24,6 @@ for CLASS in OnigiriZones OnigiriZoneOverlay; do
         "$ZONES/src/com/android/wm/shell/freeform/$CLASS.java" > "$ZONES_SERVER/$CLASS.java"
 done
 { BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes4" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
-    BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER"; } || \
-    ABORT "Cannot build Onigiri zones"
+    BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER" \
+        "$MODPATH/java/light"; } || \
+    ABORT "Cannot build Onigiri's DeX classes"
