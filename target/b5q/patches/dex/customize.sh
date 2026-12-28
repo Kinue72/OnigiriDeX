@@ -25,5 +25,6 @@ for CLASS in OnigiriZones OnigiriZoneOverlay; do
 done
 { BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes4" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
     BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER" \
-        "$MODPATH/java/light"; } || \
+        "$MODPATH/java/light" && \
+    BUILD_JAVA "system" "system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk" "smali_classes4" "$MODPATH/java/home"; } || \
     ABORT "Cannot build Onigiri's DeX classes"
