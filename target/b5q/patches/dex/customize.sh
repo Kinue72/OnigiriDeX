@@ -1,17 +1,4 @@
-for FILE in \
-    system/priv-app/KnoxDesktopLauncher/KnoxDesktopLauncher.apk \
-    system/priv-app/DesktopModeUiService/DesktopModeUiService.apk \
-    system/priv-app/DesktopSystemUI/DesktopSystemUI.apk \
-    system/etc/permissions/privapp-permissions-com.sec.android.app.desktoplauncher.xml \
-    system/etc/permissions/privapp-permissions-com.sec.android.desktopmode.uiservice.xml \
-    system/etc/permissions/privapp-permissions-com.sec.android.dexsystemui.xml; do
-    if [ ! -s "$WORK_DIR/system/$FILE" ]; then
-        ABORT "Missing Fold5 DeX component: $FILE"
-    fi
-done
-
-SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_COMMON_CONFIG_DEX_MODE" "dual,wireless"
-SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_COMMON_SUPPORT_KNOX_DESKTOP" "TRUE"
+SET_FLOATING_FEATURE_CONFIG "SEC_FLOATING_FEATURE_COMMON_SUPPORT_DESKTOP_WINDOWING" "TRUE"
 
 if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ]; then
     # Reuse the display sysfs label that already permits init and system_server writes and Settings
@@ -29,13 +16,6 @@ if [ -z "${ONIGIRI_CACHED_VENDOR_IMG:-}" ]; then
     fi
 fi
 
-python3 "$MODPATH/native/patch_surfaceflinger.py" \
-    "$WORK_DIR/system/system/bin/surfaceflinger" \
-    "$SRC_DIR/external/kernel/kernel_platform/prebuilts/clang/host/linux-x86/clang-r614150/bin" || ABORT "Cannot patch the DeX compositor"
-
-# Onigiri zones. OnigiriZones and OnigiriZoneOverlay are built twice: as written for SystemUI, and
-# as com.android.server.wm for system_server, next to OnigiriZoneController. (make_rom.sh removes
-# the folder of the second copies with the other temporary files.)
 ZONES="$MODPATH/java/zones"
 mkdir -p "$APKTOOL_DIR-tmp"
 ZONES_SERVER="$(mktemp -d "$APKTOOL_DIR-tmp/zones.XXXXXX")"
@@ -43,6 +23,6 @@ for CLASS in OnigiriZones OnigiriZoneOverlay; do
     sed 's/^package com\.android\.wm\.shell\.freeform;$/package com.android.server.wm;/' \
         "$ZONES/src/com/android/wm/shell/freeform/$CLASS.java" > "$ZONES_SERVER/$CLASS.java"
 done
-{ BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes3" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
+{ BUILD_JAVA "system_ext" "priv-app/SystemUI/SystemUI.apk" "smali_classes4" "$ZONES" "$ZONES/src/com/android/wm/shell" && \
     BUILD_JAVA "system" "system/framework/services.jar" "smali_classes2" "$ZONES" "$ZONES/src/com/android/server" "$ZONES_SERVER"; } || \
     ABORT "Cannot build Onigiri zones"
