@@ -39,7 +39,7 @@ class TestSlimFw(unittest.TestCase):
         (d / "system/system").mkdir(parents=True, exist_ok=True)
         (d / "system/system/build.prop").write_text(
             f"ro.build.version.incremental={version}\nro.build.version.sdk={spec['sdk']}\n"
-            f"ro.product.system.device={device}\n"
+            f"ro.product.system.model={model}\n"
         )
         (d / "vendor/build.prop").write_text(
             f"ro.product.vendor.model={model}\nro.product.vendor.device={device}\n"
