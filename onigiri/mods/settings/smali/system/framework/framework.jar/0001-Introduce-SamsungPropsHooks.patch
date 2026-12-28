@@ -135,7 +135,7 @@ new file mode 100644
 index 0000000..3986ef1
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/SamsungPropsHooks.smali
-@@ -0,0 +1,687 @@
+@@ -0,0 +1,684 @@
 +.class public final Lmoe/foss/onigiri/SamsungPropsHooks;
 +.super Ljava/lang/Object;
 +.source "SamsungPropsHooks.java"
@@ -537,11 +537,8 @@ index 0000000..3986ef1
 +
 +    if-nez v0, :cond_0
 +
-+    const-string v0, "37"
-+
-+    invoke-static {v0}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
-+
-+    move-result v0
++    # 0 keeps the stock level
++    const/4 v0, 0x0
 +
 +    return v0
 +
