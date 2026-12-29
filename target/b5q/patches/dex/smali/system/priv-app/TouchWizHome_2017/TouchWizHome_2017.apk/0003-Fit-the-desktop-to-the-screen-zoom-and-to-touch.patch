@@ -1,0 +1,224 @@
+From: Onigiri
+Subject: [PATCH] Fit the DeX desktop to the screen zoom and to touch
+
+The hooks for java/home's Desktop, on a monitor only:
+- App and desktop icons follow the screen zoom like their labels, and the app drawer's rows keep
+  their height (its box stops at the screen's), so the drawer scrolls.
+- The volume bars are as thick as their box. A SeekBar stops at 48 pixels unless told otherwise.
+- The taskbar floats with the space that the zones leave around windows.
+- A two-finger tap or a held finger on empty desktop opens the menu of a right click.
+diff --git a/res/layout/qs_volume_slider.xml b/res/layout/qs_volume_slider.xml
+index bb5690e..abe5d7b 100644
+--- a/res/layout/qs_volume_slider.xml
++++ b/res/layout/qs_volume_slider.xml
+@@ -4,7 +4,7 @@
+     <FrameLayout android:tag="binding_1" android:layout_width="match_parent" android:layout_height="match_parent">
+         <androidx.cardview.widget.CardView android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" app:cardBackgroundColor="@android:color/transparent" app:cardCornerRadius="@dimen/qs_volume_progress_corner_radius" app:cardElevation="0.0dp">
+             <FrameLayout android:tag="binding_2" android:layout_width="match_parent" android:layout_height="match_parent">
+-                <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.ToggleSeekBar android:id="@id/slider" android:tag="binding_3" android:background="@null" android:layout_width="match_parent" android:layout_height="match_parent" android:progressDrawable="@drawable/qs_volume_progress_drawable" android:thumb="@drawable/qs_volume_thumb" android:paddingStart="0.0dp" android:paddingEnd="0.0dp" android:splitTrack="false" />
++                <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.ToggleSeekBar android:id="@id/slider" android:tag="binding_3" android:background="@null" android:layout_width="match_parent" android:layout_height="match_parent" android:progressDrawable="@drawable/qs_volume_progress_drawable" android:maxHeight="@dimen/qs_volume_seek_bar_height" android:thumb="@drawable/qs_volume_thumb" android:paddingStart="0.0dp" android:paddingEnd="0.0dp" android:splitTrack="false" />
+                 <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.QPVolumeIcon android:layout_gravity="start|center" android:id="@id/volume_icon" android:tag="binding_4" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:contentDescription="@null" style="@style/VolumeIcon" />
+                 <ImageView android:layout_gravity="end|center" android:id="@id/volume_detail" android:tag="binding_5" android:focusable="true" android:clickable="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/panel_ic_more" android:scaleType="center" android:contentDescription="@string/options_menu" android:alpha="0.7" android:tooltipText="@string/options_menu" />
+             </FrameLayout>
+diff --git a/res/layout/volume_row_view_single.xml b/res/layout/volume_row_view_single.xml
+index 1d7ce35..06bcacc 100644
+--- a/res/layout/volume_row_view_single.xml
++++ b/res/layout/volume_row_view_single.xml
+@@ -3,7 +3,7 @@
+   xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+     <androidx.cardview.widget.CardView android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" app:cardBackgroundColor="@android:color/transparent" app:cardCornerRadius="@dimen/volume_seekbar_corner_radius" app:cardElevation="0.0dp">
+         <FrameLayout android:tag="binding_1" android:layout_width="wrap_content" android:layout_height="wrap_content">
+-            <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.ToggleSeekBar android:id="@id/volume_seekbar" android:tag="binding_2" android:background="@null" android:layout_width="match_parent" android:layout_height="match_parent" android:progressDrawable="@drawable/seekbar_progress_drawable" android:thumb="@drawable/volume_seekbar_thumb" android:paddingStart="0.0dp" android:paddingEnd="0.0dp" android:splitTrack="false" />
++            <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.ToggleSeekBar android:id="@id/volume_seekbar" android:tag="binding_2" android:background="@null" android:layout_width="match_parent" android:layout_height="match_parent" android:progressDrawable="@drawable/seekbar_progress_drawable" android:maxHeight="@dimen/volume_seekbar_height" android:thumb="@drawable/volume_seekbar_thumb" android:paddingStart="0.0dp" android:paddingEnd="0.0dp" android:splitTrack="false" />
+             <LinearLayout android:layout_gravity="start|center" android:orientation="horizontal" android:tag="binding_3" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                 <com.honeyspace.ui.honeypots.dexpanel.volume.presentation.VolumeIcon android:id="@id/volume_button" android:tag="binding_4" android:background="@drawable/volume_icon_ripple_drawable" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="centerInside" style="@style/VolumeIcon" />
+             </LinearLayout>
+diff --git a/smali_classes4/com/honeyspace/ui/common/iconview/style/AbsItemStyleFactory.smali b/smali_classes4/com/honeyspace/ui/common/iconview/style/AbsItemStyleFactory.smali
+index 8ae4206..405f5a0 100644
+--- a/smali_classes4/com/honeyspace/ui/common/iconview/style/AbsItemStyleFactory.smali
++++ b/smali_classes4/com/honeyspace/ui/common/iconview/style/AbsItemStyleFactory.smali
+@@ -1834,7 +1834,9 @@
+ .end method
+ 
+ .method private static final fixedHeight_delegate$lambda$0(Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;)I
+-    .locals 2
++    .locals 3
++
++    iget-object v2, p0, Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;->context:Landroid/content/Context;
+ 
+     invoke-virtual {p0}, Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;->getExcludeNavigationArea()Z
+ 
+@@ -1850,6 +1852,10 @@
+ 
+     move-result p0
+ 
++    invoke-static {p0, v2}, Lmoe/foss/onigiri/dex/Desktop;->iconBase(ILandroid/content/Context;)I
++
++    move-result p0
++
+     return p0
+ 
+     :cond_0
+@@ -1871,11 +1877,17 @@
+ 
+     sub-int/2addr p0, v0
+ 
++    invoke-static {p0, v2}, Lmoe/foss/onigiri/dex/Desktop;->iconBase(ILandroid/content/Context;)I
++
++    move-result p0
++
+     return p0
+ .end method
+ 
+ .method private static final fixedWidth_delegate$lambda$0(Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;)I
+-    .locals 2
++    .locals 3
++
++    iget-object v2, p0, Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;->context:Landroid/content/Context;
+ 
+     invoke-virtual {p0}, Lcom/honeyspace/ui/common/iconview/style/AbsItemStyleFactory;->getExcludeNavigationArea()Z
+ 
+@@ -1891,6 +1903,10 @@
+ 
+     move-result p0
+ 
++    invoke-static {p0, v2}, Lmoe/foss/onigiri/dex/Desktop;->iconBase(ILandroid/content/Context;)I
++
++    move-result p0
++
+     return p0
+ 
+     :cond_0
+@@ -1912,6 +1928,10 @@
+ 
+     sub-int/2addr p0, v0
+ 
++    invoke-static {p0, v2}, Lmoe/foss/onigiri/dex/Desktop;->iconBase(ILandroid/content/Context;)I
++
++    move-result p0
++
+     return p0
+ .end method
+ 
+diff --git a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomeView.smali b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomeView.smali
+index 61595e4..7ae6dd7 100644
+--- a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomeView.smali
++++ b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomeView.smali
+@@ -835,6 +835,8 @@
+ .method public final dispatchTouchEvent(Landroid/view/MotionEvent;)Z
+     .locals 10
+ 
++    invoke-static {p0, p1}, Lmoe/foss/onigiri/dex/Desktop;->onTouch(Landroid/view/View;Landroid/view/MotionEvent;)V
++
+     sget-object v0, Lcom/honeyspace/common/Rune;->Companion:Lcom/honeyspace/common/Rune$Companion;
+ 
+     invoke-virtual {v0}, Lcom/honeyspace/common/Rune$Companion;->getSUPPORT_MOUSE_DRAGGING()Z
+diff --git a/smali_classes4/hh/f.smali b/smali_classes4/hh/f.smali
+index 346159d..091fbec 100644
+--- a/smali_classes4/hh/f.smali
++++ b/smali_classes4/hh/f.smali
+@@ -172,6 +172,33 @@
+ 
+ 
+ # virtual methods
++.method public final a()I
++    .locals 3
++
++    # On a zoomed monitor the box is shorter than asked for: its rows keep their height and scroll.
++    invoke-virtual {p0}, Lcom/honeyspace/ui/common/LayoutInfo;->getContext()Landroid/content/Context;
++
++    move-result-object v0
++
++    const v1, 0x7f0707ef
++
++    invoke-static {v0, v1}, Lcom/honeyspace/common/context/ContextExtensionKt;->getDensityDimension(Landroid/content/Context;I)I
++
++    move-result v1
++
++    iget v2, p0, Lhh/j;->d:I
++
++    invoke-super {p0}, Lhh/j;->a()I
++
++    move-result p0
++
++    invoke-static {v0, p0, v2, v1}, Lmoe/foss/onigiri/dex/Desktop;->rowHeight(Landroid/content/Context;III)I
++
++    move-result p0
++
++    return p0
++.end method
++
+ .method public final c()I
+     .locals 0
+ 
+diff --git a/smali_classes4/hh/j.smali b/smali_classes4/hh/j.smali
+index b0b5a5f..1ba289e 100644
+--- a/smali_classes4/hh/j.smali
++++ b/smali_classes4/hh/j.smali
+@@ -491,7 +491,7 @@
+     return p0
+ .end method
+ 
+-.method public final a()I
++.method public a()I
+     .locals 2
+ 
+     iget v0, p0, Lhh/j;->d:I
+diff --git a/smali_classes4/qe/b.smali b/smali_classes4/qe/b.smali
+index 4f64504..5863115 100644
+--- a/smali_classes4/qe/b.smali
++++ b/smali_classes4/qe/b.smali
+@@ -2733,6 +2733,10 @@
+ 
+     move/from16 v10, v87
+ 
++    invoke-static {v0, v10}, Lmoe/foss/onigiri/dex/Desktop;->barHeight(Landroid/view/View;I)I
++
++    move-result v10
++
+     invoke-static {v0, v10}, Lcom/honeyspace/ui/common/BindingAdapters;->setLayoutHeight(Landroid/view/View;I)V
+ 
+     :cond_78
+diff --git a/smali_classes4/ve/g0.smali b/smali_classes4/ve/g0.smali
+index a041544..234afd9 100644
+--- a/smali_classes4/ve/g0.smali
++++ b/smali_classes4/ve/g0.smali
+@@ -596,6 +596,14 @@
+ 
+     move-result-object v0
+ 
++    invoke-static {v1}, Lmoe/foss/onigiri/dex/Desktop;->taskbarRadius(Landroid/content/Context;)F
++
++    move-result v4
++
++    invoke-virtual {v0, v4}, Landroid/view/SemBlurInfo$Builder;->setBackgroundCornerRadius(F)Landroid/view/SemBlurInfo$Builder;
++
++    move-result-object v0
++
+     invoke-virtual {v0}, Landroid/view/SemBlurInfo$Builder;->build()Landroid/view/SemBlurInfo;
+ 
+     move-result-object v0
+@@ -652,6 +660,14 @@
+ 
+     move-result-object v0
+ 
++    invoke-static {v1}, Lmoe/foss/onigiri/dex/Desktop;->taskbarRadius(Landroid/content/Context;)F
++
++    move-result v2
++
++    invoke-virtual {v0, v2}, Landroid/view/SemBlurInfo$Builder;->setBackgroundCornerRadius(F)Landroid/view/SemBlurInfo$Builder;
++
++    move-result-object v0
++
+     invoke-virtual {v0}, Landroid/view/SemBlurInfo$Builder;->build()Landroid/view/SemBlurInfo;
+ 
+     move-result-object v0
+@@ -9086,6 +9102,8 @@
+ 
+     iput-object v0, v2, Lve/g0;->N:Landroid/view/View;
+ 
++    invoke-static {v0}, Lmoe/foss/onigiri/dex/Desktop;->floatTaskbar(Landroid/view/View;)V
++
+     invoke-virtual {v2}, Lve/g0;->T()Lcom/honeyspace/ui/honeypots/taskbar/viewmodel/TaskbarViewModel;
+ 
+     move-result-object v0

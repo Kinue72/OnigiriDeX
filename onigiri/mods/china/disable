@@ -1,0 +1,5 @@
+Off since One UI 9: these are Android 14 builds, and Smart Manager CN calls framework methods
+that are gone. Needs the SmartManagerCN, AppLock and DeviceSecurity_CN of an Android 17 China
+firmware (for example SM-F9460/CHC F9460TBU9HZK5). Until then the stock Device care app stays.
+Turning it back on also needs CscFeature_SmartManager_ConfigSubFeatures (dropped in csc 0001):
+appdatacleaner|trafficmanager_auto|fake_base_station|badappnoti|trafficmanager|applock|riskcontrol|newdataplan

@@ -1,7 +1,7 @@
 SET_PROP "system" "ro.onigiri.codename" "$ROM_CODENAME"
 
-# Software update and the zone spacing slider, in their own dex: smali_classes4 is at the 64K
-# method reference limit.
+# Software update and the zone spacing slider, in our own dex: how full the stock ones are changes
+# with every One UI (One UI 9's main dex is at the 64K method reference limit).
 BUILD_JAVA "system" "system/priv-app/SecSettings/SecSettings.apk" "smali_classes5" "$MODPATH/java/SecSettings" || \
     ABORT "Cannot build the Settings Java"
 

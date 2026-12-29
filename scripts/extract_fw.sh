@@ -4,6 +4,7 @@
 # Extracts the pinned Fold5 (source) and Flip5 model (target) firmware that scripts/import_fw.py
 # put in out/odin into out/fw/<model>_<csc>: the kernel images, the partitions of super.img with
 # their fs_config and file_context, a patched vbmeta and, for the target, Samsung's OTA tools.
+# <model>_<csc>-system is the model's firmware of the donor's Android version: system and product only.
 
 source "$SRC_DIR/scripts/utils/firmware_utils.sh" || exit 1
 
@@ -101,7 +102,7 @@ EXTRACT_OS_PARTITIONS()
         grep -F "Name: " <<< "$LPDUMP" | tr -d " " | cut -d ":" -f 2 | sed -e "/default/d" -e "/$GROUP_NAME/d" | awk '!visited[$0]++' | tr "\n" " " | xargs
     } > "$METADATA"
 
-    for PARTITION in system vendor product system_ext odm vendor_dlkm system_dlkm; do
+    for PARTITION in ${PARTITIONS:-system vendor product system_ext odm vendor_dlkm system_dlkm}; do
         IMAGE="$FW_DIR/${MODEL}_${CSC}/$PARTITION.img"
         EVAL "lpunpack -p \"$PARTITION\" \"$SUPER\" \"$FW_DIR/${MODEL}_${CSC}\"" || exit 1
         if [[ "$(READ_BYTES_AT "$IMAGE" "1024" "4")" != "e0f5e1e2" ]]; then
@@ -123,7 +124,10 @@ mkdir -p "$FW_DIR"
 exec {LOCK}> "$FW_DIR/.lock" || exit 1
 flock "$LOCK" || exit 1
 
-for FIRMWARE in "$SOURCE_FIRMWARE:$SOURCE_FIRMWARE_VERSION" "$TARGET_FIRMWARE:$TARGET_FIRMWARE_VERSION"; do
+FIRMWARES=("$SOURCE_FIRMWARE:$SOURCE_FIRMWARE_VERSION" "$TARGET_FIRMWARE:$TARGET_FIRMWARE_VERSION")
+[ "$TARGET_SYSTEM_FIRMWARE" = "$TARGET_FIRMWARE" ] ||
+    FIRMWARES+=("$TARGET_SYSTEM_FIRMWARE:$TARGET_SYSTEM_FIRMWARE_VERSION")
+for FIRMWARE in "${FIRMWARES[@]}"; do
     REQUIRED_FIRMWARE="${FIRMWARE#*:}"
     IFS=/ read -r MODEL CSC <<< "${FIRMWARE%%:*}"
 
@@ -165,10 +169,14 @@ for FIRMWARE in "$SOURCE_FIRMWARE:$SOURCE_FIRMWARE_VERSION" "$TARGET_FIRMWARE:$T
         exit 1
     fi
 
-    EXTRACT_KERNEL_BINARIES
-    EXTRACT_OTA_TOOLS
-    EXTRACT_OS_PARTITIONS
-    EXTRACT_AVB_BINARIES
+    if [[ "$CSC" == *-system ]]; then
+        PARTITIONS="system product" EXTRACT_OS_PARTITIONS
+    else
+        EXTRACT_KERNEL_BINARIES
+        EXTRACT_OTA_TOOLS
+        EXTRACT_OS_PARTITIONS
+        EXTRACT_AVB_BINARIES
+    fi
 
     python3 "$SRC_DIR/scripts/verify_fw.py" "$MODEL/$CSC" "$FW_DIR/${MODEL}_${CSC}" || exit 1
     echo -n "$REQUIRED_FIRMWARE" > "$FW_DIR/${MODEL}_${CSC}/.extracted"

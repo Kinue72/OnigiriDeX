@@ -1,8 +1,8 @@
 Subject: [PATCH] Keep the primary cover status bar in native app layouts
 
-diff --git a/smali_classes2/com/android/settings/Utils.smali b/smali_classes2/com/android/settings/Utils.smali
---- a/smali_classes2/com/android/settings/Utils.smali
-+++ b/smali_classes2/com/android/settings/Utils.smali
+diff --git a/smali/com/android/settings/Utils.smali b/smali/com/android/settings/Utils.smali
+--- a/smali/com/android/settings/Utils.smali
++++ b/smali/com/android/settings/Utils.smali
 @@ -141,7 +141,7 @@
  .end method
  
@@ -12,7 +12,7 @@ diff --git a/smali_classes2/com/android/settings/Utils.smali b/smali_classes2/co
  
      if-eqz p0, :cond_2
  
-@@ -166,6 +166,39 @@
+@@ -166,6 +166,33 @@
  
      move-result-object v1
  
@@ -29,12 +29,6 @@ diff --git a/smali_classes2/com/android/settings/Utils.smali b/smali_classes2/co
 +    if-ne v2, v3, :onigiri_native_fullscreen
 +
 +    invoke-virtual {p0}, Landroid/content/res/Configuration;->isDexMode()Z
-+
-+    move-result v2
-+
-+    if-nez v2, :onigiri_native_fullscreen
-+
-+    invoke-virtual {p0}, Landroid/content/res/Configuration;->isNewDexMode()Z
 +
 +    move-result v2
 +

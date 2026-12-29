@@ -18,11 +18,20 @@ FIRMWARE_CONFIG="$(python3 -c '
 import json, sys
 specs = json.load(open(sys.argv[1]))
 values = []
-for spec in (specs["targets"][sys.argv[2]], specs["donor"]):
+target = specs["targets"][sys.argv[2]]
+for spec in (target, specs["donor"]):
     values.extend((spec["model"] + "/" + spec["csc"], spec["version"]))
+if "system" in target:
+    values.extend((target["model"] + "/" + target["csc"] + "-system", target["system"]["version"]))
+else:
+    values.extend(values[:2])
 print(*values)
 ' "$SRC_DIR/onigiri/configs/firmware.json" "$TARGET_MODEL")"
-read -r TARGET_FIRMWARE TARGET_FIRMWARE_VERSION SOURCE_FIRMWARE SOURCE_FIRMWARE_VERSION <<< "$FIRMWARE_CONFIG"
+# TARGET_FIRMWARE is the half that stays with the bootloader: vendor, odm, device trees, recovery.
+# TARGET_SYSTEM_FIRMWARE is the same model's firmware of the donor's Android version, for the
+# system files that differ between the Fold5 and the Flip5.
+read -r TARGET_FIRMWARE TARGET_FIRMWARE_VERSION SOURCE_FIRMWARE SOURCE_FIRMWARE_VERSION \
+    TARGET_SYSTEM_FIRMWARE TARGET_SYSTEM_FIRMWARE_VERSION <<< "$FIRMWARE_CONFIG"
 
 FIRMWARE_FOLDER="$FW_DIR/${TARGET_FIRMWARE/\//_}"
 # Samsung's product name for this model (b5qxxx, b5qksx, b5qzhx), once its firmware is extracted.
@@ -66,6 +75,7 @@ for VARIABLE in \
     ROM_VERSION ROM_CODENAME ROM_BUILD_TIMESTAMP KERNEL_RELEASE \
     SOURCE_FIRMWARE SOURCE_FIRMWARE_VERSION \
     TARGET_CODENAME TARGET_MODEL TARGET_PRODUCT_NAME TARGET_FIRMWARE TARGET_FIRMWARE_VERSION \
+    TARGET_SYSTEM_FIRMWARE TARGET_SYSTEM_FIRMWARE_VERSION \
     TARGET_OS_FILE_SYSTEM TARGET_SUPER_PARTITION_SIZE TARGET_SUPER_GROUP_NAME TARGET_SUPER_GROUP_SIZE; do
     printf '%s=%q\n' "$VARIABLE" "${!VARIABLE}"
 done > "$CONFIG"

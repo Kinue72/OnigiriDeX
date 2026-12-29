@@ -1,0 +1,29 @@
+From: Onigiri
+Subject: [PATCH] Drop the tiny search button from the cover Home
+
+One UI 9 puts a Google search bar on Home. Beside a vertical dock it becomes a round button of 5% of
+the screen's width: on the cover a 37 px dot, too small to tap. Give it no size there. The inner
+screen and a mirrored monitor keep the bar.
+
+diff --git a/smali_classes4/com/honeyspace/ui/common/qsb/LayoutStyle.smali b/smali_classes4/com/honeyspace/ui/common/qsb/LayoutStyle.smali
+index dd6b74c..766b6ac 100644
+--- a/smali_classes4/com/honeyspace/ui/common/qsb/LayoutStyle.smali
++++ b/smali_classes4/com/honeyspace/ui/common/qsb/LayoutStyle.smali
+@@ -2180,6 +2180,17 @@
+ .method private static final searchButtonSize_delegate$lambda$0(Landroid/content/Context;Lcom/honeyspace/ui/common/qsb/LayoutStyle;)I
+     .locals 1
+ 
++    # Onigiri: no search button on the cover.
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_search_button
++    const/4 p0, 0x0
++
++    return p0
++
++    :onigiri_search_button
+     sget v0, Lcom/honeyspace/ui/common/R$fraction;->homescreen_search_button_size:I
+ 
+     iget p1, p1, Lcom/honeyspace/ui/common/qsb/LayoutStyle;->width:I

@@ -16,6 +16,7 @@ final class OnigiriZoneOverlay extends View {
     private final Paint mFill = new Paint();
     private final Paint mStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect mFrame = new Rect();
+    private final Rect mTarget = new Rect();
     private final Rect mZone = new Rect();
     private final float mRadius;
     private OnigiriZones mZones;
@@ -46,12 +47,24 @@ final class OnigiriZoneOverlay extends View {
         setVisibility(VISIBLE);
     }
 
+    void select(Rect bounds) {
+        if (!mTarget.equals(bounds)) {
+            mTarget.set(bounds);
+            invalidate();
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         for (int i = 0; mZones != null && i < mZones.count(); i++) {
             mZones.zoneRect(mFrame, i, mGap, mZone);
             canvas.drawRoundRect(mZone.left, mZone.top, mZone.right, mZone.bottom, mRadius, mRadius, mFill);
             canvas.drawRoundRect(mZone.left, mZone.top, mZone.right, mZone.bottom, mRadius, mRadius, mStroke);
+        }
+        if (!mTarget.isEmpty()) {
+            mFill.setColor(0x5599bbff);
+            canvas.drawRoundRect(mTarget.left, mTarget.top, mTarget.right, mTarget.bottom, mRadius, mRadius, mFill);
+            mFill.setColor(0x14252525);
         }
     }
 }

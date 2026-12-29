@@ -10,6 +10,7 @@ panel, which cut the keypad's outer columns off. Neither is shaped like that, so
 layouts: no dual display policy, the full width, and no arrows.
 
 diff --git a/smali/com/android/keyguard/KeyguardArrowViewController.smali b/smali/com/android/keyguard/KeyguardArrowViewController.smali
+index 4d2ef2e..7db6c8d 100644
 --- a/smali/com/android/keyguard/KeyguardArrowViewController.smali
 +++ b/smali/com/android/keyguard/KeyguardArrowViewController.smali
 @@ -446,9 +446,9 @@
@@ -19,16 +20,17 @@ diff --git a/smali/com/android/keyguard/KeyguardArrowViewController.smali b/smal
 -    iget-boolean v0, p0, Lcom/android/keyguard/KeyguardArrowViewController;->mIsFolderOpened:Z
 -
 -    if-eqz v0, :cond_2
-+    # Onigiri: the arrows move the bouncer aside for one hand on the Fold5's wide inner screen,
++    # Onigiri: the arrows move the bouncer aside for one hand on the Fold's wide inner screen,
 +    # whenever the hinge is open. Neither Flip5 screen is that wide.
 +    goto :cond_2
  
      iget-object p0, p0, Lcom/android/keyguard/KeyguardArrowViewController;->mKeyguardArrowViewCallback:Lcom/android/keyguard/KeyguardArrowViewCallback;
  
 diff --git a/smali/com/android/keyguard/KeyguardSecSecurityContainerController.smali b/smali/com/android/keyguard/KeyguardSecSecurityContainerController.smali
+index 8fb1cf5..ffb4c98 100644
 --- a/smali/com/android/keyguard/KeyguardSecSecurityContainerController.smali
 +++ b/smali/com/android/keyguard/KeyguardSecSecurityContainerController.smali
-@@ -615,25 +615,9 @@
+@@ -1196,25 +1196,9 @@
  
      if-nez v0, :cond_0
  
@@ -52,28 +54,29 @@ diff --git a/smali/com/android/keyguard/KeyguardSecSecurityContainerController.s
 -
 -    if-nez v0, :cond_1
 +    # Onigiri: Samsung puts the bouncer in a one-handed column (arrow mode) on the main screen,
-+    # the Fold5's near-square inner one. The Flip5's inner panel is phone-shaped, so only tablets.
++    # the Fold's near-square inner one. The Flip5's inner panel is phone-shaped, so only tablets.
 +    goto :cond_1
  
      :cond_0
      const/4 v0, 0x3
-@@ -3230,9 +3214,9 @@
+@@ -4113,9 +4097,9 @@
      goto :goto_3
  
      :cond_1
 -    sget-boolean v1, Lcom/android/systemui/LsRune;->SECURITY_SUB_DISPLAY_LOCK:Z
 -
 -    if-eqz v1, :cond_5
-+    # Onigiri: Samsung narrows the bouncer to a column on the main screen, the Fold5's near-square
++    # Onigiri: Samsung narrows the bouncer to a column on the main screen, the Fold's near-square
 +    # inner one. The Flip5's inner panel is phone-shaped, so keep the full width as on the cover.
 +    goto :cond_5
  
      invoke-static {}, Lcom/android/systemui/util/DeviceState;->isSmartViewFitToActiveDisplay()Z
  
 diff --git a/smali/com/android/keyguard/KeyguardSecUpdateMonitorImpl.smali b/smali/com/android/keyguard/KeyguardSecUpdateMonitorImpl.smali
+index 5aecb4d..50bfb9f 100644
 --- a/smali/com/android/keyguard/KeyguardSecUpdateMonitorImpl.smali
 +++ b/smali/com/android/keyguard/KeyguardSecUpdateMonitorImpl.smali
-@@ -10231,30 +10231,11 @@
+@@ -10642,27 +10642,9 @@
  .method public final isDualDisplayPolicyAllowed()Z
      .locals 1
  
@@ -95,15 +98,12 @@ diff --git a/smali/com/android/keyguard/KeyguardSecUpdateMonitorImpl.smali b/sma
 -
 -    const/4 p0, 0x1
 -
--    goto :goto_0
+-    return p0
 -
 -    :cond_0
-+    # Onigiri: Samsung lays the lock screen out for the Fold5's near-square inner screen whenever
++    # Onigiri: Samsung lays the lock screen out for the Fold's near-square inner screen whenever
 +    # the hinge is open. Here an open phone shows the cover, or the tall inner panel with "Use inner
 +    # screen" on, and neither is shaped like that, so keep the phone layouts.
      const/4 p0, 0x0
  
--    :goto_0
      return p0
- .end method
- 

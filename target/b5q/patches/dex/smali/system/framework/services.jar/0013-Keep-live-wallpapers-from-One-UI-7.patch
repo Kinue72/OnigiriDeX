@@ -1,0 +1,34 @@
+From: Onigiri
+Subject: [PATCH] Keep live wallpapers across the update from One UI 7
+
+One UI 7 stores a live wallpaper as the component of <wp>; One UI 9 stores a <description>. The
+parser takes the old one only when the wallpaper has no component, but a new WallpaperData starts
+with NO_COMPONENT rather than null, so every live wallpaper (Wallpaper Engine on the desktop, say)
+fell back to the image.
+diff --git a/smali_classes2/com/android/server/wallpaper/WallpaperDataParser.smali b/smali_classes2/com/android/server/wallpaper/WallpaperDataParser.smali
+index 1003b4b..ea3965a 100644
+--- a/smali_classes2/com/android/server/wallpaper/WallpaperDataParser.smali
++++ b/smali_classes2/com/android/server/wallpaper/WallpaperDataParser.smali
+@@ -1784,8 +1784,21 @@
+ 
+     move-result-object v0
+ 
+-    if-nez v0, :cond_1b
++    # A new WallpaperData already holds NO_COMPONENT, so a file from before descriptions (One UI 7)
++    # lost its live wallpaper here.
++    if-eqz v0, :onigiri_legacy
+ 
++    sget-object v3, Lcom/android/server/wallpaper/WallpaperData;->NO_COMPONENT:Landroid/content/ComponentName;
++
++    invoke-virtual {v3, v0}, Landroid/content/ComponentName;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_1b
++
++    if-eqz v9, :cond_1b
++
++    :onigiri_legacy
+     new-instance v0, Landroid/app/wallpaper/WallpaperDescription$Builder;
+ 
+     invoke-direct {v0}, Landroid/app/wallpaper/WallpaperDescription$Builder;-><init>()V

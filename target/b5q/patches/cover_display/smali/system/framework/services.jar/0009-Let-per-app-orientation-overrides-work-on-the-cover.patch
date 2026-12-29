@@ -9,19 +9,91 @@ can be kept in the cover's current rotation:
 
     am compat enable OVERRIDE_ANY_ORIENTATION_TO_USER <package>
 
-diff --git a/smali_classes2/com/android/server/wm/ActivityRecord.smali b/smali_classes2/com/android/server/wm/ActivityRecord.smali
---- a/smali_classes2/com/android/server/wm/ActivityRecord.smali
-+++ b/smali_classes2/com/android/server/wm/ActivityRecord.smali
-@@ -17153,10 +17153,10 @@
+diff --git a/smali_classes2/com/android/server/wm/AppCompatOrientationPolicy.smali b/smali_classes2/com/android/server/wm/AppCompatOrientationPolicy.smali
+index 1f8ac74..269c8d8 100644
+--- a/smali_classes2/com/android/server/wm/AppCompatOrientationPolicy.smali
++++ b/smali_classes2/com/android/server/wm/AppCompatOrientationPolicy.smali
+@@ -9,6 +9,66 @@
+ .field public mAppCompatOverrides:Lcom/android/server/wm/AppCompatOverrides;
  
-     const-string v5, "Requested orientation  "
  
-+    # Onigiri: let OVERRIDE_ANY_ORIENTATION_TO_USER keep a portrait-locked app in the cover's
-+    # current rotation without also letterboxing every other app (ignoreOrientationRequest).
-     if-eqz v2, :cond_9
++# direct methods
++# Onigiri: whether this app keeps the cover's current rotation instead of its own fixed orientation.
++.method public static keepsCoverRotation(Lcom/android/server/wm/ActivityRecord;I)Z
++    .locals 4
++
++    iget-object v0, p0, Lcom/android/server/wm/WindowContainer;->mDisplayContent:Lcom/android/server/wm/DisplayContent;
++
++    if-eqz v0, :onigiri_native_orientation
++
++    iget v1, v0, Lcom/android/server/wm/DisplayContent;->mDisplayId:I
++
++    if-nez v1, :onigiri_native_orientation
++
++    invoke-static {p1}, Landroid/content/pm/ActivityInfo;->isFixedOrientation(I)Z
++
++    move-result v1
++
++    if-eqz v1, :onigiri_native_orientation
++
++    invoke-static {p0}, Lcom/android/server/wm/AppCompatCameraStateStrategyForTask;->isRunningCameraActivity(Lcom/android/server/wm/ActivityRecord;)Z
++
++    move-result v1
++
++    if-nez v1, :onigiri_native_orientation
++
++    iget-object v1, p0, Lcom/android/server/wm/ActivityRecord;->mAppCompatController:Lcom/android/server/wm/AppCompatController;
++
++    iget-object v1, v1, Lcom/android/server/wm/AppCompatController;->mAppCompatOverrides:Lcom/android/server/wm/AppCompatOverrides;
++
++    iget-object v1, v1, Lcom/android/server/wm/AppCompatOverrides;->mOrientationOverrides:Lcom/android/server/wm/AppCompatOrientationOverrides;
++
++    iget-object v1, v1, Lcom/android/server/wm/AppCompatOrientationOverrides;->mAllowOrientationOverrideOptProp:Lcom/android/server/wm/utils/OptPropFactory$OptProp;
++
++    invoke-virtual {v1}, Lcom/android/server/wm/utils/OptPropFactory$OptProp;->isFalse()Z
++
++    move-result v1
++
++    if-nez v1, :onigiri_native_orientation
++
++    # OVERRIDE_ANY_ORIENTATION_TO_USER, without the large-screen and ignoreOrientationRequest
++    # conditions stock puts on it.
++    const-wide/32 v2, 0x1286aeb5
++
++    invoke-static {p0, v2, v3}, Lcom/android/server/wm/AppCompatUtils;->isChangeEnabled(Lcom/android/server/wm/ActivityRecord;J)Z
++
++    move-result v1
++
++    if-eqz v1, :onigiri_native_orientation
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :onigiri_native_orientation
++    const/4 v0, 0x0
++
++    return v0
++.end method
++
++
+ # virtual methods
+ .method public final overrideOrientationIfNeeded(IZ)I
+     .locals 18
+@@ -134,6 +194,16 @@
  
--    if-eqz v4, :cond_9
--
-     invoke-virtual {v6}, Lcom/android/server/wm/AppCompatCameraOverrides;->isCameraActive()Z
+     const-string v5, "ActivityTaskManager"
  
-     move-result v2
++    # Onigiri: keep the app in the cover's current rotation (SCREEN_ORIENTATION_USER).
++    if-nez v15, :onigiri_stock_orientation
++
++    invoke-static {v2, v1}, Lcom/android/server/wm/AppCompatOrientationPolicy;->keepsCoverRotation(Lcom/android/server/wm/ActivityRecord;I)Z
++
++    move-result p2
++
++    if-nez p2, :goto_6
++
++    :onigiri_stock_orientation
+     if-eqz v3, :cond_9
+ 
+     if-eqz v14, :cond_b

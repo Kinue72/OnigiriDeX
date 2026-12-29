@@ -1,91 +1,99 @@
 From: Onigiri
 Subject: [PATCH] Place, move and resize DeX windows in Onigiri zones
 
-diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt.smali b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt.smali
-index 5646219..3933b84 100644
---- a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt.smali
-+++ b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt.smali
-@@ -5328,6 +5328,23 @@
-     goto/16 :goto_6
+diff --git a/smali/com/android/server/input/InputManagerService.smali b/smali/com/android/server/input/InputManagerService.smali
+--- a/smali/com/android/server/input/InputManagerService.smali
++++ b/smali/com/android/server/input/InputManagerService.smali
+@@ -15686,6 +15686,24 @@
+     return-wide v8
  
-     :cond_8
-+    # Onigiri zones: Meta+Ctrl+Alt+digit swaps the layout. v15: first press of a Meta
-+    # combination that no app asked to get itself.
-+    if-eqz v15, :onigiri_stock
+     :cond_6
++    # Onigiri: DeX zone shortcuts, ahead of the system gestures, which take Meta+Right first.
++    iget-object v4, v2, Lcom/android/server/input/KeyGestureController;->mWindowManagerCallbacks:Lcom/android/server/input/InputManagerService$WindowManagerCallbacks;
 +
-+    iget-object v10, v0, Lcom/android/server/policy/PhoneWindowManagerExt;->mWindowManagerFuncs:Lcom/android/server/wm/WindowManagerServiceExt;
++    check-cast v4, Lcom/android/server/wm/InputManagerCallback;
 +
-+    iget-object v10, v10, Lcom/android/server/wm/WindowManagerServiceExt;->mService:Lcom/android/server/wm/WindowManagerService;
++    iget-object v4, v4, Lcom/android/server/wm/InputManagerCallback;->mService:Lcom/android/server/wm/WindowManagerService;
 +
-+    invoke-static {v10, v2, v13}, Lcom/android/server/wm/OnigiriZoneController;->onKey(Lcom/android/server/wm/WindowManagerService;Landroid/view/KeyEvent;I)Z
++    invoke-static {v4, v1, v0}, Lcom/android/server/wm/OnigiriZoneController;->intercept(Lcom/android/server/wm/WindowManagerService;Landroid/view/KeyEvent;Landroid/os/IBinder;)Z
 +
-+    move-result v10
++    move-result v4
 +
-+    if-eqz v10, :onigiri_stock
++    if-eqz v4, :onigiri_system_gestures
 +
-+    return-wide v19
++    const-wide/16 v0, -0x1
 +
-+    :onigiri_stock
-     const/16 v10, 0x30
++    return-wide v0
++
++    :onigiri_system_gestures
+     iget-object v4, v2, Lcom/android/server/input/KeyGestureController;->mInterceptStages:Ljava/util/Map;
  
-     if-eq v4, v10, :cond_c
-diff --git a/smali_classes2/com/android/server/wm/DexDockingController.smali b/smali_classes2/com/android/server/wm/DexDockingController.smali
-index 4f691e6..69c7f7e 100644
---- a/smali_classes2/com/android/server/wm/DexDockingController.smali
-+++ b/smali_classes2/com/android/server/wm/DexDockingController.smali
-@@ -181,6 +181,18 @@
- .method public final resizeOtherTaskIfNeeded(Lcom/android/server/wm/Task;Landroid/graphics/Rect;)V
-     .locals 3
- 
-+    # Onigiri zones: a border drag of a tiled window moves the zone line and its neighbours.
-+    iget-object v0, p0, Lcom/android/server/wm/DexDockingController;->mAtm:Lcom/android/server/wm/ActivityTaskManagerService;
-+
-+    invoke-static {v0, p1, p2}, Lcom/android/server/wm/OnigiriZoneController;->onResize(Lcom/android/server/wm/ActivityTaskManagerService;Lcom/android/server/wm/Task;Landroid/graphics/Rect;)Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_stock
-+
-+    return-void
-+
-+    :onigiri_stock
-     new-instance v0, Ljava/lang/StringBuilder;
- 
-     const-string v1, "Resize task="
-diff --git a/smali_classes2/com/android/server/wm/DexMetaKeyPolicy.smali b/smali_classes2/com/android/server/wm/DexMetaKeyPolicy.smali
-index 1e5b58d..f21fd77 100644
---- a/smali_classes2/com/android/server/wm/DexMetaKeyPolicy.smali
-+++ b/smali_classes2/com/android/server/wm/DexMetaKeyPolicy.smali
-@@ -303,6 +303,18 @@
- .method public final handleMetaKeyEvent(Landroid/os/IBinder;Landroid/view/KeyEvent;)V
-     .locals 9
- 
-+    # Onigiri zones: Meta+arrow moves the focused window between zones.
-+    iget-object v0, p0, Lcom/android/server/wm/DexMetaKeyPolicy;->mAtm:Lcom/android/server/wm/ActivityTaskManagerService;
-+
-+    invoke-static {v0, p1, p2}, Lcom/android/server/wm/OnigiriZoneController;->onArrow(Lcom/android/server/wm/ActivityTaskManagerService;Landroid/os/IBinder;Landroid/view/KeyEvent;)Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_stock
-+
-+    return-void
-+
-+    :onigiri_stock
-     invoke-virtual {p2}, Landroid/view/KeyEvent;->getKeyCode()I
- 
-     move-result v0
+     invoke-static {v5}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 diff --git a/smali_classes2/com/android/server/wm/LaunchParamsController.smali b/smali_classes2/com/android/server/wm/LaunchParamsController.smali
-index 220f85e..cdaa785 100644
+index 8a278fe..2245128 100644
 --- a/smali_classes2/com/android/server/wm/LaunchParamsController.smali
 +++ b/smali_classes2/com/android/server/wm/LaunchParamsController.smali
-@@ -4169,6 +4169,9 @@
+@@ -418,6 +418,8 @@
  
-     invoke-virtual/range {p0 .. p9}, Lcom/android/server/wm/LaunchParamsController;->calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;Lcom/android/server/wm/TaskDisplayArea;)V
+     invoke-virtual/range {p0 .. p8}, Lcom/android/server/wm/LaunchParamsController;->calculateDefault(Lcom/android/server/wm/Task;Landroid/content/pm/ActivityInfo$WindowLayout;Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/ActivityStarter$Request;ILcom/android/server/wm/LaunchParamsController$LaunchParams;)V
  
-+    # Onigiri zones first: the assistant overlay's DeX placement must win over a zone given to its app.
 +    invoke-static {p1, p3, p5, p8}, Lcom/android/server/wm/OnigiriZoneController;->applyLaunch(Lcom/android/server/wm/Task;Lcom/android/server/wm/ActivityRecord;Landroid/app/ActivityOptions;Lcom/android/server/wm/LaunchParamsController$LaunchParams;)V
 +
      invoke-static {p3, p8}, Lcom/android/server/wm/LaunchParamsController;->applyAssistantOverlayDexPolicy(Lcom/android/server/wm/ActivityRecord;Lcom/android/server/wm/LaunchParamsController$LaunchParams;)V
  
      return-void
+diff --git a/smali_classes2/com/android/server/wm/WindowOrganizerController.smali b/smali_classes2/com/android/server/wm/WindowOrganizerController.smali
+index eb4faca..0752858 100644
+--- a/smali_classes2/com/android/server/wm/WindowOrganizerController.smali
++++ b/smali_classes2/com/android/server/wm/WindowOrganizerController.smali
+@@ -429,6 +429,22 @@
+ 
+     move-object/from16 v1, p1
+ 
++    invoke-virtual/range {p2 .. p2}, Landroid/window/WindowContainerTransaction$Change;->getWindowSetMask()I
++    move-result v2
++    and-int/lit8 v2, v2, 0x1
++    if-eqz v2, :stock_change
++    invoke-virtual {v1}, Lcom/android/server/wm/WindowContainer;->asTask()Lcom/android/server/wm/Task;
++    move-result-object v2
++    if-eqz v2, :stock_change
++    invoke-virtual/range {p2 .. p2}, Landroid/window/WindowContainerTransaction$Change;->getConfiguration()Landroid/content/res/Configuration;
++    move-result-object v3
++    iget-object v3, v3, Landroid/content/res/Configuration;->windowConfiguration:Landroid/app/WindowConfiguration;
++    invoke-virtual {v3}, Landroid/app/WindowConfiguration;->getBounds()Landroid/graphics/Rect;
++    move-result-object v3
++    iget-object v4, v0, Lcom/android/server/wm/WindowOrganizerController;->mService:Lcom/android/server/wm/ActivityTaskManagerService;
++    invoke-static {v4, v2, v3}, Lcom/android/server/wm/OnigiriZoneController;->onResize(Lcom/android/server/wm/ActivityTaskManagerService;Lcom/android/server/wm/Task;Landroid/graphics/Rect;)V
++
++    :stock_change
+     sget-boolean v2, Lcom/samsung/android/rune/CoreRune;->MW_SHELL_CHANGE_TRANSITION:Z
+ 
+     const-string/jumbo v3, "null"
+diff --git a/smali_classes2/com/android/server/wm/InsetsStateController.smali b/smali_classes2/com/android/server/wm/InsetsStateController.smali
+index a43c27c..25ea052 100644
+--- a/smali_classes2/com/android/server/wm/InsetsStateController.smali
++++ b/smali_classes2/com/android/server/wm/InsetsStateController.smali
+@@ -462,6 +462,9 @@
+ 
+     iget-object v0, p0, Lcom/android/server/wm/InsetsStateController;->mDisplayContent:Lcom/android/server/wm/DisplayContent;
+ 
++    # Onigiri: tiled DeX windows follow the taskbar.
++    invoke-static {v0}, Lcom/android/server/wm/OnigiriZoneController;->fitLater(Lcom/android/server/wm/DisplayContent;)V
++
+     iget-object p0, p0, Lcom/android/server/wm/InsetsStateController;->mDispatchInsetsChanged:Lcom/android/server/wm/InsetsStateController$$ExternalSyntheticLambda3;
+ 
+     iget-object v1, v0, Lcom/android/server/wm/DisplayContent;->mFixedRotationLaunchingApp:Lcom/android/server/wm/ActivityRecord;
+diff --git a/smali_classes2/com/android/server/wm/Task.smali b/smali_classes2/com/android/server/wm/Task.smali
+index 0d65905..3196215 100644
+--- a/smali_classes2/com/android/server/wm/Task.smali
++++ b/smali_classes2/com/android/server/wm/Task.smali
+@@ -17117,6 +17117,9 @@
+ 
+     invoke-super {p0, p1}, Lcom/android/server/wm/WindowContainer;->onDisplayChanged(Lcom/android/server/wm/DisplayContent;)V
+ 
++    # Onigiri: DeX puts windows back where they last were, under a taskbar of another height.
++    invoke-static {p1}, Lcom/android/server/wm/OnigiriZoneController;->fitLater(Lcom/android/server/wm/DisplayContent;)V
++
+     invoke-virtual {p0}, Lcom/android/server/wm/Task;->isLeafTask()Z
+ 
+     move-result v1

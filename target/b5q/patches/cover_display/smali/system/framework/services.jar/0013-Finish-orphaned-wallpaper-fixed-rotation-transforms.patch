@@ -10,57 +10,74 @@ onigiri-mirror sizes the cover to a monitor. Finish such a transform when the
 wallpaper tokens are updated.
 
 diff --git a/smali_classes2/com/android/server/wm/WallpaperController.smali b/smali_classes2/com/android/server/wm/WallpaperController.smali
+index 6bce383..61aa6d6 100644
 --- a/smali_classes2/com/android/server/wm/WallpaperController.smali
 +++ b/smali_classes2/com/android/server/wm/WallpaperController.smali
-@@ -1010,6 +1010,51 @@
-     invoke-virtual {v2, v3}, Lcom/android/server/wm/WallpaperWindowToken;->setVisibility(Z)V
+@@ -79,6 +79,58 @@
+ .end method
  
-     :cond_2e
-+    # Onigiri: a wallpaper token keeps an app's fixed-rotation transform until that app finishes it.
-+    # When the app goes away first, only wallpaper tokens are left in the transform and nothing ever
-+    # finishes it: the wallpaper stays at the old display size, e.g. the cover's 748x720 in a box
-+    # once onigiri-mirror sizes the cover to a monitor. Finish such a transform here.
-+    iget-object v4, v2, Lcom/android/server/wm/WindowToken;->mFixedRotationTransformState:Lcom/android/server/wm/WindowToken$FixedRotationTransformState;
+ 
++# Onigiri: a wallpaper token keeps an app's fixed-rotation transform until that app finishes it.
++# When the app goes away first, only wallpaper tokens are left in the transform and nothing ever
++# finishes it: the wallpaper stays at the old display size, e.g. the cover's 748x720 in a box
++# once onigiri-mirror sizes the cover to a monitor. Finish such a transform here.
++.method private static finishOrphanedFixedRotation(Lcom/android/server/wm/WallpaperWindowToken;)V
++    .locals 3
 +
-+    if-eqz v4, :onigiri_wallpaper_rotation_owned
++    iget-object v0, p0, Lcom/android/server/wm/WindowToken;->mFixedRotationTransformState:Lcom/android/server/wm/WindowToken$FixedRotationTransformState;
 +
-+    iget-object v4, v4, Lcom/android/server/wm/WindowToken$FixedRotationTransformState;->mAssociatedTokens:Ljava/util/ArrayList;
++    if-eqz v0, :onigiri_wallpaper_rotation_owned
 +
-+    invoke-virtual {v4}, Ljava/util/ArrayList;->size()I
++    iget-object v0, v0, Lcom/android/server/wm/WindowToken$FixedRotationTransformState;->mAssociatedTokens:Ljava/util/ArrayList;
 +
-+    move-result v5
++    invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
++
++    move-result v1
 +
 +    :onigiri_wallpaper_rotation_next
-+    add-int/lit8 v5, v5, -0x1
++    add-int/lit8 v1, v1, -0x1
 +
-+    if-ltz v5, :onigiri_wallpaper_rotation_orphan
++    if-ltz v1, :onigiri_wallpaper_rotation_orphan
 +
-+    invoke-virtual {v4, v5}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
++    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 +
-+    move-result-object v6
++    move-result-object v2
 +
-+    check-cast v6, Lcom/android/server/wm/WindowContainer;
++    check-cast v2, Lcom/android/server/wm/WindowContainer;
 +
-+    invoke-virtual {v6}, Lcom/android/server/wm/WindowContainer;->asWallpaperToken()Lcom/android/server/wm/WallpaperWindowToken;
++    invoke-virtual {v2}, Lcom/android/server/wm/WindowContainer;->asWallpaperToken()Lcom/android/server/wm/WallpaperWindowToken;
 +
-+    move-result-object v6
++    move-result-object v2
 +
-+    if-nez v6, :onigiri_wallpaper_rotation_next
-+
-+    goto :onigiri_wallpaper_rotation_owned
-+
-+    :onigiri_wallpaper_rotation_orphan
-+    const-string v4, "WindowManager"
-+
-+    const-string v5, "Onigiri: finished an orphaned wallpaper fixed rotation"
-+
-+    invoke-static {v4, v5}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I
-+
-+    const/4 v4, 0x0
-+
-+    invoke-virtual {v2, v4}, Lcom/android/server/wm/WindowToken;->finishFixedRotationTransform(Lcom/android/server/wm/DisplayContent$$ExternalSyntheticLambda6;)V
++    if-nez v2, :onigiri_wallpaper_rotation_next
 +
 +    :onigiri_wallpaper_rotation_owned
-     iget-object v4, v2, Lcom/android/server/wm/WindowContainer;->mDisplayContent:Lcom/android/server/wm/DisplayContent;
++    return-void
++
++    :onigiri_wallpaper_rotation_orphan
++    const-string v0, "WindowManager"
++
++    const-string v1, "Onigiri: finished an orphaned wallpaper fixed rotation"
++
++    invoke-static {v0, v1}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I
++
++    const/4 v0, 0x0
++
++    invoke-virtual {p0, v0}, Lcom/android/server/wm/WindowToken;->finishFixedRotationTransform(Lcom/android/server/wm/DisplayContent$$ExternalSyntheticLambda6;)V
++
++    return-void
++.end method
++
++
+ # virtual methods
+ .method public final adjustWallpaperWindows()V
+     .locals 25
+@@ -692,6 +744,8 @@
+     invoke-virtual {v2, v7}, Lcom/android/server/wm/WallpaperWindowToken;->setVisibility(Z)V
  
-     iget-object v4, v4, Lcom/android/server/wm/DisplayContent;->mWallpaperController:Lcom/android/server/wm/WallpaperController;
+     :cond_21
++    invoke-static {v2}, Lcom/android/server/wm/WallpaperController;->finishOrphanedFixedRotation(Lcom/android/server/wm/WallpaperWindowToken;)V
++
+     iget-object v13, v2, Lcom/android/server/wm/WindowContainer;->mDisplayContent:Lcom/android/server/wm/DisplayContent;
+ 
+     iget-object v13, v13, Lcom/android/server/wm/DisplayContent;->mWallpaperController:Lcom/android/server/wm/WallpaperController;

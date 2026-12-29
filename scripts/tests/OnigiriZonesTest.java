@@ -138,6 +138,17 @@ public final class OnigiriZonesTest {
         same(zone(priority, 1), window);
         same(false, map.fit(columns, FRAME, GAP, new Rect(100, 100, 500, 500)));
 
+        // The taskbar comes up under a window placed on the bare screen, keeping its outline's pixel.
+        Rect bare = new Rect(FRAME.left, FRAME.top, FRAME.right, FRAME.bottom + 60);
+        map.zoneRect(bare, 1, GAP, window);
+        window.set(window.left - 1, window.top - 1, window.right + 1, window.bottom + 1);
+        Rect placed = zone(map, 1);
+        Rect[] worked = {bare, new Rect(bare.left, bare.top, bare.right, FRAME.bottom + 9)};
+        same(true, map.follow(worked, FRAME, GAP, window));
+        same(new Rect(placed.left - 1, placed.top - 1, placed.right + 1, placed.bottom + 1), window);
+        same(false, map.follow(worked, FRAME, GAP, window));
+        same(false, map.follow(worked, FRAME, GAP, new Rect(100, 100, 500, 500)));
+
         // Meta+arrow: the zone across an edge, or none at the work area's edge.
         same(1, grid.beside(0, 1, 0));
         same(2, grid.beside(0, 0, 1));

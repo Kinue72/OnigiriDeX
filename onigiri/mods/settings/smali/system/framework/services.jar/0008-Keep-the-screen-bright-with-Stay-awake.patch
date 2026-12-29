@@ -6,12 +6,36 @@ timeout it still dimmed, and stayed dim. The screen policy now treats Stay awake
 boost, so a charging phone keeps its normal brightness. The power button still turns it off.
 
 diff --git a/smali_classes2/com/android/server/power/PowerManagerService.smali b/smali_classes2/com/android/server/power/PowerManagerService.smali
+index 6d00c22..8c2db6b 100644
 --- a/smali_classes2/com/android/server/power/PowerManagerService.smali
 +++ b/smali_classes2/com/android/server/power/PowerManagerService.smali
-@@ -12607,6 +12607,21 @@
-     return-object p0
- .end method
+@@ -21211,7 +21211,9 @@
+     const/4 v5, 0x0
  
+     :goto_13
+-    iget-boolean v8, v0, Lcom/android/server/power/PowerManagerService;->mScreenBrightnessBoostInProgress:Z
++    invoke-virtual {v0}, Lcom/android/server/power/PowerManagerService;->onigiriBrightBoostLocked()Z
++
++    move-result v8
+ 
+     iget v12, v0, Lcom/android/server/power/PowerManagerService;->mDozeScreenStateOverrideFromDreamManager:I
+ 
+@@ -21263,7 +21265,9 @@
+ 
+     move/from16 v21, v1
+ 
+-    iget-boolean v1, v0, Lcom/android/server/power/PowerManagerService;->mScreenBrightnessBoostInProgress:Z
++    invoke-virtual {v0}, Lcom/android/server/power/PowerManagerService;->onigiriBrightBoostLocked()Z
++
++    move-result v1
+ 
+     move/from16 v22, v1
+ 
+@@ -26845,3 +26849,18 @@
+ 
+     throw p0
+ .end method
++
 +# Stay awake (stay_on_while_plugged_in) only kept the screen from turning off: it still dimmed at
 +# the screen timeout. While it holds the screen on, ask for full brightness like a brightness boost.
 +.method public final onigiriBrightBoostLocked()Z
@@ -26,29 +50,3 @@ diff --git a/smali_classes2/com/android/server/power/PowerManagerService.smali b
 +    :onigiri_bright
 +    return v0
 +.end method
-+
- .method public getDesiredScreenPolicyLocked(I)I
-     .locals 8
- 
-@@ -12626,7 +12641,9 @@
- 
-     iget-boolean v3, p0, Lcom/android/server/power/PowerManagerService;->mBootCompleted:Z
- 
--    iget-boolean v4, p0, Lcom/android/server/power/PowerManagerService;->mScreenBrightnessBoostInProgress:Z
-+    invoke-virtual {p0}, Lcom/android/server/power/PowerManagerService;->onigiriBrightBoostLocked()Z
-+
-+    move-result v4
- 
-     iget-boolean v5, p0, Lcom/android/server/power/PowerManagerService;->mBrightWhenDozingConfig:Z
- 
-@@ -19501,7 +19518,9 @@
- 
-     move/from16 v17, v10
- 
--    iget-boolean v10, v0, Lcom/android/server/power/PowerManagerService;->mScreenBrightnessBoostInProgress:Z
-+    invoke-virtual {v0}, Lcom/android/server/power/PowerManagerService;->onigiriBrightBoostLocked()Z
-+
-+    move-result v10
- 
-     move/from16 v18, v2
- 

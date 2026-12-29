@@ -92,7 +92,7 @@ class CoverScrollTest(unittest.TestCase):
     def test_patch_and_build_wiring_contract(self):
         customize = CUSTOMIZE_SH.read_text(encoding="utf-8")
         self.assertIn(
-            'BUILD_JAVA "system" "system/framework/framework.jar" "smali_classes6" "$MODPATH/java/coverscroll"',
+            'BUILD_JAVA "system" "system/framework/framework.jar" "smali_classes7" "$MODPATH/java/coverscroll"',
             customize,
         )
         patch = PATCH_FILE.read_text(encoding="utf-8")

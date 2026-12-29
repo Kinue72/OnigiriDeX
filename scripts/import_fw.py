@@ -109,12 +109,15 @@ def import_firmware(archive_path, spec, output):
 def main():
     entries = json.loads((ROOT / "onigiri/configs/firmware.json").read_text())
     specs = {**entries["targets"], "donor": entries["donor"]}
+    # A model's newer firmware that only its system files come from (see verify_fw.py).
+    specs |= {model + "-system": {**spec, **spec["system"]} for model, spec in entries["targets"].items()
+              if "system" in spec}
     parser = argparse.ArgumentParser(description="Verify and import pinned Onigiri firmware")
-    parser.add_argument("role", choices=specs, help="a model from firmware.json, or donor")
+    parser.add_argument("role", choices=specs, help="a model from firmware.json, <model>-system, or donor")
     parser.add_argument("archive", type=Path)
     args = parser.parse_args()
     spec = specs[args.role]
-    output = ROOT / "out/odin" / f"{spec['model']}_{spec['csc']}"
+    output = ROOT / "out/odin" / f"{spec['model']}_{spec['csc']}{'-system' * args.role.endswith('-system')}"
     try:
         import_firmware(args.archive, spec, output)
     except (OSError, ValueError, zipfile.BadZipFile) as error:

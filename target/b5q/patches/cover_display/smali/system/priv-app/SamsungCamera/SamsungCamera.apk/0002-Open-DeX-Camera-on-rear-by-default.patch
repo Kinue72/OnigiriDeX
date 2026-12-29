@@ -5,15 +5,16 @@ Keep explicit voice-selfie and QR launches, the one-shot DeX facing restore,
 and ordinary camera facing selection. Change only the default DeX launch
 from front (1) to rear (0).
 
-diff --git a/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali b/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
---- a/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
-+++ b/smali_classes4/com/sec/android/app/camera/shootingmode/ShootingModeProviderImpl.smali
-@@ -1185,7 +1185,7 @@
-     goto :goto_0
+diff --git a/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali b/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
+index 58d6ab1..552bc29 100644
+--- a/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
++++ b/smali_classes4/com/sec/android/app/camera/shootingmode/e.smali
+@@ -1583,7 +1583,7 @@
+     goto/16 :goto_2
  
-     :cond_2
--    iput v3, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialFacing:I
-+    iput v2, p0, Lcom/sec/android/app/camera/shootingmode/ShootingModeProviderImpl;->mInitialFacing:I
+     :cond_3
+-    iput v8, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
++    iput v3, p0, Lcom/sec/android/app/camera/shootingmode/e;->j:I
  
-     :goto_0
-     return-void
+     goto/16 :goto_2
+ 

@@ -2,9 +2,10 @@ From: Onigiri
 Subject: [PATCH] Allow optional screenshot detection suppression
 
 diff --git a/smali_classes2/com/android/server/wm/WindowManagerService.smali b/smali_classes2/com/android/server/wm/WindowManagerService.smali
+index 363c728..1852aac 100644
 --- a/smali_classes2/com/android/server/wm/WindowManagerService.smali
 +++ b/smali_classes2/com/android/server/wm/WindowManagerService.smali
-@@ -24031,6 +24031,31 @@
+@@ -28468,6 +28468,33 @@
  
      if-eqz v0, :cond_1
  
@@ -33,6 +34,8 @@ diff --git a/smali_classes2/com/android/server/wm/WindowManagerService.smali b/s
 +    :onigiri_screenshot_listeners
 +    const-string v0, "android.permission.STATUS_BAR_SERVICE"
 +
++    const-string v1, "notifyScreenshotListeners()"
++
      iget-object v0, p0, Lcom/android/server/wm/WindowManagerService;->mGlobalLock:Lcom/android/server/wm/WindowManagerGlobalLock;
  
-     invoke-static {}, Lcom/android/server/wm/WindowManagerService;->boostPriorityForLockedSection()V
+     invoke-static {}, Lcom/android/server/wm/WindowManagerService;->traceBeforeWmsLock()V

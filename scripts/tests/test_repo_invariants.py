@@ -219,18 +219,23 @@ class RepoInvariantsTest(unittest.TestCase):
         self.assertIn("SM-F731B", cfg["targets"], "Base kernel model SM-F731B must be present")
 
         md5_re = re.compile(r"^[0-9a-f]{32}$")
+        donor = cfg["donor"]
         for key, entry in cfg["targets"].items():
             with self.subTest(target=key):
                 self.assertEqual(entry["model"], key)
                 self.assertEqual(entry["device"], "b5q")
+                # The bootloader, vendor and kernel stay on One UI 7: later bootloaders drop OEM unlock.
                 self.assertEqual(entry["sdk"], 35)
+                if "system" in entry:
+                    self.assertEqual(entry["system"]["sdk"], donor["sdk"])
+                    self.assertRegex(entry["system"]["md5"], md5_re)
+                    self.assertEqual(len(entry["system"]["version"].split("/")), 3)
                 self.assertTrue(entry["csc"])
                 self.assertRegex(entry["md5"], md5_re)
                 self.assertEqual(len(entry["version"].split("/")), 3)
 
-        donor = cfg["donor"]
         self.assertEqual(donor["device"], "q5q")
-        self.assertEqual(donor["sdk"], 35)
+        self.assertEqual(donor["sdk"], 37)
         self.assertRegex(donor["md5"], md5_re)
         self.assertEqual(len(donor["version"].split("/")), 3)
 
@@ -495,6 +500,7 @@ printf '%s\n%s\n%s\n' "$OTA_LIMIT" "$(OTA_NAME SM-F731B abc1234)" "$(OTA_NAME SM
         for entry in [*cfg["targets"].values(), cfg["donor"]]:
             prefix = entry["model"].removeprefix("SM-")
             expected_pins[prefix] = set(entry["version"].split("/"))
+            expected_pins[prefix] |= set(entry.get("system", {}).get("version", "").split("/")) - {""}
         s24_script = (ROOT / "scripts/extract_adaptive_display.py").read_text(encoding="utf-8")
         expected_pins["S921B"] = {re.search(r"AP_(S921B[A-Z0-9]+)_", s24_script).group(1)}
 

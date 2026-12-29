@@ -1,0 +1,30 @@
+From: Onigiri
+Subject: [PATCH] Add a 2x step to the DeX screen zoom
+
+Samsung's slider ends at 1.5 times (240 dpi), too small to touch on a 16" 2560x1600 monitor.
+
+diff --git a/smali_classes3/com/samsung/android/settings/display/SecScreenZoomPreferenceFragment.smali b/smali_classes3/com/samsung/android/settings/display/SecScreenZoomPreferenceFragment.smali
+index 395fb42..448e52d 100644
+--- a/smali_classes3/com/samsung/android/settings/display/SecScreenZoomPreferenceFragment.smali
++++ b/smali_classes3/com/samsung/android/settings/display/SecScreenZoomPreferenceFragment.smali
+@@ -3223,7 +3223,7 @@
+ .end method
+ 
+ .method public final onCreate(Landroid/os/Bundle;)V
+-    .locals 4
++    .locals 5
+ 
+     invoke-super {p0, p1}, Lcom/android/settings/SettingsPreferenceFragment;->onCreate(Landroid/os/Bundle;)V
+ 
+@@ -3480,7 +3480,10 @@
+ 
+     const/16 v3, 0xa0
+ 
+-    filled-new-array {v3, p1, v2}, [I
++    # Onigiri: and twice the default (320 dpi), for a small sharp touchscreen.
++    const/16 v4, 0x140
++
++    filled-new-array {v3, p1, v2, v4}, [I
+ 
+     move-result-object p1
+ 

@@ -6,5 +6,4 @@ DELETE_FROM_WORK_DIR "system" "system/etc/permissions/privapp-permissions-com.sa
 DELETE_FROM_WORK_DIR "system" "system/etc/sysconfig/preinstalled-packages-com.samsung.android.coldwalletservice.xml"
 DELETE_FROM_WORK_DIR "system" "system/framework/service-samsung-blockchain.jar"
 DELETE_FROM_WORK_DIR "system" "system/priv-app/HdmApk"
-DELETE_FROM_WORK_DIR "system" "system/priv-app/KnoxAIFrameworkApp"
 DELETE_FROM_WORK_DIR "system" "system/priv-app/KnoxZtFramework"

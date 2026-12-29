@@ -251,7 +251,8 @@ jobs:
               scripts/internal/apply_modules.sh scripts/utils/module_utils.sh \
               scripts/utils/common_utils.sh \
               onigiri/configs/firmware.json onigiri/debloat.sh \
-              onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
+              onigiri/patches/debloat/customize.sh onigiri/patches/selinux/customize.sh \
+              onigiri/mods/eureka/customize.sh \
               onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
               target/b5q/patches/cover_display/native/patch_camera_hal.py \
               target/b5q/patches/dex/customize.sh \
@@ -409,33 +410,15 @@ jobs:
           tar -C out/target/b5q -cf - kernel | zstd -T0 > "$CACHE"
           gh release upload build-cache "$CACHE" --clobber && rm "$CACHE"
 
-      # What the ROM build reads from the kernel tree: the configuration its kernel is checked
-      # against and the pinned clang's compiler and linker (DeX compositor patch), 100 MB instead
-      # of a kernel checkout and a 4 GB toolchain in every model job.
+      # The kernel configuration the ROM build checks its kernel against, instead of a kernel
+      # checkout in every model job.
       - name: ROM build dependencies
         if: steps.mode.outputs.build == 'true' && steps.versions.outputs.romdeps_cached != 'true'
         env:
           CACHE: ${{ steps.versions.outputs.romdeps }}
         run: |
           git submodule update --init --depth 1 external/kernel
-          CLANG=kernel_platform/prebuilts/clang/host/linux-x86/clang-r614150
-          if [ ! -x "external/kernel/$CLANG/bin/clang" ]; then
-            # The kernel came from the cache: fetch its toolchain the way the kernel build does,
-            # with the URL and checksum from its patched build.sh.
-            git -C external/kernel apply --include=build.sh "$PWD"/external/patches/kernel/*.patch
-            eval "$(grep -E '^export TOOLCHAIN_(URL|SHA256)=' external/kernel/build.sh)"
-            git -C external/kernel checkout -- build.sh
-            wget -q -O "$RUNNER_TEMP/clang.tar.xz" "$TOOLCHAIN_URL"
-            echo "$TOOLCHAIN_SHA256  $RUNNER_TEMP/clang.tar.xz" | sha256sum -c -
-            tar -xf "$RUNNER_TEMP/clang.tar.xz" -C external/kernel/kernel_platform --strip-components=1 toolchain/prebuilts
-            rm "$RUNNER_TEMP/clang.tar.xz"
-          fi
-          (
-            cd external/kernel
-            tar -chf - custom_defconfigs/susfs_defconfig "$CLANG"/bin/clang "$CLANG"/bin/clang-real \
-              "$CLANG"/bin/ld.lld "$CLANG"/bin/llvm-objcopy "$CLANG"/bin/llvm-nm "$CLANG"/lib/libxml2.so.* \
-              "$CLANG"/lib/clang/*/include
-          ) | zstd -T0 -10 > "$RUNNER_TEMP/$CACHE"
+          tar -C external/kernel -cf - custom_defconfigs/susfs_defconfig | zstd > "$RUNNER_TEMP/$CACHE"
           gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber
 
       # Phones can't see a draft: the model jobs upload to it and the last job publishes it.
@@ -609,7 +592,7 @@ jobs:
             rm -rf out/cache/apktool
           fi
 
-          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc' onigiri/configs/firmware.json |
+          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc + ("", if .system then "-system" else empty end)' onigiri/configs/firmware.json |
             while read -r FIRMWARE; do
               python3 scripts/verify_fw.py "$FIRMWARE" "out/fw/${FIRMWARE/\//_}"
             done

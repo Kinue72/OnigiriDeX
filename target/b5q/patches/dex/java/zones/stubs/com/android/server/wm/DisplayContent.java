@@ -5,6 +5,10 @@ import android.view.Display;
 
 public class DisplayContent {
     public Display mDisplay;
+    public int mDisplayId;
+    public WindowManagerService mWmService;
+    public Rect getBounds() { return null; }
+    public boolean isExternalDisplayInfoForDesktop() { return false; }
     public final TaskDisplayArea getDefaultTaskDisplayArea() { return null; }
     public final void getStableRect(Rect out) {}
 }

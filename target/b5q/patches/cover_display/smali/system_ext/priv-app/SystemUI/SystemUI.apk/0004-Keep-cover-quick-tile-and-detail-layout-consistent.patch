@@ -1,61 +1,28 @@
-Subject: [PATCH] Keep quick tile padding consistent and fit detail panels on the cover
+From: Onigiri
+Subject: [PATCH] Fit quick setting detail panels on the cover
 
-diff --git a/smali_classes2/com/android/systemui/qs/SecHeaderTileLayout.smali b/smali_classes2/com/android/systemui/qs/SecHeaderTileLayout.smali
---- a/smali_classes2/com/android/systemui/qs/SecHeaderTileLayout.smali
-+++ b/smali_classes2/com/android/systemui/qs/SecHeaderTileLayout.smali
-@@ -800,7 +800,9 @@
- 
-     iget-object v2, p0, Lcom/android/systemui/qs/SecHeaderTileLayout;->mContext:Landroid/content/Context;
- 
--    iget v3, p0, Lcom/android/systemui/qs/SecHeaderTileLayout;->mOrientation:I
-+    invoke-static {v2}, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;->getPanelOrientation(Landroid/content/Context;)I
-+
-+    move-result v3
- 
-     invoke-virtual {v0, v3, v2}, Lcom/android/systemui/qs/SecQSPanelResourcePicker;->getQQSPanelStartEndPadding(ILandroid/content/Context;)I
- 
-diff --git a/smali_classes2/com/android/systemui/qs/SecQSDetailController.smali b/smali_classes2/com/android/systemui/qs/SecQSDetailController.smali
---- a/smali_classes2/com/android/systemui/qs/SecQSDetailController.smali
-+++ b/smali_classes2/com/android/systemui/qs/SecQSDetailController.smali
-@@ -1009,6 +1009,21 @@
- .method public final isPortrait()Z
-     .locals 1
+At 90 and 270 degrees the 720x748 cover counts as portrait, so a detail panel put its title and
+summary above a full-height phone page. The cover has room for the page only, so use Samsung's
+landscape detail layout there in every rotation.
+
+diff --git a/smali_classes3/com/android/systemui/qs/SecQSDetailController.smali b/smali_classes3/com/android/systemui/qs/SecQSDetailController.smali
+index c3bcc96..75baef7 100644
+--- a/smali_classes3/com/android/systemui/qs/SecQSDetailController.smali
++++ b/smali_classes3/com/android/systemui/qs/SecQSDetailController.smali
+@@ -1155,6 +1155,16 @@
+ .method public final isPortrait$1()Z
+     .locals 2
  
 +    invoke-virtual {p0}, Lcom/android/systemui/util/ViewController;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
 +
-+    invoke-static {v0}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
-+    if-eqz v0, :onigiri_native_orientation
++    if-nez v0, :cond_0
 +
-+    const/4 p0, 0x0
-+
-+    return p0
-+
-+    :onigiri_native_orientation
      invoke-virtual {p0}, Lcom/android/systemui/util/ViewController;->getResources()Landroid/content/res/Resources;
  
-     move-result-object p0
-@@ -1387,11 +1402,16 @@
-     goto :goto_7
- 
-     :cond_e
--    const v4, 0x7f07106e
-+    iget-object v4, p0, Lcom/android/systemui/qs/SecQSDetailController;->qsDetailExtendedContainer:Landroid/widget/LinearLayout;
- 
--    invoke-virtual {p0, v4}, Lcom/android/systemui/qs/SecQSDetailController;->toDp(I)I
-+    if-eqz v4, :onigiri_no_container
- 
--    move-result v4
-+    const/16 v7, 0x51
-+
-+    invoke-virtual {v4, v7}, Landroid/widget/LinearLayout;->setGravity(I)V
-+
-+    :onigiri_no_container
-+    move v4, v3
- 
-     :goto_7
-     iput v4, v6, Landroid/widget/LinearLayout$LayoutParams;->bottomMargin:I
+     move-result-object v0
