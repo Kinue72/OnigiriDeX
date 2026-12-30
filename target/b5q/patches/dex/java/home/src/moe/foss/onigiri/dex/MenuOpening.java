@@ -1,21 +1,25 @@
 package moe.foss.onigiri.dex;
 
 import android.animation.AnimatorSet;
+import android.animation.ValueAnimator;
 import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
+import com.honeyspace.ui.honeypots.verticalapplist.presentation.view.VerticalApplistIconViewContainer;
 
 /**
  * Opens the DeX apps menu once it is ready to move. Stock starts the animation 100 ms after the
  * tap, while the menu still lays out its icons and draws them for the first time: long frames that
  * the animation then skipped over.
  */
-public final class MenuOpening implements Choreographer.FrameCallback {
+public final class MenuOpening implements Choreographer.VsyncCallback {
     /** Only for a menu that never fills: a hot or busy phone needs up to half a second. */
     private static final int GIVE_UP_MS = 1000;
     private static final int CALM_FRAMES = 2;
+    /** A frame up to this long is calm at any rate: the phone may not keep up with 240 Hz. */
+    private static final long SHORT_FRAME_NS = 12_000_000;
     /**
      * Too faint to see, but drawn: a menu at alpha 0 is not, and its first drawing would then be
      * the animation's first frame.
@@ -27,23 +31,21 @@ public final class MenuOpening implements Choreographer.FrameCallback {
     private final AnimatorSet mAnimation;
     private final View mMenu;
     private final long mSince = SystemClock.uptimeMillis();
-    private final long mLongFrame;
     private long mLast;
-    private int mEmpty;
+    private boolean mIcons;
     private int mShown;
     private int mCalm;
 
-    private MenuOpening(AnimatorSet animation, View menu, float refreshRate) {
+    private MenuOpening(AnimatorSet animation, View menu) {
         mAnimation = animation;
         mMenu = menu;
-        mLongFrame = (long) (1.5e9f / refreshRate);
     }
 
     /** In place of the AnimatorSet.start() of the menu's animator, which opens and closes it. */
     public static void start(AnimatorSet animation, View menu, boolean open, boolean atOnce) {
         sWaiting = null;
-        Display display = menu.getContext().getDisplay();
-        if (!open || atOnce || display.getDisplayId() == Display.DEFAULT_DISPLAY) {
+        if (!open || atOnce || !ValueAnimator.areAnimatorsEnabled()
+                || menu.getContext().getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) {
             animation.start();
             return;
         }
@@ -52,22 +54,21 @@ public final class MenuOpening implements Choreographer.FrameCallback {
         animation.start();
         animation.pause();
         menu.setAlpha(UNSEEN);
-        sWaiting = new MenuOpening(animation, menu, display.getRefreshRate());
-        Choreographer.getInstance().postFrameCallback(sWaiting);
+        sWaiting = new MenuOpening(animation, menu);
+        Choreographer.getInstance().postVsyncCallback(sWaiting);
     }
 
     @Override
-    public void doFrame(long now) {
+    public void onVsync(Choreographer.FrameData frame) {
         // Closed again, or opened anew.
         if (sWaiting != this) {
             return;
         }
+        long now = frame.getFrameTimeNanos();
         // The menu is laid out without its icons first; they come with a later frame.
+        mIcons = false;
         int shown = laidOut(mMenu);
-        if (mEmpty == 0) {
-            mEmpty = shown;
-        }
-        boolean calm = mEmpty != 0 && shown > mEmpty && shown == mShown && now - mLast < mLongFrame;
+        boolean calm = mIcons && shown == mShown && now - mLast < longFrame(frame);
         mCalm = calm ? mCalm + 1 : 0;
         mShown = shown;
         mLast = now;
@@ -76,11 +77,26 @@ public final class MenuOpening implements Choreographer.FrameCallback {
             // Its first frame gives the menu its full alpha back.
             mAnimation.resume();
         } else {
-            Choreographer.getInstance().postFrameCallback(this);
+            Choreographer.getInstance().postVsyncCallback(this);
         }
     }
 
-    private static int laidOut(View view) {
+    /**
+     * One and a half of the frames this app gets, in ns. Not the monitor's: with DeX high refresh
+     * off, frames come at the cover's 60 Hz whatever the monitor runs at.
+     */
+    private static long longFrame(Choreographer.FrameData frame) {
+        Choreographer.FrameTimeline[] next = frame.getFrameTimelines();
+        long period = next.length < 2 ? 1_000_000_000 / 60
+                : next[1].getExpectedPresentationTimeNanos()
+                        - next[0].getExpectedPresentationTimeNanos();
+        return Math.max(period * 3 / 2, SHORT_FRAME_NS);
+    }
+
+    private int laidOut(View view) {
+        if (view instanceof VerticalApplistIconViewContainer && view.isLaidOut()) {
+            mIcons = true;
+        }
         if (!(view instanceof ViewGroup)) {
             return view.isLaidOut() ? 1 : 0;
         }
