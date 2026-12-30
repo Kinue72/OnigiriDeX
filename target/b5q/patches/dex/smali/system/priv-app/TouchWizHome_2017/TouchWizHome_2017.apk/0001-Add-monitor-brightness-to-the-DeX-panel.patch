@@ -1,0 +1,53 @@
+From: Onigiri
+Subject: [PATCH] Add a Monitor brightness slider to the DeX panel
+
+The desktop panel in One UI Home hosts MonitorBrightnessRow (java/home) above its volume slider. It
+shows while
+sys.onigiri.monitor.level holds a level or "ready" (a monitor is on and hasn't refused DDC/CI), and
+writes onigiri_monitor_level, then onigiri_monitor_adjust so an unchanged level still counts:
+services.jar's MonitorBrightness sets that level, and with Auto on learns it for the light of the
+moment.
+diff --git a/res/drawable/onigiri_monitor_sun.xml b/res/drawable/onigiri_monitor_sun.xml
+new file mode 100644
+index 0000000..2b87967
+--- /dev/null
++++ b/res/drawable/onigiri_monitor_sun.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
++  xmlns:android="http://schemas.android.com/apk/res/android">
++    <path android:strokeColor="@color/qs_tile_label_text_color" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000"
++        android:pathData="M12,8a4,4 0,1 1,0 8a4,4 0,1 1,0 -8M12,2.5v2.2M12,19.3v2.2M2.5,12h2.2M19.3,12h2.2M5.3,5.3l1.6,1.6M17.1,17.1l1.6,1.6M5.3,18.7l1.6,-1.6M17.1,6.9l1.6,-1.6" />
++</vector>
+diff --git a/res/layout/qs_main_layout.xml b/res/layout/qs_main_layout.xml
+index 0c92030..9a10643 100644
+--- a/res/layout/qs_main_layout.xml
++++ b/res/layout/qs_main_layout.xml
+@@ -6,6 +6,7 @@
+             <androidx.recyclerview.widget.RecyclerView android:id="@id/large_tile_layout" android:tag="binding_3" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" />
+             <androidx.recyclerview.widget.RecyclerView android:id="@id/tile_layout" android:tag="binding_4" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" />
+             <FrameLayout android:id="@id/media_controls_holder" android:layout_width="match_parent" android:layout_height="wrap_content" />
++            <moe.foss.onigiri.dex.MonitorBrightnessRow android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" />
+             <include android:id="@id/volume_slider_layout" android:layout_width="match_parent" android:layout_height="wrap_content" layout="@layout/qs_volume_slider" />
+             <LinearLayout android:orientation="horizontal" android:id="@id/media_button" android:tag="binding_5" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                 <FrameLayout android:layout_gravity="left|center" android:id="@id/icon" android:tag="binding_6" android:layout_width="wrap_content" android:layout_height="wrap_content">
+diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index a6e1697..78e709c 100644
+--- a/res/values-vi/strings.xml
++++ b/res/values-vi/strings.xml
+@@ -1357,4 +1357,5 @@ Dữ liệu di động sẽ bị tắt."</string>
+     <string name="work_profile_edu_work_apps">Người quản trị CNTT có thể xem ứng dụng công việc và dữ liệu của các ứng dụng này.</string>
+     <string name="yellow">Vàng</string>
+     <string name="you_can_move_apps_or_folders_here">Bạn có thể di chuyển ứng dụng hoặc thư mục ở đây.</string>
++    <string name="onigiri_monitor_brightness">Độ sáng màn hình ngoài</string>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 7562eed..480ff13 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1658,4 +1658,5 @@ Note: Value types are String. They are case sensitive."</string>
+     <string name="work_profile_edu_work_apps">Work apps and the data in them are visible to your IT admin.</string>
+     <string name="yellow">Yellow</string>
+     <string name="you_can_move_apps_or_folders_here">You can move apps or folders here.</string>
++    <string name="onigiri_monitor_brightness">Monitor brightness</string>
+ </resources>

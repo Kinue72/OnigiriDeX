@@ -2,14 +2,14 @@ From: Onigiri
 Subject: [PATCH] Disable Mocca loading and binder registration
 
 diff --git a/smali/com/android/server/SystemServer.smali b/smali/com/android/server/SystemServer.smali
+index fdad396..c92fdc3 100644
 --- a/smali/com/android/server/SystemServer.smali
 +++ b/smali/com/android/server/SystemServer.smali
-@@ -10468,7 +10468,7 @@
-     :try_start_66
-     const-string/jumbo v5, "mocca"
+@@ -10821,7 +10821,6 @@
+     :try_start_6b
+     const-string/jumbo v0, "mocca"
  
--    invoke-static {v5, v4}, Landroid/os/ServiceManager;->addService(Ljava/lang/String;Landroid/os/IBinder;)V
-+
-     :try_end_66
-     .catchall {:try_start_66 .. :try_end_66} :catchall_42
+-    invoke-static {v0, v3}, Landroid/os/ServiceManager;->addService(Ljava/lang/String;Landroid/os/IBinder;)V
+     :try_end_6b
+     .catchall {:try_start_6b .. :try_end_6b} :catchall_42
  

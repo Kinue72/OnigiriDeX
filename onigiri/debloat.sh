@@ -47,6 +47,12 @@ bin/install-recovery.sh
 etc/init/vendor_flash_recovery.rc
 "
 
+# Battery heatmap service: needs a sec_auth battery driver the Flip5 kernel does not have
+SYSTEM_DEBLOAT+="
+system/bin/heatmap
+system/etc/init/init.sec-heatmap.rc
+"
+
 # Background app installers
 # - OMCAgent5: downloads the CSC app lists (restore_<CSC>.json, appres.json and
 #   server-pushed ones) after setup; One UI Home shows them as gray icons while offline
@@ -58,6 +64,37 @@ system/etc/permissions/privapp-permissions-com.samsung.android.app.omcagent.xml
 system/etc/permissions/privapp-permissions-com.samsung.android.app.updatecenter.xml
 system/priv-app/AppUpdateCenter
 system/priv-app/OMCAgent5
+"
+
+# Samsung TTS voices: about 450 MB that One UI 9 no longer leaves room for. The engine and the
+# English and Vietnamese voices stay; Samsung TTS gets the others from the Galaxy Store.
+SYSTEM_DEBLOAT+="
+system/app/SamsungTTSVoice_ar_AE_m00
+system/app/SamsungTTSVoice_de_DE_f00
+system/app/SamsungTTSVoice_es_ES_f00
+system/app/SamsungTTSVoice_es_MX_f00
+system/app/SamsungTTSVoice_es_US_f00
+system/app/SamsungTTSVoice_fr_FR_f00
+system/app/SamsungTTSVoice_hi_IN_f00
+system/app/SamsungTTSVoice_id_ID_f00
+system/app/SamsungTTSVoice_it_IT_f00
+system/app/SamsungTTSVoice_pl_PL_f00
+system/app/SamsungTTSVoice_pt_BR_f00
+system/app/SamsungTTSVoice_ru_RU_f00
+system/app/SamsungTTSVoice_th_TH_f00
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_ar_ae_m00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_de_de_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_es_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_mx_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_es_us_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_fr_fr_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_hi_in_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_id_id_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_it_it_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_pl_pl_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_pt_br_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_ru_ru_f00.xml
+system/etc/sysconfig/preinstalled-packages-com.samsung.SMT.lang_th_th_f00.xml
 "
 
 # Apps debloat
@@ -75,7 +112,8 @@ priv-app/SearchSelector
 SYSTEM_DEBLOAT+="
 system/app/AutomationTest_FB
 system/app/DRParser
-system/app/DictDiotekForSec
+system/app/DeviceKeystring
+system/app/FacAtFunction
 system/app/FactoryAirCommandManager
 system/app/FactoryCameraFB
 system/app/FBAppManager_NS
@@ -106,8 +144,10 @@ system/etc/permissions/privapp-permissions-com.sec.bcservice.xml
 system/etc/permissions/privapp-permissions-com.sec.epdgtestapp.xml
 system/etc/permissions/privapp-permissions-com.sec.facatfunction.xml
 system/etc/permissions/privapp-permissions-com.sem.factoryapp.xml
-system/etc/permissions/privapp-permissions-de.axelspringer.yana.zeropage.xml
 system/etc/permissions/privapp-permissions-meta.xml
+system/etc/permissions/signature-permissions-com.samsung.android.samsungpass.xml
+system/etc/permissions/signature-permissions-com.samsung.android.samsungpassautofill.xml
+system/etc/permissions/signature-permissions-com.samsung.android.spayfw.xml
 system/etc/sysconfig/digitalkey.xml
 system/etc/sysconfig/meta-hiddenapi-package-allowlist.xml
 system/etc/sysconfig/preinstalled-packages-com.samsung.android.dkey.xml
@@ -120,12 +160,10 @@ system/preload
 system/priv-app/AuthFramework
 system/priv-app/BCService
 system/priv-app/CIDManager
-system/priv-app/DeviceKeystring
-system/priv-app/DiagMonAgent91
+system/priv-app/DiagMonAgent97
 system/priv-app/DigitalKey
 system/priv-app/FBInstaller_NS
 system/priv-app/FBServices
-system/priv-app/FacAtFunction
 system/priv-app/FactoryTestProvider
 system/priv-app/GameHome
 system/priv-app/ModemServiceMode
@@ -135,5 +173,4 @@ system/priv-app/SEMFactoryApp
 system/priv-app/SamsungCarKeyFw
 system/priv-app/SamsungPass
 system/priv-app/SmartEpdgTestApp
-system/priv-app/Upday
 "

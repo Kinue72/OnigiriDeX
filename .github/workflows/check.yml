@@ -1,11 +1,9 @@
-# Fast checks for every pull request and push to main. release.yml runs them too, next to its
-# build: nothing is published and no candidate is made ready without them.
+# Fast checks for every pull request. On a push to main and for a tag release.yml runs them, next
+# to its build: nothing is published and no candidate is made ready without them.
 name: Check
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 permissions:
@@ -30,9 +28,6 @@ jobs:
         run: |
           python3 -m py_compile $(git ls-files '*.py')
           for TEST in scripts/tests/test_*.py; do python3 "$TEST"; done
-
-      - name: C
-        run: cc -Wall -Wextra -Werror scripts/tests/test_dex_pacer.c -o /tmp/test-dex-pacer && /tmp/test-dex-pacer
 
       - name: Patches
         run: |

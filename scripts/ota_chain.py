@@ -10,7 +10,9 @@ Each hop keeps its own script and files under a directory named after its script
 chain's script runs every hop's script in turn: each still checks the blocks it reads before it
 writes, so a hop only patches what the hop before it left. An interrupted install restarts the
 chain, so after each hop the script records it in misc's stage field (the bootloader message, which
-recovery clears once the install ends) and skips the hops already done.
+recovery clears once the install ends) and skips the hops already done. Within a hop, recovery marks
+the partitions it finished and skips those when it starts again; the marks don't say which hop they
+are from, so each hop removes its own before it counts as done.
 """
 import hashlib
 import re
@@ -58,6 +60,7 @@ def chain_script(chain):
                   f'if {pending} then',
                   f'ui_print("Installing update {i + 1} of {len(chain)}...");',
                   hop_script(hop, script, files, 1 / len(chain)).rstrip(),
+                  'run_program("/system/bin/sh", "-c", "rm -f /cache/recovery/*.UPDATED");',
                   f'set_stage("{MISC}", "onigiri:{hop}");',
                   "endif;"]
     lines.append(f'set_stage("{MISC}", "");')

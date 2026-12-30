@@ -1,11 +1,26 @@
 Subject: [PATCH] Keep primary cover Home controls and status bar usable
 
+One UI 9 decides landscape from the display rotation, and the cover is landscape
+at rotation 0: Home would use its portrait grid upright and its landscape grid
+turned. Ask the configuration on the cover (isLandscapeOnRotation).
+
+The app screen keeps its search bar at the bottom of the cover instead of beside
+the tabs, and Home and the app screen keep the status bar.
+
+One UI 9 puts the app screen's options button over the grid's corner, on top of an
+app, and in the tall orientation reserves a row for it and stacks six rows of tiny
+icons. On the cover the button goes beside the search bar, and Home and the app
+screen always use the wide grid.
+
 diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
+index d4ba5f0..52b05ab 100644
 --- a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
 +++ b/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.smali
-@@ -965,4 +965,35 @@
+@@ -863,6 +863,50 @@
+     return v1
  .end method
  
++# Onigiri: the cover is the phone's default display. DeX runs on display 2.
 +.method public static final isPrimaryCoverDisplay(Landroid/content/Context;)Z
 +    .locals 1
 +
@@ -17,17 +32,7 @@ diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.sma
 +
 +    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isCoverDisplay(Landroid/content/Context;)Z
 +
-+    move-result v0
-+
-+    if-eqz v0, :cond_0
-+
-+    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isDexSpace(Landroid/content/Context;)Z
-+
 +    move-result p0
-+
-+    if-nez p0, :cond_0
-+
-+    const/4 p0, 0x1
 +
 +    return p0
 +
@@ -37,70 +42,89 @@ diff --git a/smali_classes2/com/honeyspace/common/context/ContextExtensionKt.sma
 +    return p0
 +.end method
 +
- .method public static final isCoverDisplay(Landroid/content/Context;)Z
-     .locals 1
-diff --git a/smali_classes3/A2/j.smali b/smali_classes3/A2/j.smali
---- a/smali_classes3/A2/j.smali
-+++ b/smali_classes3/A2/j.smali
-@@ -162,4 +162,32 @@
-     if-le v0, v1, :cond_0
- 
-+    invoke-virtual {p0}, Lcom/honeyspace/ui/common/LayoutInfo;->getContext()Landroid/content/Context;
++# Onigiri: the app screen's search bar sits beside the tabs in landscape, except on the cover.
++.method public static final useHorizontalAppsSearch(Landroid/content/Context;)Z
++    .locals 1
 +
-+    move-result-object v0
-+
-+    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
-+    if-eqz v0, :native_landscape
++    if-eqz v0, :cond_0
 +
-+    # Reserve the existing horizontal search row above the navigation bar.
-+    invoke-virtual {p0}, Lcom/honeyspace/ui/common/LayoutInfo;->getContext()Landroid/content/Context;
++    const/4 p0, 0x0
 +
-+    move-result-object v0
++    return p0
 +
-+    invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++    :cond_0
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
 +
-+    move-result-object v0
++    move-result p0
 +
-+    const v1, 0x7f070874
++    return p0
++.end method
 +
-+    invoke-virtual {v0, v1}, Landroid/content/res/Resources;->getDimensionPixelSize(I)I
+ .method public static final isCoverDisplay(Landroid/content/Context;)Z
+     .locals 1
+ 
+@@ -1010,6 +1054,20 @@
+ 
+     invoke-static {p0, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
+ 
++    # Onigiri: rotation 0 is landscape on the cover, so ask the configuration there.
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_native_portrait
++
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isLandscape(Landroid/content/Context;)Z
 +
 +    move-result p0
 +
 +    return p0
 +
-+    :native_landscape
-     const/4 p0, 0x0
++    :onigiri_native_portrait
+     invoke-virtual {p0}, Landroid/content/Context;->getDisplay()Landroid/view/Display;
  
-diff --git a/smali_classes3/H2/e.smali b/smali_classes3/H2/e.smali
---- a/smali_classes3/H2/e.smali
-+++ b/smali_classes3/H2/e.smali
-@@ -222,4 +222,16 @@
+     move-result-object v0
+diff --git a/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali b/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
+index df2bc0f..68343ac 100644
+--- a/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
++++ b/smali_classes2/com/honeyspace/common/device/DeviceStatusFeature.smali
+@@ -787,12 +787,21 @@
  
-     invoke-static {p1, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
-+
+     if-nez p3, :cond_f
+ 
++    # Onigiri: Home and the app screen keep the wide grid (6x4) on the near-square cover however it
++    # is turned; the tall one's six rows leave tiny icons.
 +    invoke-static {p1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
 +
-+    move-result v0
++    move-result p0
 +
-+    if-eqz v0, :native_search_layout
++    if-nez p0, :onigiri_wide_grid
 +
-+    const/4 v0, 0x0
-+
-+    return v0
-+
-+    :native_search_layout
+     invoke-static {p1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isLandscapeOnRotation(Landroid/content/Context;)Z
  
-     iget-object v0, p0, LH2/e;->d:Ljava/lang/Object;
-diff --git a/smali_classes3/com/honeyspace/ui/common/util/SystemUIControlUtils.smali b/smali_classes3/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
---- a/smali_classes3/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
-+++ b/smali_classes3/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
-@@ -545,4 +545,30 @@
+     move-result p0
+ 
+     if-eqz p0, :cond_f
+ 
++    :onigiri_wide_grid
+     return v1
+ 
+     :cond_f
+diff --git a/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali b/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
+index e1e30e1..b286922 100644
+--- a/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
++++ b/smali_classes4/com/honeyspace/ui/common/util/SystemUIControlUtils.smali
+@@ -675,6 +675,35 @@
+ 
      if-eqz p0, :cond_2
  
++    # Onigiri: drag and select put their own bar in the status bar's place, so let them hide it.
++    if-eqz p2, :native_system_bars
++
 +    invoke-virtual {p1}, Landroid/view/Window;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
@@ -129,31 +153,110 @@ diff --git a/smali_classes3/com/honeyspace/ui/common/util/SystemUIControlUtils.s
 +    :native_system_bars
      if-eqz p4, :cond_0
  
-diff --git a/smali_classes3/A2/B.smali b/smali_classes3/A2/B.smali
---- a/smali_classes3/A2/B.smali
-+++ b/smali_classes3/A2/B.smali
-@@ -320,4 +320,14 @@
-     if-eqz v1, :cond_0
+     if-eqz p2, :cond_0
+diff --git a/smali_classes4/com/honeyspace/ui/honeypots/appscreen/presentation/AppscreenPot.smali b/smali_classes4/com/honeyspace/ui/honeypots/appscreen/presentation/AppscreenPot.smali
+index 36bc94d..257f1c5 100644
+--- a/smali_classes4/com/honeyspace/ui/honeypots/appscreen/presentation/AppscreenPot.smali
++++ b/smali_classes4/com/honeyspace/ui/honeypots/appscreen/presentation/AppscreenPot.smali
+@@ -5744,7 +5744,7 @@
  
-+    invoke-virtual {p0}, Lcom/honeyspace/ui/common/LayoutInfo;->getContext()Landroid/content/Context;
-+
-+    move-result-object v1
-+
-+    invoke-static {v1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
-+
-+    move-result v1
-+
-+    if-nez v1, :cond_0
-+
-     iget-boolean p0, p0, LA2/o;->h:Z
+     move-result-object p0
  
-diff --git a/smali_classes3/com/honeyspace/ui/honeypots/applist/presentation/ApplistFastRecyclerView.smali b/smali_classes3/com/honeyspace/ui/honeypots/applist/presentation/ApplistFastRecyclerView.smali
---- a/smali_classes3/com/honeyspace/ui/honeypots/applist/presentation/ApplistFastRecyclerView.smali
-+++ b/smali_classes3/com/honeyspace/ui/honeypots/applist/presentation/ApplistFastRecyclerView.smali
-@@ -441,4 +441,14 @@
+-    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
++    invoke-static {p0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useHorizontalAppsSearch(Landroid/content/Context;)Z
+ 
+     move-result p0
+ 
+@@ -7715,7 +7715,7 @@
+ 
+     move-result-object v0
+ 
+-    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useHorizontalAppsSearch(Landroid/content/Context;)Z
+ 
+     move-result v0
+ 
+@@ -11484,7 +11484,7 @@
+ 
+     move-result-object v0
+ 
+-    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useHorizontalAppsSearch(Landroid/content/Context;)Z
+ 
+     move-result v0
+ 
+diff --git a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
+index e8183a7..13ee4e1 100644
+--- a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
++++ b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/presentation/HomescreenPot.smali
+@@ -10772,7 +10772,22 @@
+ 
+     move-result v0
+ 
+-    if-nez v0, :cond_4
++    if-eqz v0, :onigiri_not_edit
++
++    # Onigiri: on the short cover the edit screen's top buttons sit under the status bar.
++    invoke-virtual {p0}, Lcom/honeyspace/common/entity/HoneyPot;->getContext()Landroid/content/Context;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-nez v0, :onigiri_hide_status_bar
++
++    goto :cond_4
++
++    :onigiri_not_edit
+ 
+     sget-object v0, Lcom/honeyspace/sdk/HomeScreen$Grid;->INSTANCE:Lcom/honeyspace/sdk/HomeScreen$Grid;
+ 
+@@ -10816,6 +10831,7 @@
+ 
+     if-eqz v0, :cond_3
+ 
++    :onigiri_hide_status_bar
+     sget-object v2, Lcom/honeyspace/ui/common/util/SystemUIControlUtils;->INSTANCE:Lcom/honeyspace/ui/common/util/SystemUIControlUtils;
+ 
+     invoke-static {}, Landroid/view/WindowInsets$Type;->statusBars()I
+diff --git a/smali_classes4/h8/e0.smali b/smali_classes4/h8/e0.smali
+index a90a885..a5ff511 100644
+--- a/smali_classes4/h8/e0.smali
++++ b/smali_classes4/h8/e0.smali
+@@ -125,12 +125,21 @@
+ 
+     iput p5, p0, Lh8/e0;->N:I
+ 
++    # Onigiri: no row above the grid for the options button on the cover, where it sits beside the
++    # search bar (p8/c.f).
++    invoke-static {p1}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result p5
++
++    if-nez p5, :onigiri_no_options_row
++
+     invoke-virtual {p4}, Lcom/honeyspace/common/interfaces/WindowBounds;->isLandscape()Z
+ 
+     move-result p5
+ 
+     if-eqz p5, :cond_1
+ 
++    :onigiri_no_options_row
+     const/4 p5, 0x0
+ 
+     goto :goto_1
+diff --git a/smali_classes4/h8/o.smali b/smali_classes4/h8/o.smali
+index 9e153be..c6be3f1 100644
+--- a/smali_classes4/h8/o.smali
++++ b/smali_classes4/h8/o.smali
+@@ -709,6 +709,17 @@
      if-eqz v0, :cond_1
  
-+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+     :cond_0
++    # Onigiri: the cover keeps its status bar over the app screen in landscape.
++    invoke-virtual {p0}, Lcom/honeyspace/ui/common/LayoutInfo;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
 +
@@ -163,5 +266,121 @@ diff --git a/smali_classes3/com/honeyspace/ui/honeypots/applist/presentation/App
 +
 +    if-nez v0, :cond_1
 +
-     const-string v0, "applyInsets, hide top"
+     iget-object v0, p0, Lh8/o;->c:Lcom/honeyspace/common/interfaces/WindowBounds;
+ 
+     invoke-virtual {v0}, Lcom/honeyspace/common/interfaces/WindowBounds;->isLandscape()Z
+diff --git a/smali_classes4/o8/r.smali b/smali_classes4/o8/r.smali
+index 8756534..0998c1b 100644
+--- a/smali_classes4/o8/r.smali
++++ b/smali_classes4/o8/r.smali
+@@ -273,7 +273,7 @@
+ 
+     iget-object v7, v0, Lcom/honeyspace/ui/honeypots/appscreen/viewmodel/AppscreenViewModel;->a:Landroid/content/Context;
+ 
+-    invoke-static {v7}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
++    invoke-static {v7}, Lcom/honeyspace/common/context/ContextExtensionKt;->useHorizontalAppsSearch(Landroid/content/Context;)Z
+ 
+     move-result v7
+ 
+diff --git a/smali_classes4/p8/c.smali b/smali_classes4/p8/c.smali
+index 2bf76fd..e198c37 100644
+--- a/smali_classes4/p8/c.smali
++++ b/smali_classes4/p8/c.smali
+@@ -226,6 +226,40 @@
+ .method public final f()I
+     .locals 5
+ 
++    # Onigiri: on the cover the app screen's options button goes in the free slot at the end of the
++    # search bar. In its corner it covered an app.
++    iget-object v0, p0, Lp8/c;->a:Landroid/content/Context;
++
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_native_corner
++
++    invoke-virtual {p0}, Lp8/c;->j()Lkotlin/Pair;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Lkotlin/Pair;->getSecond()Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Ljava/lang/Number;
++
++    invoke-virtual {v0}, Ljava/lang/Number;->intValue()I
++
++    move-result v0
++
++    iget p0, p0, Lp8/c;->o:I
++
++    sub-int/2addr v0, p0
++
++    div-int/lit8 v0, v0, 0x2
++
++    return v0
++
++    :onigiri_native_corner
++
+     iget-object v0, p0, Lp8/c;->d:Lp8/d;
+ 
+     invoke-virtual {v0}, Ljava/lang/Enum;->ordinal()I
+@@ -382,6 +416,43 @@
+ .method public final g()I
+     .locals 2
+ 
++    # Onigiri: beside the search bar on the cover, see f().
++    iget-object v0, p0, Lp8/c;->a:Landroid/content/Context;
++
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_native_corner
++
++    invoke-virtual {p0}, Lp8/c;->k()I
++
++    move-result v0
++
++    iget v1, p0, Lp8/c;->j:I
++
++    add-int/2addr v0, v1
++
++    iget v1, p0, Lp8/c;->h:I
++
++    sub-int v0, v1, v0
++
++    iget v1, p0, Lp8/c;->k:I
++
++    div-int/lit8 v1, v1, 0x2
++
++    sub-int/2addr v0, v1
++
++    iget v1, p0, Lp8/c;->o:I
++
++    div-int/lit8 v1, v1, 0x2
++
++    sub-int/2addr v0, v1
++
++    return v0
++
++    :onigiri_native_corner
++
+     iget-object v0, p0, Lp8/c;->b:Lcom/honeyspace/common/interfaces/WindowBounds;
+ 
+     invoke-virtual {v0}, Lcom/honeyspace/common/interfaces/WindowBounds;->getInsets()Landroid/graphics/Insets;
+diff --git a/smali_classes4/s8/q.smali b/smali_classes4/s8/q.smali
+index 1ff457c..1b2bcc6 100644
+--- a/smali_classes4/s8/q.smali
++++ b/smali_classes4/s8/q.smali
+@@ -113,7 +113,7 @@
+     :cond_1
+     iget-object v0, v2, Ls8/q;->a:Landroid/content/Context;
+ 
+-    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useVerticalHotseat(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/honeyspace/common/context/ContextExtensionKt;->useHorizontalAppsSearch(Landroid/content/Context;)Z
+ 
+     move-result v0
  

@@ -9,7 +9,8 @@ build-cache draft release:
     vendor/build.prop) plus SM-S921B_XXV/software, balanced by size across 4 independent shards
     so runners download and extract all 4 cores in parallel.
 - fw-target-<model>-<hash>.tar.zst:
-    Only the target (Flip5) files actually read (fota, kernel, avb, odm, metadata, selinux
+    Only the target (Flip5) files actually read, from both its firmwares: the one the hardware half
+    comes from, and <model>_<csc>-system for the system blobs (fota, kernel, avb, odm, metadata, selinux
     policies, product overlay, build.props, floating_feature.xml, and ~150 MB of stock system
     blobs) — ~350 MB instead of 7.3 GB.
 - fw-vendor-<model>-<hash>.tar.zst:
@@ -36,6 +37,8 @@ TARGET_SYSTEM_DIRS = (
 TARGET_SYSTEM_FILES = (
     "system/build.prop",
     "system/etc/floating_feature.xml",
+    # Its heat policy is one asset per model on One UI 9 (thermal).
+    "system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk",
     "system/etc/libnfc-nci.conf",
     "system/etc/vintf/compatibility_matrix.device.xml",
     "system/etc/init/digitalkey_init_ble_tss2.rc",
@@ -255,24 +258,33 @@ def build_target_archives(fw_dir: Path, out_dir: Path, tag_hash: str, model: str
     ]
     for p in sorted(root.glob("fs_config-*")) + sorted(root.glob("file_context-*")):
         rel_roots.append(f"fw/{dir_name}/{p.name}")
-    overlay_dir = root / "product/overlay"
+    rel_roots.append(f"fw/{dir_name}/system/system/build.prop")
+
+    # The system blobs come from the model's firmware of the donor's Android version, if it has one.
+    if (fw_dir / f"{dir_name}-system").is_dir():
+        system_name = f"{dir_name}-system"
+        rel_roots += [f"fw/{system_name}/.extracted", f"fw/{system_name}/product/etc/build.prop"]
+        rel_roots += [f"fw/{system_name}/{kind}-{part}" for kind in ("fs_config", "file_context")
+                      for part in ("system", "product")]
+    else:
+        system_name = dir_name
+    system_root = fw_dir / system_name
+    overlay_dir = system_root / "product/overlay"
     if overlay_dir.is_dir():
         for p in sorted(overlay_dir.glob("framework-res__*__auto_generated_rro_product.apk")):
-            rel_roots.append(f"fw/{dir_name}/product/overlay/{p.name}")
-    for rel in TARGET_SYSTEM_DIRS:
-        rel_roots.append(f"fw/{dir_name}/system/{rel}")
-    for rel in TARGET_SYSTEM_FILES:
-        rel_roots.append(f"fw/{dir_name}/system/{rel}")
-    media_dir = root / "system/system/media"
+            rel_roots.append(f"fw/{system_name}/product/overlay/{p.name}")
+    for rel in TARGET_SYSTEM_DIRS + TARGET_SYSTEM_FILES:
+        rel_roots.append(f"fw/{system_name}/system/{rel}")
+    media_dir = system_root / "system/system/media"
     if media_dir.is_dir():
         for p in sorted(media_dir.glob("*.spi")):
-            rel_roots.append(f"fw/{dir_name}/system/system/media/{p.name}")
+            rel_roots.append(f"fw/{system_name}/system/system/media/{p.name}")
     for lib_dir in ("lib", "lib64"):
-        d = root / "system/system" / lib_dir
+        d = system_root / "system/system" / lib_dir
         if d.is_dir():
             for p in sorted(d.iterdir()):
                 if p.is_file() and any(fnmatch.fnmatch(p.name, pat) for pat in TARGET_LIB_GLOBS):
-                    rel_roots.append(f"fw/{dir_name}/system/system/{lib_dir}/{p.name}")
+                    rel_roots.append(f"fw/{system_name}/system/system/{lib_dir}/{p.name}")
 
     target_entries = [rel for rel, _ in collect_entries(parent, rel_roots)]
     target_out = out_dir / f"fw-target-{model}-{tag_hash}.tar.zst"

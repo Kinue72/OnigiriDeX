@@ -8,12 +8,14 @@ import os
 import common
 import edify_generator
 
-IMAGES = ("init_boot", "vendor_boot", "dtbo", "vbmeta")
+IMAGES = ("init_boot", "vendor_boot", "dtbo")
 
 # Recovery reports Samsung's own Android 13 recovery fingerprint, and every Onigiri build keeps
 # the stock one anyway, so the check can never pass or mean anything. The block hashes the
 # script verifies before changing anything are what pin the source build.
 edify_generator.EdifyGenerator.AssertSomeFingerprint = lambda self, *fingerprints: None
+# Likewise the check against installing an older build: the date it reads is recovery's.
+edify_generator.EdifyGenerator.AssertOlderBuild = lambda self, *build: None
 
 
 def _install_perf_hooks():
@@ -159,13 +161,33 @@ def _install_perf_hooks():
 _install_perf_hooks()
 
 
+def _write_image(info, name, image):
+    common.ZipWrite(info.output_zip, image, name + ".img")
+    info.script.Print("Writing %s..." % name)
+    # A bare package_extract_file() call ignores a failed write; abort so it isn't reported as installed.
+    info.script.AppendExtra('package_extract_file("%s.img", "/dev/block/bootdevice/by-name/%s") || '
+                            'abort("E9001: Failed to write %s.");' % (name, name, name))
+
+
 def IncrementalOTA_InstallEnd(info):
     for name in IMAGES:
         target = os.path.join(info.target_tmp, "IMAGES", name + ".img")
-        if filecmp.cmp(target, os.path.join(info.source_tmp, "IMAGES", name + ".img"), shallow=False):
-            continue
-        common.ZipWrite(info.output_zip, target, name + ".img")
-        info.script.Print("Writing %s..." % name)
-        # A bare package_extract_file() call ignores a failed write; abort so it isn't reported as installed.
-        info.script.AppendExtra('package_extract_file("%s.img", "/dev/block/bootdevice/by-name/%s") || '
-                                'abort("E9001: Failed to write %s.");' % (name, name, name))
+        if not filecmp.cmp(target, os.path.join(info.source_tmp, "IMAGES", name + ".img"), shallow=False):
+            _write_image(info, name, target)
+
+
+def FullOTA_Assertions(info):
+    # Nothing else in a full package tells the models apart (all are b5q), and it reads no blocks
+    # that would. Recovery comes from the same AP as the build, so its model is the phone's.
+    model = os.environ["ONIGIRI_MODEL"]
+    info.script.AppendExtra('getprop("ro.product.vendor.model") == "%s" || '
+                            'abort("E3004: This package is for the %s.");' % (model, model))
+
+
+def FullOTA_InstallEnd(info):
+    # Samsung's generator writes boot with such a bare call.
+    script = info.script.script
+    boot = 'package_extract_file("boot.img", "/dev/block/bootdevice/by-name/boot");'
+    script[script.index(boot)] = boot[:-1] + ' || abort("E9001: Failed to write boot.");'
+    for name in IMAGES:
+        _write_image(info, name, os.path.join(info.input_tmp, "IMAGES", name + ".img"))

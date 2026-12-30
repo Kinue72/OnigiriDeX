@@ -1,56 +1,32 @@
 Subject: [PATCH] Keep the primary cover status bar in native app layouts
 
-diff --git a/smali_classes2/com/sec/android/app/myfiles/ui/utils/UiUtils.smali b/smali_classes2/com/sec/android/app/myfiles/ui/utils/UiUtils.smali
---- a/smali_classes2/com/sec/android/app/myfiles/ui/utils/UiUtils.smali
-+++ b/smali_classes2/com/sec/android/app/myfiles/ui/utils/UiUtils.smali
-@@ -661,7 +661,7 @@
- .end method
+My Files hides the status bar on small screens in landscape. One UI 9 asks the
+display rotation for that, and the cover is landscape at rotation 0, so the bar
+would vanish when the cover is turned.
+
+diff --git a/smali_classes2/com/sec/android/app/myfiles/ui/utils/ScreenUtils.smali b/smali_classes2/com/sec/android/app/myfiles/ui/utils/ScreenUtils.smali
+index 0b91b71..f3b31f0 100644
+--- a/smali_classes2/com/sec/android/app/myfiles/ui/utils/ScreenUtils.smali
++++ b/smali_classes2/com/sec/android/app/myfiles/ui/utils/ScreenUtils.smali
+@@ -315,6 +315,21 @@
  
- .method private final needToHideIndicator(Landroid/app/Activity;)Z
--    .locals 1
-+    .locals 2
+     move-result v3
  
-     invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
- 
-@@ -671,6 +671,41 @@
- 
-     move-result-object p0
- 
-+    invoke-virtual {p1}, Landroid/content/Context;->getDisplayId()I
++    # Onigiri: the cover is landscape at rotation 0, so this would hide its status bar when it is
++    # turned. Keep it.
++    if-nez v3, :onigiri_native_indicator
 +
-+    move-result v0
++    iget v4, v0, Landroid/content/res/Configuration;->semDisplayDeviceType:I
 +
-+    if-nez v0, :onigiri_native_indicator
++    const/4 v5, 0x5
 +
-+    iget v0, p0, Landroid/content/res/Configuration;->semDisplayDeviceType:I
-+
-+    const/4 v1, 0x5
-+
-+    if-ne v0, v1, :onigiri_native_indicator
-+
-+    invoke-virtual {p0}, Landroid/content/res/Configuration;->isDexMode()Z
-+
-+    move-result v0
-+
-+    if-nez v0, :onigiri_native_indicator
-+
-+    invoke-virtual {p0}, Landroid/content/res/Configuration;->isNewDexMode()Z
-+
-+    move-result v0
-+
-+    if-nez v0, :onigiri_native_indicator
-+
-+    invoke-virtual {p0}, Landroid/content/res/Configuration;->isDesktopModeEnabled()Z
-+
-+    move-result v0
-+
-+    if-nez v0, :onigiri_native_indicator
++    if-ne v4, v5, :onigiri_native_indicator
 +
 +    const/4 p0, 0x0
 +
 +    return p0
 +
 +    :onigiri_native_indicator
-     invoke-static {p1}, LQ4/b;->X(Landroid/app/Activity;)Z
+     const/4 v4, 0x0
  
-     move-result p1
+     const/4 v5, 0x2

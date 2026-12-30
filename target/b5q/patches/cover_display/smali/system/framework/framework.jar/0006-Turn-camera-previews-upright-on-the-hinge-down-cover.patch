@@ -17,9 +17,10 @@ skews, or the view or a parent is rotated or flipped upside down), so they
 are left alone. The app's own matrix and getTransform() stay as set.
 Camera1 previews (setPreviewTexture) are not covered.
 
-diff --git a/smali/android/graphics/SurfaceTexture.smali b/smali/android/graphics/SurfaceTexture.smali
---- a/smali/android/graphics/SurfaceTexture.smali
-+++ b/smali/android/graphics/SurfaceTexture.smali
+diff --git a/smali_classes2/android/graphics/SurfaceTexture.smali b/smali_classes2/android/graphics/SurfaceTexture.smali
+index 19fc2c9..f3b9a19 100644
+--- a/smali_classes2/android/graphics/SurfaceTexture.smali
++++ b/smali_classes2/android/graphics/SurfaceTexture.smali
 @@ -21,6 +21,8 @@
  
  .field private greylist-max-o mIsSingleBuffered:Z
@@ -30,30 +31,32 @@ diff --git a/smali/android/graphics/SurfaceTexture.smali b/smali/android/graphic
  
  .field private blacklist mOnSetFrameRateHandler:Landroid/os/Handler;
 diff --git a/smali_classes2/android/hardware/camera2/params/OutputConfiguration.smali b/smali_classes2/android/hardware/camera2/params/OutputConfiguration.smali
+index 5386dbb..e07a648 100644
 --- a/smali_classes2/android/hardware/camera2/params/OutputConfiguration.smali
 +++ b/smali_classes2/android/hardware/camera2/params/OutputConfiguration.smali
-@@ -464,6 +464,8 @@
+@@ -525,6 +525,8 @@
  
-     iput-wide v2, p0, Landroid/hardware/camera2/params/OutputConfiguration;->mUsage:J
+     iput-boolean v1, p0, Landroid/hardware/camera2/params/OutputConfiguration;->mIsReadoutSensorTimestampBase:Z
  
 +    invoke-static {p2}, Landroid/view/Surface;->onigiriMarkCameraOutput(Landroid/view/Surface;)V
 +
-     return-void
- .end method
+     invoke-static {}, Lcom/android/internal/hidden_from_bootclasspath/com/android/internal/camera/flags/Flags;->seamlessTransitions()Z
  
-@@ -1793,6 +1795,8 @@
+     move-result p1
+@@ -1844,6 +1846,8 @@
  
-     invoke-virtual {v1, p1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+     invoke-virtual {v0, p1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
  
 +    invoke-static {p1}, Landroid/view/Surface;->onigiriMarkCameraOutput(Landroid/view/Surface;)V
 +
-     return-void
+     invoke-static {}, Lcom/android/internal/hidden_from_bootclasspath/com/android/internal/camera/flags/Flags;->mirrorModeSharedSurfaces()Z
  
-     :cond_5
+     move-result p1
 diff --git a/smali_classes4/android/view/Surface.smali b/smali_classes4/android/view/Surface.smali
+index 394033d..854f113 100644
 --- a/smali_classes4/android/view/Surface.smali
 +++ b/smali_classes4/android/view/Surface.smali
-@@ -90,6 +90,8 @@
+@@ -93,6 +93,8 @@
  
  .field private greylist-max-o mGenerationId:I
  
@@ -62,29 +65,29 @@ diff --git a/smali_classes4/android/view/Surface.smali b/smali_classes4/android/
  .field private greylist-max-o mHwuiContext:Landroid/view/Surface$HwuiContext;
  
  .field private greylist-max-o mIsAutoRefreshEnabled:Z
-@@ -236,6 +238,19 @@
+@@ -237,6 +239,19 @@
  
      if-eqz p1, :cond_0
  
 +    # Onigiri: a new Surface starts the texture unmarked; OutputConfiguration
 +    # marks it again when this Surface goes to the camera. Weak, like the
 +    # Surface's own hold on the texture.
-+    const/4 v0, 0x0
++    const/4 v1, 0x0
 +
-+    iput-boolean v0, p1, Landroid/graphics/SurfaceTexture;->mOnigiriCameraFed:Z
++    iput-boolean v1, p1, Landroid/graphics/SurfaceTexture;->mOnigiriCameraFed:Z
 +
-+    new-instance v0, Ljava/lang/ref/WeakReference;
++    new-instance v1, Ljava/lang/ref/WeakReference;
 +
-+    invoke-direct {v0, p1}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
++    invoke-direct {v1, p1}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
 +
-+    iput-object v0, p0, Landroid/view/Surface;->mOnigiriTexture:Ljava/lang/ref/WeakReference;
++    iput-object v1, p0, Landroid/view/Surface;->mOnigiriTexture:Ljava/lang/ref/WeakReference;
 +
      invoke-virtual {p1}, Landroid/graphics/SurfaceTexture;->isSingleBuffered()Z
  
-     move-result v0
-@@ -2177,3 +2192,29 @@
+     move-result v1
+@@ -2227,3 +2242,29 @@
  
-     throw v0
+     return-void
  .end method
 +
 +.method public static blacklist onigiriMarkCameraOutput(Landroid/view/Surface;)V
@@ -113,6 +116,7 @@ diff --git a/smali_classes4/android/view/Surface.smali b/smali_classes4/android/
 +    return-void
 +.end method
 diff --git a/smali_classes4/android/view/TextureView.smali b/smali_classes4/android/view/TextureView.smali
+index 10206fb..1baea5c 100644
 --- a/smali_classes4/android/view/TextureView.smali
 +++ b/smali_classes4/android/view/TextureView.smali
 @@ -32,6 +32,12 @@
@@ -156,7 +160,7 @@ diff --git a/smali_classes4/android/view/TextureView.smali b/smali_classes4/andr
  
      iget-boolean v0, p0, Landroid/view/TextureView;->mMatrixChanged:Z
  
-@@ -259,6 +284,47 @@
+@@ -257,6 +282,47 @@
  
      iget-object v1, p0, Landroid/view/TextureView;->mMatrix:Landroid/graphics/Matrix;
  
@@ -204,7 +208,7 @@ diff --git a/smali_classes4/android/view/TextureView.smali b/smali_classes4/andr
      invoke-virtual {v0, v1}, Landroid/graphics/TextureLayer;->setTransform(Landroid/graphics/Matrix;)V
  
      const/4 v0, 0x0
-@@ -431,6 +497,127 @@
+@@ -441,6 +507,127 @@
  .method private static native greylist-max-o nUnlockCanvasAndPost(JLandroid/graphics/Canvas;)V
  .end method
  

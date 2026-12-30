@@ -4,20 +4,21 @@ The donor's cover policy defaults to the split keyboard in landscape, which the
 promoted cover cannot fit. Fall back to the standard keyboard there unless the user
 chose Floating for the current cover orientation (Settings > Modes, or the toolbar).
 
-diff --git a/smali_classes2/ck/l.smali b/smali_classes2/ck/l.smali
---- a/smali_classes2/ck/l.smali
-+++ b/smali_classes2/ck/l.smali
-@@ -9144,8 +9144,66 @@
+diff --git a/smali_classes2/zj/n.smali b/smali_classes2/zj/n.smali
+index 37ba15f..8a343f7 100644
+--- a/smali_classes2/zj/n.smali
++++ b/smali_classes2/zj/n.smali
+@@ -8863,8 +8863,66 @@
  .end method
  
- .method public final T1()Z
+ .method public final R1()Z
 -    .locals 1
 +    .locals 2
 +
 +    # Onigiri: the promoted cover cannot fit the donor's split keyboard (its default in
 +    # landscape). Show the standard keyboard there unless the user chose Floating for the
 +    # current orientation.
-+    invoke-direct {p0}, Lck/l;->o()Landroid/content/Context;
++    invoke-direct {p0}, Lzj/n;->o()Landroid/content/Context;
 +
 +    move-result-object v0
 +
@@ -41,29 +42,29 @@ diff --git a/smali_classes2/ck/l.smali b/smali_classes2/ck/l.smali
 +
 +    if-ne v1, v0, :native_cover_policy
 +
-+    invoke-direct {p0}, Lck/l;->o()Landroid/content/Context;
++    invoke-direct {p0}, Lzj/n;->o()Landroid/content/Context;
 +
 +    move-result-object v0
 +
-+    invoke-static {v0}, Lol/e0;->q(Landroid/content/Context;)Z
++    invoke-static {v0}, Lml/p0;->q(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
 +    if-eqz v0, :cover_portrait
 +
-+    invoke-virtual {p0}, Lck/l;->y()Lkg/a;
++    invoke-virtual {p0}, Lzj/n;->z()Ltf/a;
 +
 +    move-result-object v0
 +
 +    goto :cover_view_type
 +
 +    :cover_portrait
-+    invoke-virtual {p0}, Lck/l;->x()Lkg/a;
++    invoke-virtual {p0}, Lzj/n;->y()Ltf/a;
 +
 +    move-result-object v0
 +
 +    :cover_view_type
-+    invoke-virtual {v0}, Lkg/a;->c()Z
++    invoke-virtual {v0}, Ltf/a;->c()Z
 +
 +    move-result v0
 +
@@ -72,6 +73,6 @@ diff --git a/smali_classes2/ck/l.smali b/smali_classes2/ck/l.smali
 +    return v0
  
 +    :native_cover_policy
-     sget-boolean v0, Lvj/a;->h6:Z
+     sget-boolean v0, Lnj/d;->G6:Z
  
      if-eqz v0, :cond_0

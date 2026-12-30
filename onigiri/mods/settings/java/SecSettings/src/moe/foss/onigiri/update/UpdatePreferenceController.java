@@ -29,7 +29,7 @@ public class UpdatePreferenceController extends BasePreferenceController {
     public void updateState(Preference preference) {
         Updates.Offer offer = Updates.cached(mContext);
         String summary;
-        if (offer != null && !offer.upToDate && offer.file != null) {
+        if (offer != null && !offer.upToDate && offer.files != null) {
             summary = Updates.string(mContext, "onigiri_update_row_available", offer.tag, Updates.size(mContext, offer.size));
         } else if (offer != null && offer.installedTag != null) {
             summary = "Onigiri " + offer.installedTag;

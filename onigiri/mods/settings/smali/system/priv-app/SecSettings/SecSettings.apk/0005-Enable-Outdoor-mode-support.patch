@@ -1,9 +1,9 @@
 From: Onigiri
 Subject: [PATCH] Expose the existing outdoor brightness controller
 
-diff --git a/smali_classes4/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali b/smali_classes4/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
---- a/smali_classes4/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
-+++ b/smali_classes4/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
+diff --git a/smali_classes3/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali b/smali_classes3/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
+--- a/smali_classes3/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
++++ b/smali_classes3/com/samsung/android/settings/display/controller/SecOutDoorModePreferenceController.smali
 @@ -61,13 +61,7 @@
  .method public final isAvailable()Z
      .locals 0

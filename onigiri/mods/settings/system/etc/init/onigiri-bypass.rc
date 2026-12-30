@@ -1,0 +1,16 @@
+# Bypass charging daemon. It writes the battery driver's pass_through node, so it runs in
+# KernelSU's unconfined ksu domain like onigiri-standby.
+service onigiri-bypass /system/bin/sh /system/bin/onigiri-bypass.sh
+    user root
+    group root
+    seclabel u:r:ksu:s0
+    disabled
+
+# Opt-in (Settings > Onigiri settings > Bypass charging, off by default). Switched off, the
+# script turns pass-through off and stops itself.
+on property:sys.boot_completed=1 && property:persist.sys.onigiri.bypass_charging=true
+    start onigiri-bypass
+
+# Switched back on while a switched-off run was stopping itself.
+on property:init.svc.onigiri-bypass=stopped && property:sys.boot_completed=1 && property:persist.sys.onigiri.bypass_charging=true
+    start onigiri-bypass

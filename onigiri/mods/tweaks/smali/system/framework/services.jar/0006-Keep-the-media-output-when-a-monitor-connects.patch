@@ -2,10 +2,10 @@ From: Onigiri
 Subject: [PATCH] Keep the media output when a monitor connects
 
 diff --git a/smali/com/android/server/audio/AudioService.smali b/smali/com/android/server/audio/AudioService.smali
-index 1cddff7..b275ced 100644
+index 6a06928..181e8c9 100644
 --- a/smali/com/android/server/audio/AudioService.smali
 +++ b/smali/com/android/server/audio/AudioService.smali
-@@ -43736,6 +43736,9 @@
+@@ -51120,6 +51120,9 @@
  
      invoke-virtual {p0}, Lcom/android/server/audio/AudioService;->checkModifyPhoneStateOrRoutingPermission()V
  
@@ -15,40 +15,47 @@ index 1cddff7..b275ced 100644
      iget-object p0, p0, Lcom/android/server/audio/AudioService;->mDeviceBroker:Lcom/android/server/audio/AudioDeviceBroker;
  
      iget-object v0, p0, Lcom/android/server/audio/AudioDeviceBroker;->mDeviceStateLock:Ljava/lang/Object;
-diff --git a/smali/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl.smali b/smali/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl.smali
-index 729bab0..dbd5b92 100644
---- a/smali/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl.smali
-+++ b/smali/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl.smali
-@@ -44,13 +44,14 @@
+diff --git a/smali_classes2/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler.smali b/smali_classes2/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler.smali
+index 26fc1cb..b2544f4 100644
+--- a/smali_classes2/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler.smali
++++ b/smali_classes2/com/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler.smali
+@@ -55,23 +55,19 @@
  
-     if-eqz v2, :cond_0
+     if-eqz v3, :cond_2
  
--    iget-object p1, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl;->this$0:Lcom/android/server/media/AudioManagerRouteController;
-+    iget-object v2, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl;->this$0:Lcom/android/server/media/AudioManagerRouteController;
+-    iget-object p1, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler;->this$0:Lcom/android/server/media/AudioManagerRouteController;
++    iget-object v2, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler;->this$0:Lcom/android/server/media/AudioManagerRouteController;
  
--    iget-object v0, p1, Lcom/android/server/media/AudioManagerRouteController;->mAudioManager:Landroid/media/AudioManager;
+-    iget-boolean v0, p1, Lcom/android/server/media/AudioManagerRouteController;->mActiveAudioRoutingPolicyOnHandler:Z
 +    iget-object v0, v2, Lcom/android/server/media/AudioManagerRouteController;->mAudioManager:Landroid/media/AudioManager;
  
+-    if-eqz v0, :cond_1
++    iget-object v3, v2, Lcom/android/server/media/AudioManagerRouteController;->mStrategyForMedia:Landroid/media/audiopolicy/AudioProductStrategy;
+ 
+-    iget-object v0, p1, Lcom/android/server/media/AudioManagerRouteController;->mAudioManager:Landroid/media/AudioManager;
++    # Onigiri: keep media on Bluetooth, or on the phone if picked, instead of the newest output.
++    invoke-static {v0, v3, p1}, Lcom/android/server/media/OnigiriMediaOutput;->route(Landroid/media/AudioManager;Landroid/media/audiopolicy/AudioProductStrategy;[Landroid/media/AudioDeviceInfo;)Z
+ 
 -    iget-object p1, p1, Lcom/android/server/media/AudioManagerRouteController;->mStrategyForMedia:Landroid/media/audiopolicy/AudioProductStrategy;
-+    iget-object v2, v2, Lcom/android/server/media/AudioManagerRouteController;->mStrategyForMedia:Landroid/media/audiopolicy/AudioProductStrategy;
++    move-result v0
  
 -    invoke-virtual {v0, p1}, Landroid/media/AudioManager;->removePreferredDeviceForStrategy(Landroid/media/audiopolicy/AudioProductStrategy;)Z
-+    # Onigiri: keep media on Bluetooth, or on the phone if picked, instead of the newest output.
-+    invoke-static {v0, v2, p1}, Lcom/android/server/media/OnigiriMediaOutput;->route(Landroid/media/AudioManager;Landroid/media/audiopolicy/AudioProductStrategy;[Landroid/media/AudioDeviceInfo;)V
++    iput-boolean v0, v2, Lcom/android/server/media/AudioManagerRouteController;->mActiveAudioRoutingPolicyOnHandler:Z
  
-     iget-object p0, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImpl;->this$0:Lcom/android/server/media/AudioManagerRouteController;
+-    iget-object p1, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler;->this$0:Lcom/android/server/media/AudioManagerRouteController;
+-
+-    iput-boolean v1, p1, Lcom/android/server/media/AudioManagerRouteController;->mActiveAudioRoutingPolicyOnHandler:Z
+-
+-    :cond_1
+     iget-object p0, p0, Lcom/android/server/media/AudioManagerRouteController$AudioDeviceCallbackImplOnHandler;->this$0:Lcom/android/server/media/AudioManagerRouteController;
  
-diff --git a/smali/com/android/server/media/OnigiriMediaOutput.smali b/smali/com/android/server/media/OnigiriMediaOutput.smali
+     invoke-virtual {p0}, Lcom/android/server/media/AudioManagerRouteController;->rebuildAvailableRoutesAndNotify()V
+diff --git a/smali_classes2/com/android/server/media/OnigiriMediaOutput.smali b/smali_classes2/com/android/server/media/OnigiriMediaOutput.smali
 new file mode 100644
-index 0000000..9f6ef3e
+index 0000000..2feda37
 --- /dev/null
-+++ b/smali/com/android/server/media/OnigiriMediaOutput.smali
-@@ -0,0 +1,159 @@
-+# Onigiri: whenever an output appears, MediaRouter clears the media output choice and the audio
-+# policy then plays on the newest device, so a monitor that connects or reconnects (HDMI over
-+# DisplayPort) takes media away from the car, the headphones or the phone. Prefer a connected
-+# Bluetooth output instead. Without one, a monitor that connects gets what Media output last picked
-+# while a monitor was connected: the phone speaker or the monitor (the default).
++++ b/smali_classes2/com/android/server/media/OnigiriMediaOutput.smali
+@@ -0,0 +1,160 @@
 +.class public final Lcom/android/server/media/OnigiriMediaOutput;
 +.super Ljava/lang/Object;
 +
@@ -103,8 +110,8 @@ index 0000000..9f6ef3e
 +.end method
 +
 +# Replaces removePreferredDeviceForStrategy in the device callback; p2 holds the outputs that
-+# just appeared.
-+.method static route(Landroid/media/AudioManager;Landroid/media/audiopolicy/AudioProductStrategy;[Landroid/media/AudioDeviceInfo;)V
++# just appeared. Returns whether it left a preferred device set.
++.method static route(Landroid/media/AudioManager;Landroid/media/audiopolicy/AudioProductStrategy;[Landroid/media/AudioDeviceInfo;)Z
 +    .locals 6
 +
 +    const/4 v0, 0x2
@@ -154,7 +161,9 @@ index 0000000..9f6ef3e
 +
 +    invoke-virtual {p0, p1, v0}, Landroid/media/AudioManager;->setPreferredDeviceForStrategy(Landroid/media/audiopolicy/AudioProductStrategy;Landroid/media/AudioDeviceAttributes;)Z
 +
-+    return-void
++    const/4 v0, 0x1
++
++    return v0
 +
 +    :cond_2
 +    invoke-virtual {p0, p1}, Landroid/media/AudioManager;->removePreferredDeviceForStrategy(Landroid/media/audiopolicy/AudioProductStrategy;)Z
@@ -193,7 +202,9 @@ index 0000000..9f6ef3e
 +
 +    invoke-virtual {p0, v0, v1}, Landroid/media/AudioManager;->semSetDeviceForced(ILjava/lang/String;)I
 +
-+    return-void
++    const/4 v0, 0x0
++
++    return v0
 +
 +    :cond_4
 +    add-int/lit8 v1, v1, 0x1
@@ -201,5 +212,7 @@ index 0000000..9f6ef3e
 +    goto :goto_2
 +
 +    :cond_5
-+    return-void
++    const/4 v0, 0x0
++
++    return v0
 +.end method

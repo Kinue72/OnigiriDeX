@@ -8,9 +8,10 @@ The buttons inflate again when they start or stop fitting there; the gesture han
 the padding. The back gesture edges keep their insets. The bar is left alone when the screen is
 not the whole panel: "Hide camera cutout" ends it above the housing, and a mirror fit resizes it.
 
-diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarInflaterView.smali b/smali_classes2/com/android/systemui/navigationbar/NavigationBarInflaterView.smali
---- a/smali_classes2/com/android/systemui/navigationbar/NavigationBarInflaterView.smali
-+++ b/smali_classes2/com/android/systemui/navigationbar/NavigationBarInflaterView.smali
+diff --git a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarInflaterView.smali b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarInflaterView.smali
+index 88878ac..efd9661 100644
+--- a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarInflaterView.smali
++++ b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarInflaterView.smali
 @@ -4,6 +4,9 @@
  
  
@@ -21,11 +22,12 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarInfl
  .field public mAlternativeOrder:Z
  
  .field mButtonDispatchers:Landroid/util/SparseArray;
-diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali b/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
---- a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
-+++ b/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
-@@ -935,8 +935,85 @@
-     return p0
+diff --git a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
+index 28970d6..4b287fc 100644
+--- a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
++++ b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
+@@ -1500,8 +1500,85 @@
+     return-void
  .end method
  
 +# Onigiri: with the cover's cutout gone, the bar at the bottom of the natural rotation runs under
@@ -37,7 +39,7 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
 +.method public static coverCameraInset(Landroid/content/Context;)I
 +    .locals 3
 +
-+    invoke-static {p0}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++    invoke-static {p0}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
@@ -111,14 +113,14 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
  
      iget-object v0, p0, Landroid/widget/FrameLayout;->mContext:Landroid/content/Context;
  
-@@ -997,7 +1074,15 @@
+@@ -1583,7 +1660,15 @@
  
      move-result v4
  
 -    invoke-virtual {p0, v0, v2, v1, v4}, Landroid/widget/FrameLayout;->setPadding(IIII)V
 +    iget-object v5, p0, Landroid/widget/FrameLayout;->mContext:Landroid/content/Context;
 +
-+    invoke-static {v5}, Lcom/android/systemui/navigationbar/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
++    invoke-static {v5}, Lcom/android/systemui/navigationbar/views/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
 +
 +    move-result v5
 +
@@ -126,16 +128,16 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
 +
 +    invoke-virtual {p0, v0, v2, v5, v4}, Landroid/widget/FrameLayout;->setPadding(IIII)V
  
-     :cond_1
-     iget-object v2, p0, Lcom/android/systemui/navigationbar/NavigationBarView;->mEdgeBackGestureHandler:Lcom/android/systemui/navigationbar/gestural/EdgeBackGestureHandler;
-@@ -1137,6 +1222,41 @@
+     :cond_3
+     sget-boolean v2, Lcom/android/systemui/BasicRune;->NAVBAR_SUPPORT_LARGE_COVER_RECENT:Z
+@@ -1837,6 +1922,41 @@
  
      invoke-super {p0, p1}, Landroid/widget/FrameLayout;->onConfigurationChanged(Landroid/content/res/Configuration;)V
  
 +    # Onigiri: re-inflate the buttons when they must start or stop fitting beside the camera
 +    # housing (swipe gestures only need the padding, and re-inflating them drops the handle),
 +    # and refresh the padding that keeps them there.
-+    iget v0, p0, Lcom/android/systemui/navigationbar/NavigationBarView;->mNavBarMode:I
++    iget v0, p0, Lcom/android/systemui/navigationbar/views/NavigationBarView;->mNavBarMode:I
 +
 +    invoke-static {v0}, Lcom/android/systemui/shared/system/QuickStepContract;->isGesturalMode(I)Z
 +
@@ -143,15 +145,15 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
 +
 +    if-nez v0, :onigiri_keys_fit
 +
-+    iget-object v0, p0, Lcom/android/systemui/navigationbar/NavigationBarView;->mNavigationInflaterView:Lcom/android/systemui/navigationbar/NavigationBarInflaterView;
++    iget-object v0, p0, Lcom/android/systemui/navigationbar/views/NavigationBarView;->mNavigationInflaterView:Lcom/android/systemui/navigationbar/views/NavigationBarInflaterView;
 +
 +    if-eqz v0, :onigiri_keys_fit
 +
-+    iget-boolean v0, v0, Lcom/android/systemui/navigationbar/NavigationBarInflaterView;->onigiriNarrowKeys:Z
++    iget-boolean v0, v0, Lcom/android/systemui/navigationbar/views/NavigationBarInflaterView;->onigiriNarrowKeys:Z
 +
 +    iget-object v1, p0, Landroid/widget/FrameLayout;->mContext:Landroid/content/Context;
 +
-+    invoke-static {v1}, Lcom/android/systemui/navigationbar/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
++    invoke-static {v1}, Lcom/android/systemui/navigationbar/views/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
 +
 +    move-result v1
 +
@@ -162,18 +164,19 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
 +    :onigiri_keys_wide
 +    if-eq v0, v1, :onigiri_keys_fit
 +
-+    invoke-virtual {p0}, Lcom/android/systemui/navigationbar/NavigationBarView;->reInflateNavBarLayout()V
++    invoke-virtual {p0}, Lcom/android/systemui/navigationbar/views/NavigationBarView;->reInflateNavBarLayout()V
 +
 +    :onigiri_keys_fit
 +    invoke-virtual {p0}, Landroid/widget/FrameLayout;->requestApplyInsets()V
 +
-     iget-object v0, p0, Lcom/android/systemui/navigationbar/NavigationBarView;->mTmpLastConfiguration:Landroid/content/res/Configuration;
+     iget-object v0, p0, Lcom/android/systemui/navigationbar/views/NavigationBarView;->mTmpLastConfiguration:Landroid/content/res/Configuration;
  
-     iget-object v1, p0, Lcom/android/systemui/navigationbar/NavigationBarView;->mConfiguration:Landroid/content/res/Configuration;
-diff --git a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigationBarInflaterView.smali b/smali_classes2/com/android/systemui/navigationbar/SamsungNavigationBarInflaterView.smali
---- a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigationBarInflaterView.smali
-+++ b/smali_classes2/com/android/systemui/navigationbar/SamsungNavigationBarInflaterView.smali
-@@ -550,7 +550,7 @@
+     iget-object v1, p0, Lcom/android/systemui/navigationbar/views/NavigationBarView;->mConfiguration:Landroid/content/res/Configuration;
+diff --git a/smali_classes2/com/android/systemui/navigationbar/views/SamsungNavigationBarInflaterView.smali b/smali_classes2/com/android/systemui/navigationbar/views/SamsungNavigationBarInflaterView.smali
+index c12f130..8bda9fa 100644
+--- a/smali_classes2/com/android/systemui/navigationbar/views/SamsungNavigationBarInflaterView.smali
++++ b/smali_classes2/com/android/systemui/navigationbar/views/SamsungNavigationBarInflaterView.smali
+@@ -559,7 +559,7 @@
  .end method
  
  .method public final inflateButton(Ljava/lang/String;Landroid/view/ViewGroup;ZZ)V
@@ -182,7 +185,7 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigation
  
      if-eqz p3, :cond_0
  
-@@ -589,6 +589,8 @@
+@@ -598,6 +598,8 @@
  
      move-result-object p1
  
@@ -190,8 +193,8 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigation
 +
      invoke-direct {v2, p1, p3}, Lcom/android/systemui/navigationbar/store/EventTypeFactory$EventType$GetInflateButtonWidth;-><init>(Ljava/lang/String;Z)V
  
-     iget p1, p0, Lcom/android/systemui/navigationbar/SamsungNavigationBarInflaterView;->displayId:I
-@@ -623,6 +625,56 @@
+     iget p1, p0, Lcom/android/systemui/navigationbar/views/SamsungNavigationBarInflaterView;->displayId:I
+@@ -632,6 +634,56 @@
  
      move-result p1
  
@@ -201,7 +204,7 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigation
 +
 +    move-result-object v3
 +
-+    invoke-static {v3}, Lcom/android/systemui/navigationbar/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
++    invoke-static {v3}, Lcom/android/systemui/navigationbar/views/NavigationBarView;->coverCameraInset(Landroid/content/Context;)I
 +
 +    move-result v3
 +
@@ -243,7 +246,7 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/SamsungNavigation
 +    move-result p1
 +
 +    :onigiri_key_width
-+    iput-boolean v4, p0, Lcom/android/systemui/navigationbar/NavigationBarInflaterView;->onigiriNarrowKeys:Z
++    iput-boolean v4, p0, Lcom/android/systemui/navigationbar/views/NavigationBarInflaterView;->onigiriNarrowKeys:Z
 +
      iput p1, v0, Landroid/view/ViewGroup$LayoutParams;->width:I
  

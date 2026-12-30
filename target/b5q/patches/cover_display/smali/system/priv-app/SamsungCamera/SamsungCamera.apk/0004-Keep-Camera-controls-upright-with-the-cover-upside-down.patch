@@ -1,22 +1,37 @@
 From: Onigiri
 Subject: [PATCH] Keep Camera controls upright with the cover upside down
 
-On a display that is landscape by default, Camera turns its whole layout
-180 degrees when the display is at 180, keeping the controls fixed to the
-hardware. On the cover that put the shutter at the top when the phone is held
-hinge down. Lay it out as at 0 instead, as Camera already does on portrait
-displays. The preview is a SurfaceView, which stays upright on its own.
+Camera undoes the window's rotation so its layout stays fixed to the phone,
+and turns the single controls the other way to keep them readable. At 180
+(the cover hinge down) it now lays out as at 0 unless the phone is a
+multi-fold or landscape fold, but the controls still turned by 180 and the
+layout tables still picked the reversed side. Report 0 to them there too, so
+the shutter stays at the bottom and nothing ends up upside down. The preview
+matrix, saved orientation and orientation events read the real rotation.
 
-diff --git a/smali_classes3/com/sec/android/app/camera/MainLayout.smali b/smali_classes3/com/sec/android/app/camera/MainLayout.smali
---- a/smali_classes3/com/sec/android/app/camera/MainLayout.smali
-+++ b/smali_classes3/com/sec/android/app/camera/MainLayout.smali
-@@ -375,7 +375,8 @@
-     goto :goto_1
-
-     :cond_6
--    const/16 v0, 0xb4
-+    # Onigiri: hinge down on the cover is rotation 180; keep the shutter at the bottom.
-+    move v0, v5
-
-     :goto_1
-     iput v0, p0, Lcom/sec/android/app/camera/MainLayout;->mRotation:I
+diff --git a/smali_classes4/ui/q1.smali b/smali_classes4/ui/q1.smali
+index 01c0fac..a92f4bc 100644
+--- a/smali_classes4/ui/q1.smali
++++ b/smali_classes4/ui/q1.smali
+@@ -2496,7 +2496,21 @@
+ 
+     return p0
+ 
++    # Onigiri: hinge down on the cover is rotation 180. MainLayout only turns its layout for
++    # that on multi-fold and landscape-fold phones and lays out as at 0 here, so views that
++    # undo its turn must read 0 too or they would end up upside down.
+     :cond_1
++    invoke-static {}, Lui/o0;->q()Z
++
++    move-result p0
++
++    if-nez p0, :onigiri_reverse_layout
++
++    const/4 p0, 0x0
++
++    return p0
++
++    :onigiri_reverse_layout
+     const/16 p0, 0xb4
+ 
+     return p0

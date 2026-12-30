@@ -1,12 +1,13 @@
 From: Onigiri
-Subject: [PATCH] Apply CSC feature overrides while preserving Android 15 fallback behavior
+Subject: [PATCH] Apply CSC feature overrides while preserving stock fallback behavior
 
 diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/smali_classes6/com/samsung/android/feature/SemCscFeature.smali
+index 41007ef..69220b6 100644
 --- a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali
 +++ b/smali_classes6/com/samsung/android/feature/SemCscFeature.smali
-@@ -2111,6 +2111,20 @@
+@@ -1879,6 +1879,19 @@
  .method public whitelist getBoolean(Ljava/lang/String;)Z
-     .locals 5
+     .locals 4
  
 +    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetBooleanHook(Ljava/lang/String;)Ljava/lang/Boolean;
 +
@@ -21,15 +22,13 @@ diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/sm
 +    return v0
 +
 +    :onigiri_csc_fallback
-+
-     const/4 v0, 0x0
+     const-string v0, "[getBoolean] tag : "
  
-     :try_start_0
-@@ -2176,6 +2190,20 @@
- 
+     const/4 v1, 0x0
+@@ -1931,6 +1944,19 @@
  .method public whitelist getBoolean(Ljava/lang/String;Z)Z
-     .locals 4
-+
+     .locals 3
+ 
 +    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetBooleanHook(Ljava/lang/String;)Ljava/lang/Boolean;
 +
 +    move-result-object v0
@@ -43,35 +42,13 @@ diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/sm
 +    return v0
 +
 +    :onigiri_csc_fallback
+     const-string v0, "[getBoolean] tag : "
  
      :try_start_0
-     invoke-direct {p0, p1}, Lcom/samsung/android/feature/SemCscFeature;->get(Ljava/lang/String;)Ljava/lang/String;
-@@ -2271,6 +2299,20 @@
+@@ -2007,6 +2033,19 @@
  .method public whitelist getInt(Ljava/lang/String;)I
-     .locals 5
- 
-+    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetIntHook(Ljava/lang/String;)Ljava/lang/Integer;
-+
-+    move-result-object v0
-+
-+    if-eqz v0, :onigiri_csc_fallback
-+
-+    invoke-virtual {v0}, Ljava/lang/Integer;->intValue()I
-+
-+    move-result v0
-+
-+    return v0
-+
-+    :onigiri_csc_fallback
-+
-     const/4 v0, -0x1
- 
-     :try_start_0
-@@ -2336,6 +2378,20 @@
- 
- .method public whitelist getInt(Ljava/lang/String;I)I
      .locals 4
-+
+ 
 +    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetIntHook(Ljava/lang/String;)Ljava/lang/Integer;
 +
 +    move-result-object v0
@@ -85,12 +62,32 @@ diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/sm
 +    return v0
 +
 +    :onigiri_csc_fallback
+     const-string v0, "[getInt] tag : "
+ 
+     const/4 v1, -0x1
+@@ -2059,6 +2098,19 @@
+ .method public whitelist getInt(Ljava/lang/String;I)I
+     .locals 3
+ 
++    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetIntHook(Ljava/lang/String;)Ljava/lang/Integer;
++
++    move-result-object v0
++
++    if-eqz v0, :onigiri_csc_fallback
++
++    invoke-virtual {v0}, Ljava/lang/Integer;->intValue()I
++
++    move-result v0
++
++    return v0
++
++    :onigiri_csc_fallback
+     const-string v0, "[getInt] tag : "
  
      :try_start_0
-     invoke-direct {p0, p1}, Lcom/samsung/android/feature/SemCscFeature;->get(Ljava/lang/String;)Ljava/lang/String;
-@@ -2471,6 +2527,16 @@
+@@ -2175,6 +2227,15 @@
  .method public whitelist getString(Ljava/lang/String;)Ljava/lang/String;
-     .locals 5
+     .locals 4
  
 +    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetStringHook(Ljava/lang/String;)Ljava/lang/String;
 +
@@ -101,15 +98,13 @@ diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/sm
 +    return-object v0
 +
 +    :onigiri_csc_fallback
-+
      const-string v0, ""
  
-     :try_start_0
-@@ -2532,6 +2598,16 @@
- 
+     const-string v1, "[getString] tag : "
+@@ -2223,6 +2284,15 @@
  .method public whitelist getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-     .locals 4
-+
+     .locals 3
+ 
 +    invoke-static {p1}, Lmoe/foss/onigiri/CscFeatureHooks;->onGetStringHook(Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v0
@@ -119,14 +114,15 @@ diff --git a/smali_classes6/com/samsung/android/feature/SemCscFeature.smali b/sm
 +    return-object v0
 +
 +    :onigiri_csc_fallback
+     const-string v0, "[getString] tag : "
  
      :try_start_0
-     invoke-direct {p0, p1}, Lcom/samsung/android/feature/SemCscFeature;->get(Ljava/lang/String;)Ljava/lang/String;
 diff --git a/smali_classes6/moe/foss/onigiri/CscFeatureHooks.smali b/smali_classes6/moe/foss/onigiri/CscFeatureHooks.smali
 new file mode 100644
+index 0000000..8d35e2c
 --- /dev/null
 +++ b/smali_classes6/moe/foss/onigiri/CscFeatureHooks.smali
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,339 @@
 +.class public final Lmoe/foss/onigiri/CscFeatureHooks;
 +.super Ljava/lang/Object;
 +.source "CscFeatureHooks.java"
@@ -248,12 +244,6 @@ new file mode 100644
 +    invoke-virtual {v1, v0, v3}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 +
 +    const-string v0, "CscFeature_Setting_SupportELabelManufacturer"
-+
-+    invoke-virtual {v1, v0, v3}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-+
-+    const-string v0, "CscFeature_SmartManager_ConfigSubFeatures"
-+
-+    const-string v3, "appdatacleaner|trafficmanager_auto|fake_base_station|badappnoti|trafficmanager|applock|riskcontrol|newdataplan"
 +
 +    invoke-virtual {v1, v0, v3}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 +

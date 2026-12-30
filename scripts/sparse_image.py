@@ -315,31 +315,25 @@ def unpack_super(stream, directory=None):
     return result
 
 
-def write_block_hashes(paths):
-    """Writes <path>.blocks (4 KiB SHA-256 per block) for every image path lacking a valid one,
-    hashing chunks across CPU cores so build_odin --images-only stays fast."""
-    todo = []
-    for p in paths:
-        size = os.path.getsize(p)
-        blocks_path = p + ".blocks"
-        if os.path.isfile(blocks_path) and os.path.getsize(blocks_path) == (size // BLOCK) * 16:
-            continue
-        todo.append((p, blocks_path, size))
-    if not todo:
-        return
+def _hash_range(job):
+    path, offset, length = job
+    with open(path, "rb") as image:
+        image.seek(offset)
+        return block_hashes(image.read(length))
 
-    chunk_size = 8 << 20
-    workers = max(1, os.cpu_count() or 1)
-    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-        for img_path, blocks_path, _ in todo:
-            pending = collections.deque()
-            with open(img_path, "rb") as src, open(blocks_path, "wb") as dst:
-                while chunk := src.read(chunk_size):
-                    pending.append(pool.submit(block_hashes, chunk))
-                    while len(pending) > workers * 2:
-                        dst.write(pending.popleft().result())
-                while pending:
-                    dst.write(pending.popleft().result())
+
+def write_block_hashes(paths):
+    """Writes <path>.blocks (4 KiB SHA-256 per block) for every image path lacking a valid one.
+    Processes, not threads: hashing 4 KiB at a time holds Python's lock, so eight threads were
+    slower than one. Each worker reads its own part of the image."""
+    chunk = 8 << 20
+    with concurrent.futures.ProcessPoolExecutor() as pool:
+        for path in paths:
+            size, blocks = os.path.getsize(path), path + ".blocks"
+            if os.path.isfile(blocks) and os.path.getsize(blocks) == size // BLOCK * 16:
+                continue
+            with open(blocks, "wb") as output:
+                output.writelines(pool.map(_hash_range, [(path, start, chunk) for start in range(0, size, chunk)]))
 
 
 if __name__ == "__main__":

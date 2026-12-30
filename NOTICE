@@ -1,6 +1,8 @@
 Onigiri derives from ArtisanROM and the UN1CA build system.
 Upstream: https://github.com/ArtisanROM/ArtisanROM
 Base revision: 490567057890aa3d5b14693f9dfeadfc6cd69300
+Parts of the One UI 9 port follow UN1CA's "seventeen" branch, GPL-3.0-or-later:
+https://github.com/GoRhanHee-World/UN1CA/tree/seventeen
 Original code is licensed under GPL-3.0-or-later. See LICENSE.
 Original copyright notices retained below; external dependencies retain their own notices.
 

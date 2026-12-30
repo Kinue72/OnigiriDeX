@@ -13,7 +13,7 @@ mkdir -p "$APKTOOL_TMP"
 # Decoding a file and building a decoded folder give the same result every time, so both are
 # kept under a hash of what goes in: a build only decodes files it hasn't seen and only rebuilds
 # the APKs and JARs whose patches changed. make_rom.sh drops what no build has used for a while.
-CACHE_DIR="$OUT_DIR/cache/apktool"
+CACHE_DIR="$APK_CACHE_DIR"
 mkdir -p "$CACHE_DIR"
 
 FORCE=false
@@ -84,7 +84,6 @@ BUILD()
         RECIPE_CACHED="$CACHE_DIR/recipe-$(cat "$OUTPUT_PATH.recipe")"
         { cp --reflink=auto "$INPUT_FILE" "$RECIPE_CACHED.$$" && mv -f "$RECIPE_CACHED.$$" "$RECIPE_CACHED"; } ||
             rm -f "$RECIPE_CACHED.$$"
-        touch "$RECIPE_CACHED" 2> /dev/null || true
         rm -f "$OUTPUT_PATH.recipe"
     fi
 

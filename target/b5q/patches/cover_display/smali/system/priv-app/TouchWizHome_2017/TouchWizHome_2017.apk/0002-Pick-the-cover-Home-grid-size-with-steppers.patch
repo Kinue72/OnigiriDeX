@@ -1,8 +1,8 @@
 Subject: [PATCH] Pick the cover Home grid size with steppers
 
-diff --git a/smali_classes3/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali b/smali_classes3/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
---- a/smali_classes3/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
-+++ b/smali_classes3/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
+diff --git a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
+--- a/smali_classes4/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
++++ b/smali_classes4/com/honeyspace/ui/honeypots/homescreen/screengrid/ScreenGridPanel.smali
 @@ -325,6 +325,20 @@
      invoke-virtual {p1}, Landroid/view/ViewGroup;->removeAllViews()V
  

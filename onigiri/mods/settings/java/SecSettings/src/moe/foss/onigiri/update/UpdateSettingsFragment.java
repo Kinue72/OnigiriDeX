@@ -23,6 +23,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -36,10 +37,11 @@ import com.android.settings.dashboard.DashboardFragment;
  * The Software update page (res/xml/onigiri_update_settings.xml): the release on offer and its
  * size, what's new, Check for updates and the notification switch, and below the list a bar with
  * Download and install (or the release page when the build needs a full flash), which turns into
- * the installer's progress. Opening the page checks again when the last check is over 30 minutes
+ * the installer's progress, and into Restart and install once a complete build is downloaded. Opening the page checks again when the last check is over 30 minutes
  * old. Install from storage picks a package file, which installs the same way once confirmed.
  */
-public class UpdateSettingsFragment extends DashboardFragment implements Runnable, View.OnClickListener {
+public class UpdateSettingsFragment extends DashboardFragment
+        implements Runnable, View.OnClickListener, ViewTreeObserver.OnPreDrawListener {
     private static final long STALE = 30 * DateUtils.MINUTE_IN_MILLIS;
     private static final int PICK = 1;
 
@@ -74,6 +76,7 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
         ViewGroup parent = (ViewGroup) list.getParent();
         mBar = bar(view.getContext());
         parent.addView(mBar, parent.indexOfChild(list) + 1);
+        parent.getViewTreeObserver().addOnPreDrawListener(this);
 
         findPreference("onigiri_update_check").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
@@ -118,6 +121,25 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
     public void onPause() {
         super.onPause();
         mHandler.removeCallbacks(this);
+    }
+
+    @Override
+    public void onDestroyView() {
+        mBar.getViewTreeObserver().removeOnPreDrawListener(this);
+        super.onDestroyView();
+    }
+
+    /**
+     * The page is as tall as the window and starts below the title, which only moves away when the
+     * list scrolls: until then, keep the bar from hanging out of the window.
+     */
+    @Override
+    public boolean onPreDraw() {
+        int[] at = new int[2];
+        View page = (View) mBar.getParent();
+        page.getLocationInWindow(at);
+        mBar.setTranslationY(Math.min(0, page.getRootView().getHeight() - at[1] - page.getHeight()));
+        return true;
     }
 
     private void check() {
@@ -173,7 +195,10 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
                     @Override
                     public void run() {
                         mImporting = false;
-                        if (!isAdded()) return;
+                        if (!isAdded()) {
+                            Updates.localPackage(c).delete();
+                            return;
+                        }
                         render();
                         confirmLocal(name, result);
                     }
@@ -185,6 +210,7 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
     /** Renders, and while the installer runs, again every half second. */
     @Override
     public void run() {
+        mHandler.removeCallbacks(this);
         render();
         if (Updates.running()) mHandler.postDelayed(this, 500);
     }
@@ -194,7 +220,8 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
         Updates.Offer offer = mOffer;
         boolean running = Updates.running();
         String state = Updates.state();
-        boolean available = offer != null && !offer.upToDate && offer.file != null;
+        boolean available = offer != null && !offer.upToDate && offer.files != null;
+        boolean ready = running && "ready".equals(state);
 
         String installed = offer != null && offer.installedTag != null ? offer.installedTag
                 : SemSystemProperties.get("ro.onigiri.version", "");
@@ -232,22 +259,28 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
                         java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)));
 
         if (mButton == null) return;
-        boolean full = offer != null && !offer.upToDate && offer.file == null;
-        mButton.setVisibility(!running && (available || full) ? View.VISIBLE : View.GONE);
-        mButton.setText(Updates.string(c, available ? "onigiri_update_install" : "onigiri_update_release_page"));
-        // A failed download says so above the button too: the header may be scrolled away.
+        boolean odin = offer != null && !offer.upToDate && offer.files == null;
+        mButton.setVisibility(ready || !running && (available || odin) ? View.VISIBLE : View.GONE);
+        mButton.setText(Updates.string(c, ready ? "onigiri_update_restart"
+                : available ? "onigiri_update_install" : "onigiri_update_release_page"));
+        // A failed download says so above the button too: the header may be scrolled away. What it
+        // left, or a restart, can go on or be deleted.
         boolean failed = !running && "failed".equals(state) && available;
-        mProgressRow.setVisibility(running || failed ? View.VISIBLE : View.GONE);
-        mProgress.setVisibility(running ? View.VISIBLE : View.GONE);
-        mCancel.setVisibility(running && "downloading".equals(state) ? View.VISIBLE : View.GONE);
-        if (failed) {
-            mStep.setText(Updates.string(c, "onigiri_update_failed"));
-            mAmount.setText("");
+        long saved = running ? 0 : Updates.saved();
+        mProgressRow.setVisibility(running || failed || saved > 0 ? View.VISIBLE : View.GONE);
+        mProgress.setVisibility(running && !ready ? View.VISIBLE : View.GONE);
+        mCancel.setVisibility(ready || saved > 0 || running && "downloading".equals(state) ? View.VISIBLE : View.GONE);
+        // Cancel would sound like it only stops: at these points it throws the download away.
+        mCancel.setText(ready || saved > 0 ? Updates.string(c, "onigiri_update_delete") : c.getString(android.R.string.cancel));
+        long total = Updates.total(c);
+        if (!running) {
+            mStep.setText(Updates.string(c, failed ? "onigiri_update_failed" : "onigiri_update_paused"));
+            mAmount.setText(saved > 0 ? Updates.string(c, "onigiri_update_progress",
+                    Updates.size(c, Math.min(saved, total)), Updates.size(c, total)) : "");
+            return;
         }
-        if (!running) return;
-        long total = offer != null ? offer.size : 0;
         long done = Math.min(Updates.progress(), total);
-        mStep.setText(Updates.string(c, "verifying".equals(state) ? "onigiri_update_verifying"
+        mStep.setText(Updates.string(c, ready ? "onigiri_update_ready" : "verifying".equals(state) ? "onigiri_update_verifying"
                 : "restarting".equals(state) ? "onigiri_update_restarting" : "onigiri_update_downloading"));
         mAmount.setText(total > 0 && "downloading".equals(state)
                 ? Updates.string(c, "onigiri_update_progress", Updates.size(c, done), Updates.size(c, total)) : "");
@@ -257,12 +290,17 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
     @Override
     public void onClick(View v) {
         if (v == mCancel) {
-            Updates.cancel();
+            Updates.cancel(getContext());
+            run();
             return;
         }
         Updates.Offer offer = mOffer;
+        if (Updates.running() && "ready".equals(Updates.state())) {
+            confirmRestart();
+            return;
+        }
         if (offer == null) return;
-        if (offer.file == null) {
+        if (offer.files == null) {
             getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updates.releases() + "/tag/" + offer.tag)));
             return;
         }
@@ -270,14 +308,39 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
     }
 
     private void confirm(final Updates.Offer offer) {
-        Activity activity = getActivity();
-        confirm(Updates.string(activity, "onigiri_update_confirm_title", offer.tag),
-                Updates.string(activity, "onigiri_update_confirm_body"), new Runnable() {
+        final Activity activity = getActivity();
+        if (noSpace(Updates.missingSpace(offer))) return;
+        confirm(Updates.string(activity, offer.full ? "onigiri_update_download_title" : "onigiri_update_confirm_title", offer.target),
+                offer.full ? Updates.string(activity, "onigiri_update_download_body", Updates.size(activity, offer.size))
+                        : Updates.string(activity, "onigiri_update_confirm_body"),
+                offer.full ? "onigiri_update_download_button" : "onigiri_update_install_button", new Runnable() {
                     @Override
                     public void run() {
-                        Updates.install(offer);
+                        Updates.install(activity, offer);
                     }
                 }, null);
+    }
+
+    /** A complete build is downloaded: the phone is out of use for longer than with a small update. */
+    private void confirmRestart() {
+        final Activity activity = getActivity();
+        if (noSpace(Updates.missingSpace(Updates.JOINING))) return;
+        confirm(Updates.string(activity, "onigiri_update_confirm_title", Updates.target(activity)),
+                Updates.string(activity, "onigiri_update_restart_body"), "onigiri_update_install_button", new Runnable() {
+                    @Override
+                    public void run() {
+                        Updates.restart(activity);
+                    }
+                }, null);
+    }
+
+    private boolean noSpace(long missing) {
+        if (missing <= 0) return false;
+        Activity activity = getActivity();
+        show(new AlertDialog.Builder(activity)
+                .setMessage(Updates.string(activity, "onigiri_update_space", Updates.size(activity, missing)))
+                .setPositiveButton(android.R.string.ok, null), null);
+        return true;
     }
 
     /** A picked package: the usual question when it's the one this build is offered, else a caveat. */
@@ -292,12 +355,13 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
         Updates.Offer offer = mOffer;
         String installed = offer != null && offer.installedTag != null ? offer.installedTag
                 : SemSystemProperties.get("ro.onigiri.version", "");
-        boolean offered = offer != null && sha256.equals(offer.sha256);
-        confirm(offered ? Updates.string(activity, "onigiri_update_confirm_title", offer.tag)
+        boolean offered = offer != null && offer.files != null && !offer.full && offer.files.contains(sha256);
+        confirm(offered ? Updates.string(activity, "onigiri_update_confirm_title", offer.target)
                         : Updates.string(activity, "onigiri_update_local_title", name),
                 offered ? Updates.string(activity, "onigiri_update_confirm_body")
+                        : Updates.isFull(activity) ? Updates.string(activity, "onigiri_update_local_full_body")
                         : Updates.string(activity, "onigiri_update_local_body", installed),
-                new Runnable() {
+                "onigiri_update_install_button", new Runnable() {
                     @Override
                     public void run() {
                         Updates.installLocal(activity, sha256);
@@ -312,7 +376,7 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
     }
 
     /** Asks before installing; below 20% battery and unplugged it says to charge instead. */
-    private void confirm(String title, String body, final Runnable install, final Runnable cancel) {
+    private void confirm(String title, String body, String button, final Runnable install, final Runnable cancel) {
         Activity activity = getActivity();
         Intent battery = activity.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int level = battery == null ? 100 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100
@@ -330,7 +394,7 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
                 .setTitle(title)
                 .setMessage(body)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(Updates.string(activity, "onigiri_update_install_button"),
+                .setPositiveButton(Updates.string(activity, button),
                         new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
@@ -406,8 +470,8 @@ public class UpdateSettingsFragment extends DashboardFragment implements Runnabl
         mCancel.setGravity(Gravity.CENTER);
         mCancel.setPadding(0, dp(c, 8), 0, dp(c, 4));
         mCancel.setOnClickListener(this);
-        bar.addView(mCancel);
         bar.addView(mButton);
+        bar.addView(mCancel);
         return bar;
     }
 

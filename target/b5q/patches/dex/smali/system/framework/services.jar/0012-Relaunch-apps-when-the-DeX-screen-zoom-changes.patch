@@ -1,0 +1,41 @@
+From: Onigiri
+Subject: [PATCH] Relaunch apps when the DeX screen zoom changes
+
+Many apps (YouTube Music) say they handle a density change themselves but only resize part of what
+they show, which left small and big parts side by side after moving DeX's screen zoom slider.
+Relaunch their activities, as Android does for apps that don't say so.
+
+diff --git a/smali_classes2/com/android/server/wm/ActivityRecord.smali b/smali_classes2/com/android/server/wm/ActivityRecord.smali
+index 3f279f0..2d17fb9 100644
+--- a/smali_classes2/com/android/server/wm/ActivityRecord.smali
++++ b/smali_classes2/com/android/server/wm/ActivityRecord.smali
+@@ -15946,6 +15946,29 @@
+     or-int/lit8 v0, v0, 0x8
+ 
+     :cond_35
++    # Onigiri: v0 is what the app says it handles, v13 what changed, v7 a move to another display.
++    # On a DeX desktop that stayed put, a new screen zoom always relaunches the app's activity.
++    if-nez v7, :onigiri_handled
++
++    and-int/lit16 v3, v13, 0x1000
++
++    if-eqz v3, :onigiri_handled
++
++    invoke-virtual {v1}, Lcom/android/server/wm/WindowContainer;->isExternalDisplayDesktop()Z
++
++    move-result v3
++
++    if-eqz v3, :onigiri_handled
++
++    invoke-virtual {v1}, Lcom/android/server/wm/ConfigurationContainer;->isActivityTypeHome()Z
++
++    move-result v3
++
++    if-nez v3, :onigiri_handled
++
++    and-int/lit16 v0, v0, -0x1001
++
++    :onigiri_handled
+     const/high16 v3, -0x80000000
+ 
+     and-int v5, v0, v3
