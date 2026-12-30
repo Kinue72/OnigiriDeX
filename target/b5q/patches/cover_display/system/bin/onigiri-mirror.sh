@@ -11,6 +11,7 @@
 #   a charger it keeps the monitor from leading.
 
 DP=/sys/class/drm/card0-DP-1/status
+SF_CPUS=/dev/cpuset/sf/cpus  # 0-6 in the firmware
 MAX_WIDTH=2560  # a wider monitor gets the same shape, rendered smaller and scaled up
 STEADY=5        # polls (2 s apart) mirroring must hold before resizing
 RATE=sys.onigiri.mirror_rate
@@ -64,10 +65,11 @@ unforced() {
     dumpsys SurfaceFlinger --scheduler | grep -q 'forcedPacesetterDisplayId=nullopt'
 }
 
-# Keep SurfaceFlinger's main thread on the CPUs in mask "$1". Drawing the cover and the monitor takes
-# it 10 ms per frame on the little cores, too long for a 144 Hz monitor, and 5 ms on the others.
+# Keep SurfaceFlinger on the CPUs "$1". Drawing the cover and the monitor takes it 10-15 ms per frame
+# on the little cores (0-2), too long for a 144 Hz monitor, and 6 ms on the others. This sets
+# its cpuset because a `taskset` mask was gone again minutes later on Android 17.
 sf_cpus() {
-    taskset -p "$1" "$(pidof surfaceflinger)" >/dev/null 2>&1
+    echo "$1" 2>/dev/null > "$SF_CPUS"
 }
 
 # Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX) and power saving
@@ -89,7 +91,7 @@ pace() {
             service call SurfaceFlingerAIDL 84 i64 "$want" >/dev/null
             paced=$want
             active=$(leader)
-            [ "$active" = "$want" ] && sf_cpus f8 && log "monitor $want pacing at $2 Hz"
+            [ "$active" = "$want" ] && sf_cpus 3-7 && log "monitor $want pacing at $2 Hz"
         fi
         if [ "$active" = "$want" ] && [ "$3" != dex ]; then
             rate=${2%%.*}
@@ -98,7 +100,7 @@ pace() {
     elif [ -n "$paced" ]; then
         # `service` succeeds even when the call fails: ask, and try again next poll if it did.
         service call SurfaceFlingerAIDL 85 >/dev/null
-        sf_cpus ff && unforced && paced=
+        sf_cpus 0-6 && unforced && paced=
     fi
     if [ "$published" != "$rate" ]; then
         setprop "$RATE" "$rate" && cmd display onigiri-mirror-changed && published=$rate

@@ -14,6 +14,7 @@ public class Task {
     public boolean isActivityTypeStandard() { return false; }
     public boolean isActivityTypeStandardOrUndefined() { return false; }
     public boolean isVisible() { return false; }
+    public boolean isVisibleRequested() { return false; }
     public final void setLastNonFullscreenBounds(Rect bounds) {}
     public final ActivityRecord topRunningActivity(boolean focusableOnly) { return null; }
 }
