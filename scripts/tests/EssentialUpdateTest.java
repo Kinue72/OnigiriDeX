@@ -30,7 +30,7 @@ public final class EssentialUpdateTest {
                 EssentialUpdate.extract(id, archive, dest, feed);
                 assert EssentialUpdate.compatibleAdapter(feed, id, temp);
                 Properties otherAdapter = new Properties(); otherAdapter.putAll(feed);
-                otherAdapter.setProperty(id + ".adapter", id.equals("hma") ? "1" : "2");
+                otherAdapter.setProperty(id + ".adapter", "0");
                 assert !EssentialUpdate.compatibleAdapter(otherAdapter, id, temp);
                 otherAdapter.remove(id + ".adapter");
                 rejects(() -> EssentialUpdate.compatibleAdapter(otherAdapter, id, temp));
