@@ -14,6 +14,13 @@ public final class HmaLoader implements Runnable {
         thread.start();
     }
 
+    // oss-173 never hid the default browser. oss-177 hides it from apps on a whitelist, which then cannot open links.
+    static String showBrowsers(String config) {
+        String list = "(\"useWhitelist\"\\s*:\\s*true\\b[^{}]*\"extraAppList\"\\s*:\\s*\\[)\\s*";
+        String browsers = "$1\"com.sec.android.app.sbrowser\",\"com.android.chrome\"";
+        return config.replaceAll(list + "(?=\")", browsers + ",").replaceAll(list + "(?=])", browsers);
+    }
+
     @Override public void run() {
         try {
             // The latch survives a system_server restart, but not a full reboot.
@@ -44,8 +51,13 @@ public final class HmaLoader implements Runnable {
             }
             if (data == null) throw new IllegalStateException("HMA configuration not prepared");
             String config = new String(Files.readAllBytes(data.resolve("config.json")), StandardCharsets.UTF_8);
-            if (!Pattern.compile("\"configVersion\"\\s*:\\s*93\\s*[,}]").matcher(config).find()) {
+            // oss-177 reads schema 93 and rewrites it as 95 on load.
+            if (!Pattern.compile("\"configVersion\"\\s*:\\s*(93|95)\\s*[,}]").matcher(config).find()) {
                 throw new IllegalStateException("HMA configuration needs migration");
+            }
+            if (Pattern.compile("\"configVersion\"\\s*:\\s*93\\s*[,}]").matcher(config).find()) {
+                // In place, as HMA itself writes it: the owner and mode must not change.
+                Files.write(data.resolve("config.json"), showBrowsers(config).getBytes(StandardCharsets.UTF_8));
             }
             // This file is disposable runtime status. Config, rules and caches stay intact.
             Path status = data.resolve("status.json");

@@ -1,7 +1,10 @@
 import java.lang.reflect.*;
 import java.lang.invoke.*;
 import java.util.concurrent.atomic.*;
-/** Android-only: concurrent calls during hook installation must not recurse. Pass hma.jar path. */
+/**
+ * Android-only: concurrent calls during hook installation must not recurse. Pass hma.jar path.
+ * "rb" and "kb" are oss-177's obfuscated Hooks and HookTransformer; look them up again for a new dex.
+ */
 public final class HmaHookRaceTest {
  static final AtomicInteger originals=new AtomicInteger(),calls=new AtomicInteger(),errors=new AtomicInteger();
  static final ThreadLocal<Integer> depth=ThreadLocal.withInitial(()->0);
@@ -58,9 +61,9 @@ public final class HmaHookRaceTest {
 
  public static void main(String[] args) throws Throwable {
   ClassLoader loader=(ClassLoader)Class.forName("dalvik.system.PathClassLoader").getConstructor(String.class, ClassLoader.class).newInstance(args[0], HmaHookRaceTest.class.getClassLoader());
-  Class<?> hooks=Class.forName("com.v7878.vmtools.g",true,loader), transformer=Class.forName("com.v7878.vmtools.c",true,loader);
+  Class<?> hooks=Class.forName("rb",true,loader), transformer=Class.forName("kb",true,loader);
   Object callback=Proxy.newProxyInstance(loader,new Class[]{transformer},(p,m,a)-> {
-    if (m.getName().equals("a")) {
+    if (m.getDeclaringClass()==transformer) {
      int d=depth.get(); if(d>32) throw new IllegalStateException("recursive original at depth="+d);
      depth.set(d+1); calls.incrementAndGet(); try { ((MethodHandle)a[0]).invokeWithArguments(); } finally { depth.set(d); } return null;
     }
@@ -78,6 +81,6 @@ public final class HmaHookRaceTest {
   }
   done=true; for(Thread t:workers) t.join();
   System.out.println("originals="+originals+" hooks="+calls+" errors="+errors);
-  System.exit(errors.get()==0?0:2);
+  System.exit(errors.get()==0&&calls.get()>0?0:2);
  }
 }

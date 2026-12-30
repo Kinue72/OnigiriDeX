@@ -30,7 +30,7 @@ public final class EssentialUpdateTest {
                 EssentialUpdate.extract(id, archive, dest, feed);
                 assert EssentialUpdate.compatibleAdapter(feed, id, temp);
                 Properties otherAdapter = new Properties(); otherAdapter.putAll(feed);
-                otherAdapter.setProperty(id + ".adapter", id.equals("hma") ? "1" : "2");
+                otherAdapter.setProperty(id + ".adapter", "0");
                 assert !EssentialUpdate.compatibleAdapter(otherAdapter, id, temp);
                 otherAdapter.remove(id + ".adapter");
                 rejects(() -> EssentialUpdate.compatibleAdapter(otherAdapter, id, temp));
@@ -40,9 +40,9 @@ public final class EssentialUpdateTest {
                     assert !Arrays.equals(originalDex, fixedDex);
                     Path patched = temp.resolve("patched.dex");
                     Files.write(patched, fixedDex);
-                    assert EssentialUpdate.sha256(patched).equals("98fce9faddb1ec1695d1e98d1b131a66b2dc5d92e70d3b8d2f9423cb60387264");
+                    assert EssentialUpdate.sha256(patched).equals("8ec5c9c8489ee7adc97bc0de9e91086f8215e63c615d495fef94147ecea9d791");
                     for (int n = 0; n < originalDex.length; n++) {
-                        if ((n >= 8 && n < 32) || (n >= 0x655ae && n < 0x655be) || n == 0x655ce || (n >= 0x7a77c && n < 0x7a780)) continue;
+                        if ((n >= 8 && n < 32) || (n >= 0x4d60a && n < 0x4d61a) || n == 0x4d62a || (n >= 0x91668 && n < 0x9166c)) continue;
                         assert originalDex[n] == fixedDex[n] : "Unrelated HMA byte changed at " + n;
                     }
                     originalDex[originalDex.length - 1] ^= 1;
@@ -69,6 +69,11 @@ public final class EssentialUpdateTest {
                 wrongModule.setProperty(id + ".module", "unrelated");
                 rejects(() -> EssentialUpdate.extract(id, archive, temp.resolve("bad-module"), wrongModule));
             }
+            // Existing whitelist rules gain exactly the browsers that the shipped rules carry.
+            String rules = new String(Files.readAllBytes(root.resolve("onigiri/mods/essential/hma-oss.json")), "UTF-8");
+            String browsers = "\"com.sec.android.app.sbrowser\",\"com.android.chrome\"";
+            String old = rules.replace(browsers + ",", "").replace(browsers, "");
+            assert !old.equals(rules) && HmaLoader.showBrowsers(old).equals(rules);
             // The extractor only writes explicitly named members, even in a validly hashed ZIP.
             Path traversal = temp.resolve("traversal.zip");
             Path original = inputs.resolve("system/etc/onigiri-rootmods/30-hma_oss_zygisk.zip");
