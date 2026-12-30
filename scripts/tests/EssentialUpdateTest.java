@@ -69,6 +69,11 @@ public final class EssentialUpdateTest {
                 wrongModule.setProperty(id + ".module", "unrelated");
                 rejects(() -> EssentialUpdate.extract(id, archive, temp.resolve("bad-module"), wrongModule));
             }
+            // Existing whitelist rules gain exactly the browsers that the shipped rules carry.
+            String rules = new String(Files.readAllBytes(root.resolve("onigiri/mods/essential/hma-oss.json")), "UTF-8");
+            String browsers = "\"com.sec.android.app.sbrowser\",\"com.android.chrome\"";
+            String old = rules.replace(browsers + ",", "").replace(browsers, "");
+            assert !old.equals(rules) && HmaLoader.showBrowsers(old).equals(rules);
             // The extractor only writes explicitly named members, even in a validly hashed ZIP.
             Path traversal = temp.resolve("traversal.zip");
             Path original = inputs.resolve("system/etc/onigiri-rootmods/30-hma_oss_zygisk.zip");
