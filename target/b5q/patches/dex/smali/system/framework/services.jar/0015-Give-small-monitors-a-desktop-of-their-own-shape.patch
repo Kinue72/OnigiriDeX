@@ -1,0 +1,69 @@
+From: Onigiri
+Subject: [PATCH] Give small monitors a desktop of their own shape
+
+One UI gives every monitor under 1600x900 a 1600x900 desktop, so a 4:3 or 5:4 one (1024x768,
+1280x1024) showed it between black bars. Keep that minimum, but grow the monitor's own size to it:
+1024x768 becomes 1600x1200 and 1366x768 stays at 1600x900.
+
+diff --git a/smali_classes2/com/android/server/wm/DisplayWindowSettings.smali b/smali_classes2/com/android/server/wm/DisplayWindowSettings.smali
+index 483af66..660365c 100644
+--- a/smali_classes2/com/android/server/wm/DisplayWindowSettings.smali
++++ b/smali_classes2/com/android/server/wm/DisplayWindowSettings.smali
+@@ -92,38 +92,40 @@
+ 
+     invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
+ 
+-    move-result v2
++    move-result v5
+ 
+-    const/16 v3, 0x384
++    const/16 v8, 0x384
+ 
+-    const/16 v5, 0x640
++    const/16 v9, 0x640
+ 
+-    if-lt v4, v5, :cond_0
++    if-lt v4, v9, :cond_0
+ 
+-    if-ge v2, v3, :cond_3
++    if-ge v5, v8, :cond_3
+ 
+     :cond_0
+-    iget v2, v1, Landroid/view/DisplayInfo;->logicalWidth:I
++    # Onigiri: grow the desktop to the 1600x900 minimum in the monitor's own shape (v2 x v3). The
++    # stock 1600x900 left black bars on every monitor that is not 16:9.
++    mul-int v10, v4, v8
+ 
+-    iget v1, v1, Landroid/view/DisplayInfo;->logicalHeight:I
++    mul-int v11, v5, v9
+ 
+-    if-le v2, v1, :cond_1
++    if-ge v10, v11, :onigiri_short_side
+ 
+-    move v4, v5
++    move v8, v9
+ 
+-    goto :goto_0
++    move v5, v4
+ 
+-    :cond_1
+-    move v4, v3
++    :onigiri_short_side
++    mul-int/2addr v2, v8
+ 
+-    :goto_0
+-    iput v4, v7, Lcom/android/server/wm/DisplayWindowSettings$SettingsProvider$SettingsEntry;->mForcedWidth:I
++    div-int/2addr v2, v5
+ 
+-    if-ge v2, v1, :cond_2
++    iput v2, v7, Lcom/android/server/wm/DisplayWindowSettings$SettingsProvider$SettingsEntry;->mForcedWidth:I
+ 
+-    move v3, v5
++    mul-int/2addr v3, v8
++
++    div-int/2addr v3, v5
+ 
+-    :cond_2
+     iput v3, v7, Lcom/android/server/wm/DisplayWindowSettings$SettingsProvider$SettingsEntry;->mForcedHeight:I
+ 
+     :cond_3

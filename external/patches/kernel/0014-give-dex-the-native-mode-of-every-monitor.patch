@@ -1,0 +1,57 @@
+From: Onigiri
+Subject: [PATCH] Give DeX the native mode of monitors of every shape
+
+In DeX the DP driver keeps only 16:9, 16:10 and 21:9 modes, and only sizes it knows by name. Every
+other monitor (1:1, 5:4, 4:3, 3:2, 32:9, portrait, or 16:10 at 2880x1800) lost its native mode: it
+got a mode of another shape, which its scaler stretches, or no mode at all and stayed black.
+DeX now also takes every mode of the preferred timing's shape. The link, pixel clock and mixer
+checks of mode_valid still apply, and so does DeX's 50 Hz minimum, so a monitor whose native mode
+is too much for the link gets a smaller mode of its own shape. No mode offered before is dropped.
+
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+@@ -5577,6 +5577,18 @@ static struct secdp_display_timing secdp_dex_resolution[] = {
+ 	{3440, 1440, __NA, false, __NA, DEX_RES_3440X1440, MON_RATIO_21_9},
+ };
+ 
++/**
++ * check if mode has the shape of the preferred timing, which is the monitor's native one.
++ * Such a mode fills the panel, any other is stretched or gets black bars. Rounded sizes like
++ * 1366x768 are within 2%, the closest different shapes (3:2 and 16:10) are 6% apart.
++ */
++static bool secdp_check_prefer_shape(struct secdp_prefer *prefer, struct drm_display_mode *mode)
++{
++	int native = prefer->hdisp * mode->vdisplay;
++
++	return native && abs(prefer->vdisp * mode->hdisplay - native) <= native / 50;
++}
++
+ #define DEX_FAIL_SAFE		2073600	/* 1920x1080 */
+ 
+ static bool secdp_dex_fail_safe(struct drm_display_mode *mode)
+@@ -5611,9 +5623,10 @@ __visible_for_testing bool secdp_check_dex_resolution(struct dp_display_private
+ 
+ 	/* Link bandwidth and hardware limits are still checked by mode_valid. */
+ 	if (READ_ONCE(secdp_high_refresh) && !mode_interlaced &&
+-			mode->hdisplay <= 3840 && mode->vdisplay <= 2160 &&
++			(secdp_check_prefer_shape(prefer, mode) ||
++			(mode->hdisplay <= 3840 && mode->vdisplay <= 2160 &&
+ 			secdp_check_dex_ratio(mode_ratio) &&
+-			(dex->ignore_prefer_ratio || mode_ratio == prefer->ratio)) {
++			(dex->ignore_prefer_ratio || mode_ratio == prefer->ratio)))) {
+ 		ret = true;
+ 		goto end;
+ 	}
+@@ -5713,9 +5726,9 @@ __visible_for_testing bool secdp_check_resolution(struct dp_display_private *dp,
+ 		}
+ 	}
+ 
+-	if (prefer->ratio == MON_RATIO_NA) {
++	if (!secdp_check_dex_ratio(prefer->ratio)) {
+ 		dex->ignore_prefer_ratio = true;
+-		DP_INFO("prefer timing is absent, ignore!\n");
++		DP_INFO("prefer timing is absent or no dex ratio, ignore!\n");
+ 	}
+ 
+ 	if (!supported || secdp_exceed_mst_max_pclk(mode)
