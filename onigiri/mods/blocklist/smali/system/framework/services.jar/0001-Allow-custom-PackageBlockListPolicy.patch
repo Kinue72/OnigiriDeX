@@ -2,48 +2,124 @@ From: Onigiri
 Subject: [PATCH] Apply the project package blocklist during installation and boot scanning
 
 diff --git a/smali_classes2/com/android/server/pm/InstallPackageHelper.smali b/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
+index 47b84c9..6c40e7c 100644
 --- a/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
 +++ b/smali_classes2/com/android/server/pm/InstallPackageHelper.smali
-@@ -14230,11 +14230,7 @@
-     const/4 v7, 0x0
+@@ -22598,53 +22598,12 @@
+     .catchall {:try_start_4 .. :try_end_4} :catchall_0
  
-     :try_start_14
--    sget-object v1, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sIsRduDevice:Ljava/util/concurrent/atomic/AtomicBoolean;
+     :try_start_5
+-    sget-object v2, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sIsRduDevice:Ljava/util/concurrent/atomic/AtomicBoolean;
 -
--    invoke-virtual {v1}, Ljava/util/concurrent/atomic/AtomicBoolean;->get()Z
+-    invoke-virtual {v2}, Ljava/util/concurrent/atomic/AtomicBoolean;->get()Z
 -
--    move-result v1
-+    const/4 v1, 0x1
-     :try_end_14
-     .catch Lcom/android/server/pm/PackageManagerException; {:try_start_14 .. :try_end_14} :catch_1
-     .catchall {:try_start_14 .. :try_end_14} :catchall_2
-@@ -14246,7 +14242,7 @@
+-    move-result v2
+-
+-    if-nez v2, :cond_7
+-
+-    goto :goto_3
+-
+-    :cond_7
+-    sget-object v2, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sLduBlocklist:Ljava/util/HashSet;
+-
+-    if-nez v2, :cond_8
+-
+-    const-string v2, "/system/etc/ldu_blocklist.xml"
+-
+-    invoke-static {v2}, Lcom/samsung/android/server/pm/install/PmConfigParser;->parsePackages(Ljava/lang/String;)Ljava/util/List;
+-
+-    move-result-object v2
+-
+-    new-instance v3, Ljava/util/HashSet;
+-
+-    invoke-direct {v3, v2}, Ljava/util/HashSet;-><init>(Ljava/util/Collection;)V
+-
+-    sput-object v3, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sLduBlocklist:Ljava/util/HashSet;
+-
+-    :cond_8
+-    sget-boolean v2, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sBypassBlocklist:Z
+-
+-    if-eqz v2, :cond_9
+-
+-    move/from16 v2, v17
+-
+-    goto :goto_2
+-
+-    :cond_9
+-    sget-object v2, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sLduBlocklist:Ljava/util/HashSet;
+-
+-    invoke-virtual {v2, v1}, Ljava/util/HashSet;->contains(Ljava/lang/Object;)Z
++    invoke-static {v1}, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->isBlocked(Ljava/lang/String;)Z
  
-     if-nez v1, :cond_10
+     move-result v2
  
--    const-string v1, "/system/etc/ldu_blocklist.xml"
+-    :goto_2
+     if-nez v2, :cond_17
+ 
+-    :goto_3
+     invoke-virtual {v12}, Lcom/android/server/pm/InstallRequest;->assertScanResultExists()V
+ 
+     iget-object v2, v12, Lcom/android/server/pm/InstallRequest;->mScanResult:Lcom/android/server/pm/ScanResult;
+@@ -23004,6 +22963,27 @@
+ .method public final scanPackageForInitLI(Lcom/android/internal/pm/parsing/pkg/ParsedPackage;IILandroid/os/UserHandle;)Landroid/util/Pair;
+     .locals 38
+ 
++    invoke-interface/range {p1 .. p1}, Lcom/android/internal/pm/parsing/pkg/ParsedPackage;->getPackageName()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->isBlocked(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_onigiri_allowed
++
++    const/16 v0, -0x6e
++
++    const-string v1, "Package is on the Onigiri blocklist"
++
++    invoke-static {v0, v1}, Lcom/android/server/pm/PackageManagerException;->ofInternalError(ILjava/lang/String;)Lcom/android/server/pm/PackageManagerException;
++
++    move-result-object v0
++
++    throw v0
++
++    :cond_onigiri_allowed
+     move/from16 v2, p2
+ 
+     const-string/jumbo v15, "System package enabled; name: "
+diff --git a/smali_classes2/com/samsung/android/server/pm/install/PackageBlockListPolicy.smali b/smali_classes2/com/samsung/android/server/pm/install/PackageBlockListPolicy.smali
+index fdb2318..87f46e2 100644
+--- a/smali_classes2/com/samsung/android/server/pm/install/PackageBlockListPolicy.smali
++++ b/smali_classes2/com/samsung/android/server/pm/install/PackageBlockListPolicy.smali
+@@ -25,3 +25,30 @@
+ 
+     return-void
+ .end method
++
++.method public static isBlocked(Ljava/lang/String;)Z
++    .locals 2
++
++    sget-object v0, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sLduBlocklist:Ljava/util/HashSet;
++
++    if-nez v0, :cond_0
++
 +    const-string v1, "/system/etc/onigiri_blocklist.xml"
- 
-     invoke-static {v1}, Lcom/samsung/android/server/pm/install/PmConfigParser;->parsePackages(Ljava/lang/String;)Ljava/util/List;
- 
-diff --git a/smali_classes2/com/android/server/pm/ScanPackageUtils.smali b/smali_classes2/com/android/server/pm/ScanPackageUtils.smali
---- a/smali_classes2/com/android/server/pm/ScanPackageUtils.smali
-+++ b/smali_classes2/com/android/server/pm/ScanPackageUtils.smali
-@@ -980,7 +980,7 @@
- 
-     iget-object v8, v2, Lcom/android/server/pm/ScanRequest;->mUser:Landroid/os/UserHandle;
- 
--    sget-boolean v0, Lcom/samsung/android/rune/PMRune;->PM_LDU:Z
-+    const/4 v0, 0x1
- 
-     const-string v13, "PackageManager"
- 
-@@ -994,7 +994,7 @@
- 
-     if-nez v9, :cond_0
- 
--    const-string v9, "/system/etc/ldu_blocklist.xml"
-+    const-string v9, "/system/etc/onigiri_blocklist.xml"
- 
-     invoke-static {v9}, Lcom/samsung/android/server/pm/install/PmConfigParser;->parsePackages(Ljava/lang/String;)Ljava/util/List;
- 
++
++    invoke-static {v1}, Lcom/samsung/android/server/pm/install/PmConfigParser;->parsePackages(Ljava/lang/String;)Ljava/util/List;
++
++    move-result-object v1
++
++    new-instance v0, Ljava/util/HashSet;
++
++    invoke-direct {v0, v1}, Ljava/util/HashSet;-><init>(Ljava/util/Collection;)V
++
++    sput-object v0, Lcom/samsung/android/server/pm/install/PackageBlockListPolicy;->sLduBlocklist:Ljava/util/HashSet;
++
++    :cond_0
++    invoke-virtual {v0, p0}, Ljava/util/HashSet;->contains(Ljava/lang/Object;)Z
++
++    move-result p0
++
++    return p0
++.end method

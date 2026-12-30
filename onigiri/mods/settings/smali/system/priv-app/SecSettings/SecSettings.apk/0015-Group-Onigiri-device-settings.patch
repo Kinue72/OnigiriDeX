@@ -33,9 +33,9 @@ diff --git a/res/values/public.xml b/res/values/public.xml
 --- a/res/values/public.xml
 +++ b/res/values/public.xml
 @@ -40990,5 +40990,5 @@
-     <public type="string" name="onigiri_display_automatic" id="0x7f14394a" />
-     <public type="string" name="onigiri_external_reconnect" id="0x7f14394b" />
-     <public type="string" name="onigiri_autoboot_title" id="0x7f14394c" />
--    <public type="string" name="onigiri_autoboot_summary" id="0x7f14394d" />
-+    <public type="string" name="onigiri_settings_category_title" id="0x7f14394e" />
+     <public type="string" name="onigiri_display_automatic" id="0x7f1544b6" />
+     <public type="string" name="onigiri_external_reconnect" id="0x7f1544b7" />
+     <public type="string" name="onigiri_autoboot_title" id="0x7f1544b8" />
+-    <public type="string" name="onigiri_autoboot_summary" id="0x7f1544b9" />
++    <public type="string" name="onigiri_settings_category_title" id="0x7f1544ba" />
  </resources>

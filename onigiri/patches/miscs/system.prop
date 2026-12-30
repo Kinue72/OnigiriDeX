@@ -1,2 +1,5 @@
 # Disable OEM unlock toggle
 ro.oem_unlock_supported=0
+
+# Disable RescueParty: it could wipe settings after repeated system crashes
+persist.sys.disable_rescue=true

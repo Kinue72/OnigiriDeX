@@ -2,10 +2,10 @@ From: Onigiri
 Subject: [PATCH] Cut setup down to welcome, Wi-Fi, date and time, screen lock and done
 
 diff --git a/res/raw/custom_wizard_script.xml b/res/raw/custom_wizard_script.xml
-index cdd8752..b0c54f8 100644
+index 536020f..b0c54f8 100644
 --- a/res/raw/custom_wizard_script.xml
 +++ b/res/raw/custom_wizard_script.xml
-@@ -1,470 +1,76 @@
+@@ -1,443 +1,76 @@
  <?xml version="1.0" encoding="utf-8"?>
 +<!--
 +    Onigiri: a short, GrapheneOS-style setup for the phone's owner. The Samsung and Google terms,
@@ -32,6 +32,10 @@ index cdd8752..b0c54f8 100644
 -            wizard:action="check_quick_start"
 -            wizard:resultCode="106" />
 -        <result
+-            wizard:name="quick_start_restore_flow"
+-            wizard:action="quick_start_restore_flow"
+-            wizard:resultCode="107" />
+-        <result
 -            wizard:action="cct_pre_setup"
 -            wizard:resultCode="302" />
 -        <result
@@ -41,10 +45,6 @@ index cdd8752..b0c54f8 100644
 -            wizard:name="sec_data_network_setup"
 -            wizard:action="sec_data_network"
 -            wizard:resultCode="400" />
--        <result
--            wizard:name="amx_agreement"
--            wizard:action="amx_agreement"
--            wizard:resultCode="401" />
 -        <result
 -            wizard:name="start_ae_provision"
 -            wizard:action="ae_provision_flow"
@@ -176,6 +176,7 @@ index cdd8752..b0c54f8 100644
 -        <result wizard:action="check_quick_start" />
 -    </WizardAction>
 -
+-    <!-- A quick setup experience [REQUIRED] -->
 -    <WizardAction id="check_quick_start"
 -        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.android.setupwizard.CHECK_QUICK_START;end" >
 -        <result wizard:name="quick_start"
@@ -184,12 +185,13 @@ index cdd8752..b0c54f8 100644
 -        <result wizard:action="sec_wifi_setup" />
 -    </WizardAction>
 -
+-    <!-- Quick start setup flow [REQUIRED] -->
 -    <WizardAction id="quick_start_flow"
 -        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_quick_start_flow">
 -        <result wizard:name="sec_wifi_setup"
 -            wizard:resultCode="1"
 -            wizard:action="sec_wifi_setup" />
--        <result wizard:action="sec_operator_setup" />
+-        <result wizard:action="oem_post_setup" />
 -    </WizardAction>
 +        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.WELCOME;end" />
  
@@ -200,13 +202,13 @@ index cdd8752..b0c54f8 100644
 -            wizard:action="sec_device_activation"
 -            wizard:resultCode="101" />
 -        <result
+-            wizard:name="sim_tss_setup"
+-            wizard:action="sim_tss_setup"
+-            wizard:resultCode="103" />
+-        <result
 -            wizard:name="net_tss_setup"
 -            wizard:action="net_tss_setup"
 -            wizard:resultCode="207" />
--        <result
--            wizard:name="sim_tss_setup"
--            wizard:action="sim_tss_setup"
--            wizard:resultCode="208" />
 -        <result
 -            wizard:name="kme_setup"
 -            wizard:action="kme_setup"
@@ -215,15 +217,6 @@ index cdd8752..b0c54f8 100644
 -            wizard:name="kme_check_dialog"
 -            wizard:action="kme_check_dialog"
 -            wizard:resultCode="302" />
--        <result
--            wizard:name="amx_agreement"
--            wizard:action="amx_agreement"
--            wizard:resultCode="401" />
--        <result wizard:action="sec_esim_setup" />
--    </WizardAction>
--
--    <WizardAction id="amx_agreement"
--        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.AMX_AGREEMENT;end" >
 -        <result wizard:action="sec_esim_setup" />
 -    </WizardAction>
 -
@@ -240,16 +233,25 @@ index cdd8752..b0c54f8 100644
 -    <WizardAction id="sec_esim_setup"
 -        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.ESIM_SETUP;end" >
 -        <result
+-            wizard:name="sim_tss_activation"
+-            wizard:action="sim_tss_activation"
+-            wizard:resultCode="203" />
+-        <result
 -            wizard:action="usa_activation_flow"
 -            wizard:resultCode="401"/>
 -        <result wizard:action="sec_esim_post_setup" />
+-    </WizardAction>
+-
+-    <WizardAction id="sim_tss_activation"
+-        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.SIM_TSS_ACTIVATION;end" >
+-        <result wizard:action="sim_tss_activation" />
 -    </WizardAction>
 -
 -    <WizardAction id="sec_esim_post_setup"
 -        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.POST_ESIM_SETUP;end" >
 -        <result
 -            wizard:name="no_network_flow"
--            wizard:action="no_network_flow"
+-            wizard:action="pre_no_network_flow"
 -            wizard:resultCode="201" />
 -        <result wizard:action="check_frp" />
 -    </WizardAction>
@@ -347,10 +349,10 @@ index cdd8752..b0c54f8 100644
 -        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_connect_and_update_flow" >
 -        <result wizard:name="no_connection"
 -            wizard:resultCode="1"
--            wizard:action="no_network_flow" />
+-            wizard:action="pre_no_network_flow" />
 -        <result wizard:name="skip_in_esim_only"
 -            wizard:resultCode="102"
--            wizard:action="no_network_flow" />
+-            wizard:action="pre_no_network_flow" />
 -    </WizardAction>
 -
 -    <!-- Zero touch provisioning (for enterprise). This feature depends on Android Checkin and Early update. Place this action after Android Checkin and Early update, but before restore. [REQUIRED]. -->
@@ -362,7 +364,7 @@ index cdd8752..b0c54f8 100644
 -        <!-- The restore flow would be set to cloud for COPE devices if the result code returned the adding personal account. -->
 -        <result wizard:name="add_personal_account_after_work_profile"
 -            wizard:resultCode="120"
--            wizard:action="add_personal_account_after_work_profile" />
+-            wizard:action="setup_as_new_flow" />
 -        <result wizard:name="financed_device_provisioning_complete"
 -            wizard:resultCode="121"
 -            wizard:action="setup_as_new_flow" />
@@ -378,35 +380,9 @@ index cdd8752..b0c54f8 100644
 -            wizard:action="setup_as_new_flow"/>
 -    </WizardAction>
 -
--    <!-- Branch to script for "release_frp_flow (frp)" or "unified_restore_flow" [SEC] -->
--    <WizardAction id="restore_id_selection"
--        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.RESTORE_ID_SELECTION;end" >
--        <result wizard:name="release_frp_flow"
--            wizard:action="release_frp_flow"
--            wizard:resultCode="200"/>
--        <result
--            wizard:name="unified_restore_flow"
--            wizard:action="unified_restore_flow"
--            wizard:resultCode="204" />
--        <result wizard:action="account_flow" />
--    </WizardAction>
--
--    <!-- Release frp [SEC] -->
--    <WizardAction id="release_frp_flow" wizard:flow="SetupAsNewFlow"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_release_frp_flow" >
--        <result wizard:action="unified_restore_flow" />
--    </WizardAction>
--
--    <!-- Restore from an existing account or device [RECOMMENDED, CUSTOMIZABLE] -->
--    <WizardAction id="unified_restore_flow" wizard:flow="NetworkFlow"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_unified_restore_flow" >
--        <result wizard:action="sec_operator_setup" />
--    </WizardAction>
--
--    <!-- Restore from an existing account or device [SEC] -->
--    <WizardAction id="account_flow"
+-    <WizardAction id="account_flow" wizard:flow="ManualFlow"
 -        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_account_flow" >
--        <result wizard:action="sec_operator_setup" />
+-        <result wizard:action="oem_post_manual_setup" />
 -    </WizardAction>
 -
 -    <WizardAction id="work_profile_setup"
@@ -415,9 +391,9 @@ index cdd8752..b0c54f8 100644
 -    </WizardAction>
 -
 -    <!-- Set up without a network connection [RECOMMENDED] -->
--    <WizardAction id="no_network_flow"
+-    <WizardAction id="pre_no_network_flow"
 -        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_pre_no_network_flow" >
--        <result wizard:action="sec_operator_setup" />
+-        <result wizard:action="oem_post_setup" />
 -    </WizardAction>
 -
 -    <WizardAction id="transition_to_personal_profile_setup"
@@ -425,7 +401,13 @@ index cdd8752..b0c54f8 100644
 -        <result wizard:name="skip_add_personal_account"
 -            wizard:resultCode="1"
 -            wizard:action="no_account_flow" />
--        <result wizard:action="add_personal_account_after_work_profile" />
+-        <result wizard:action="setup_as_new_flow" />
+-    </WizardAction>
+-
+-    <!-- Setup as new [REQUIRED] -->
+-    <WizardAction id="setup_as_new_flow"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_account_flow" >
+-        <result wizard:action="oem_post_setup" />
 +        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.CHECK_FRP;end">
 +        <result wizard:name="resolve_frp"
 +            wizard:resultCode="101"
@@ -433,36 +415,24 @@ index cdd8752..b0c54f8 100644
 +        <result wizard:action="date_time" />
      </WizardAction>
  
--    <!-- Add personal account after work profile provisioning [REQUIRED] -->
--    <WizardAction id="add_personal_account_after_work_profile"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_account_flow" >
--        <result wizard:action="sec_operator_setup" />
+-    <!-- Set up without an account [REQUIRED] -->
+-    <WizardAction id="no_account_flow"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_no_account_flow">
+-        <result wizard:action="oem_post_setup" />
 -    </WizardAction>
 +    <WizardAction id="gms_checkin"
 +        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.GMS_CHECKIN;end" />
  
--    <!-- Setup as new [REQUIRED] -->
--    <WizardAction id="setup_as_new_flow" wizard:flow="SetupAsNewFlow"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_account_flow" >
--        <result wizard:action="sec_operator_setup" />
--    </WizardAction>
--
--    <!-- Set up without an account [REQUIRED] -->
--    <WizardAction id="no_account_flow"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_no_account_flow">
--        <result wizard:action="sec_operator_setup" />
+-    <!-- Flow to run after a user-led device policy managed setup. [RECOMMENDED] -->
+-    <WizardAction id="post_dpm_user_flow"
+-        wizard:script="android.resource://com.google.android.setupwizard/xml/wizard_script_post_dpm_user_flow">
+-        <result wizard:action="oem_post_setup" />
 -    </WizardAction>
 +    <WizardAction id="load_account_intent_frp"
 +        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.LOAD_ADD_ACCOUNT_INTENT;B.showTapAndGo=false;B.resolveFrpOnly=true;end" />
  
--    <WizardAction id="sec_operator_setup"
--        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.SEC_OPERATOR_SETUP;end" >
--        <result wizard:action="oem_post_setup" />
--    </WizardAction>
--
--    <!-- Flow to run after a user-led device policy managed setup. [RECOMMENDED] -->
--    <WizardAction id="post_dpm_user_flow"
--        wizard:script="android.resource://com.google.android.setupwizard/xml/wizard_script_post_dpm_user_flow">
+-    <WizardAction id="ae_provision_flow" wizard:flow="TssActivated"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_qr_provision_flow">
 -        <result wizard:action="oem_post_setup" />
 +    <WizardAction id="resolve_frp"
 +        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.ACCOUNT_SETUP;B.finishWhenDone=true;end">
@@ -472,32 +442,37 @@ index cdd8752..b0c54f8 100644
 +        <result wizard:action="date_time" />
      </WizardAction>
  
--    <WizardAction id="ae_provision_flow"
--        wizard:uri="intent:#Intent;action=com.samsung.android.knox.PROVISION_TSS;end">
+-    <!-- Set up language for TSS model, before QR provision flow -->
+-    <WizardAction id="qr_provision_flow_language_selection"
+-        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.LANGUAGE_SELECTION;end" />
+-
+-    <!-- QR provision flow (for enterprise) [RECOMMENDED] -->
+-    <WizardAction id="qr_provision_flow"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_qr_provision_flow">
 -        <result wizard:action="oem_post_setup" />
 +    <WizardAction id="rollback_auth_early_update"
 +        wizard:script="android.resource://com.google.android.setupwizard/xml/wizard_script_rollback_auth_early_update_flow">
 +        <result wizard:action="load_account_intent_frp" />
      </WizardAction>
  
--    <!-- Set up language for TSS model, before QR provision flow -->
--    <WizardAction id="qr_provision_flow_language_selection"
--        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.LANGUAGE_SELECTION;end" />
+-    <WizardAction id="oem_post_manual_setup"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_oem_post_flow" >
+-        <result wizard:action="enterprise_finalization_flow" />
+-    </WizardAction>
 +    <WizardAction id="date_time"
 +        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.android.setupwizard.DATE_TIME;end" />
  
--    <!-- QR provision flow (for enterprise) [RECOMMENDED] -->
--    <WizardAction id="qr_provision_flow"
--        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_qr_provision_flow">
--        <result wizard:action="oem_post_setup" />
--    </WizardAction>
+-    <WizardAction id="quick_start_restore_flow" wizard:flow="osmosisTssRebootFlow"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_quick_start_restore_flow" />
 +    <WizardAction id="lock_screen"
 +        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.sec.android.app.secsetupwizard.GED_LOCK_SCREEN;end" />
  
--    <!-- OEM completion [CUSTOMIZABLE] -->
+-    <WizardAction id="oem_post_setup" wizard:flow="WithSecAccountFlow"
+-        wizard:script="android.resource://com.sec.android.app.SecSetupWizard/raw/custom_wizard_script_oem_post_flow" >
+-    </WizardAction>
 +    <!-- Samsung's own steps (res/values/arrays.xml sequence_list), now only the last screen -->
-     <WizardAction id="oem_post_setup"
-         wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.android.setupwizard.OEM_POST_SETUP;end" />
++    <WizardAction id="oem_post_setup"
++        wizard:uri="intent:#Intent;package=com.sec.android.app.SecSetupWizard;action=com.android.setupwizard.OEM_POST_SETUP;end" />
  
 -    <!-- Enterprise provisioning finalization flow. Required only in init setup flow. [REQUIRED] -->
      <WizardAction id="enterprise_finalization_flow"
@@ -519,21 +494,16 @@ index cdd8752..b0c54f8 100644
 \ No newline at end of file
 +</WizardScript>
 diff --git a/res/values/arrays.xml b/res/values/arrays.xml
-index d181900..1a03b3f 100644
+index b241bc4..768d3d7 100644
 --- a/res/values/arrays.xml
 +++ b/res/values/arrays.xml
-@@ -108,24 +108,6 @@
-         <item>@string/notice_magnet_inches_galaxy_q4</item>
+@@ -56,20 +56,6 @@
+         <item>@string/notice_revers_folding</item>
      </string-array>
      <string-array name="sequence_list">
--        <item>@string/sequenceitem_sec_account_setup</item>
--        <item>@string/sequenceitem_intelligence_service_agree</item>
--        <item>@string/sequenceitem_sec_bixby_setup</item>
--        <item>@string/sequenceitem_sec_pay_setup</item>
--        <item>@string/sequenceitem_sec_backup_setup</item>
--        <item>@string/sequenceitem_device_based_integration_agreement</item>
 -        <item>@string/sequenceitem_alternative_permission</item>
 -        <item>@string/sequenceitem_lgutv_home_selection</item>
+-        <item>@string/sequenceitem_lgu_ixio</item>
 -        <item>@string/sequenceitem_skt_tphone</item>
 -        <item>@string/sequenceitem_skt_account</item>
 -        <item>@string/sequenceitem_carrier_location_notice</item>
@@ -542,6 +512,7 @@ index d181900..1a03b3f 100644
 -        <item>@string/sequenceitem_keyboard_setup</item>
 -        <item>@string/sequenceitem_darkmode_setup</item>
 -        <item>@string/sequenceitem_omcagent_setup</item>
+-        <item>@string/sequenceitem_osmosis_message_app_data_notice</item>
 -        <item>@string/sequenceitem_notice</item>
 -        <item>@string/sequenceitem_disclaimer</item>
          <item>@string/sequenceitem_outro</item>

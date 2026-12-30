@@ -8,7 +8,7 @@ KERNEL_DIR="$SRC_DIR/external/kernel"
 BUILD="$KERNEL_DIR/out/oneui/b5q/msm-kalama-kalama-gki-ksu"
 # Every Flip5 model shares this kernel; it is repacked from the B's stock images (the N's base
 # device trees and boot config are the same).
-STOCK="$SRC_DIR/out/fw/SM-F731B_XXV/kernel"
+STOCK="${FW_DIR:-$SRC_DIR/out/fw}/SM-F731B_XXV/kernel"
 OUTPUT="$SRC_DIR/out/target/b5q/kernel"
 
 python3 - "$BUILD" "$BIN" "$KERNEL_DIR/custom_defconfigs/susfs_defconfig" "$KERNEL_RELEASE" <<'PY'
@@ -86,16 +86,18 @@ sm8550_prepare_vendor_boot "$STAGE/vendor-work" "$STOCK/vendor_boot.img" \
 sm8550_check_image_size "$STAGE/boot.img" "$STOCK/boot.img" boot
 sm8550_check_image_size "$STAGE/vendor_boot.img" "$STOCK/vendor_boot.img" vendor_boot
 
-python3 - "$BUILD" "$STAGE" <<'PY'
+python3 - "$BUILD" "$STAGE" "$KERNEL_DIR/custom_defconfigs/susfs_defconfig" <<'PY'
 import hashlib
 import json
 import shutil
 import sys
 from pathlib import Path
 
-build, stage = map(Path, sys.argv[1:])
+build, stage, susfs_config = map(Path, sys.argv[1:])
 output = stage / "artifacts"
 shutil.copytree(build / "packaged", output)
+# The SUSFS options this kernel was built with; the source copy is unpatched again after the build.
+shutil.copyfile(susfs_config, output / "susfs.config")
 for name, source in {
     "gki.config": "gki_kernel/common/.config", "msm.config": "msm-kernel/.config",
     "kernel.release": "dist/kernel.release", "vmlinux.symvers": "dist/vmlinux.symvers",
@@ -115,4 +117,4 @@ PY
 
 [ ! -e "$OUTPUT" ] || mv -T "$OUTPUT" "$STAGE/previous"
 mv -T "$STAGE/artifacts" "$OUTPUT"
-rm -rf "$KERNEL_DIR/out"
+# external/kernel/out (~14 GB) stays: the next build then compiles only what a patch changed.

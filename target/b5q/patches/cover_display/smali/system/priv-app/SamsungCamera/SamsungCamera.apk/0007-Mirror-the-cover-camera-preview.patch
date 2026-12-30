@@ -3,30 +3,38 @@ Subject: [PATCH] Mirror the cover camera preview
 
 On the cover Camera shoots with the rear lenses (0006), which face the user
 there, so the preview showed the user unmirrored, unlike a selfie. Mirror it
-the way the stock Flip cover camera (QuickShot) and Fold5 rear cam selfie do,
+the way the stock Flip cover camera (QuickShot) and Fold rear cam selfie do,
 through the preview's mirror mode: pictures and videos still save unflipped.
 The flip applies to the camera's buffer, so upright on the cover takes
 QuickShot's horizontal one and sideways rear cam selfie's vertical one, and
 face boxes, the other overlays and touch focus pair with it the way they do
 for those two. Turning between upright and sideways reconnects the camera to
 switch, once the preview runs and any capture or recording ends. "Mirror
-cover screen preview" under Selfies in Camera settings turns it off. The inner
-panel, DeX and pop-up or split screen windows stay unmirrored.
+cover screen preview" below "Save selfies as previewed" in Camera settings
+turns it off. The inner panel, DeX and pop-up or split screen windows stay
+unmirrored.
+
+Classes: s8.b0 is CommonEngine (E state, F capture state, c request queue, l0
+reconnectMaker), s8.g AeAfController, te.g PreviewManagerImpl, a6.d and a9.r
+the photo and video PrepareMaker requests, a9.j their connection info, yf.s1
+and yf.m1 the settings fragment and its change listener.
 
 diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
+index 5628c20..546ad6b 100644
 --- a/res/values-vi/strings.xml
 +++ b/res/values-vi/strings.xml
-@@ -1476,4 +1476,6 @@ Thích hợp để chụp các đối tượng ngược sáng và cảnh có đ
-     <string name="zoom_rocker">Tốc độ thu/phóng mượt mà</string>
+@@ -1691,4 +1691,6 @@ Thích hợp để chụp các đối tượng ngược sáng và cảnh có đ
+     <string name="zoom_rocker_button_content_description">Thu/Phóng mượt mà</string>
      <string name="zoom_slider_point_tts">%1$d chấm %2$d</string>
      <string name="zoom_tts">Thu/Phóng</string>
 +    <string name="onigiri_mirror_cover_preview_title">Lật hình xem trước ở màn hình ngoài</string>
 +    <string name="onigiri_mirror_cover_preview_summary">Hiện hình của bạn như trong gương khi dùng Máy ảnh ở màn hình ngoài. Ảnh và video vẫn lưu không lật.</string>
  </resources>
 diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 99b8c85..b6cca79 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -2024,4 +2024,6 @@ Good for backlit subjects and high-contrast scenes."</string>
+@@ -2500,4 +2500,6 @@ You can also create and use custom filters in Photo Editor and Video Editor."</s
      <string name="zoom_rocker_button_content_description">Smooth zoom</string>
      <string name="zoom_slider_point_tts">%1$d point %2$d</string>
      <string name="zoom_tts">Zoom</string>
@@ -34,218 +42,74 @@ diff --git a/res/values/strings.xml b/res/values/strings.xml
 +    <string name="onigiri_mirror_cover_preview_summary">Show yourself like in a mirror when you use Camera on the cover screen. Pictures and videos save unflipped.</string>
  </resources>
 diff --git a/res/xml/setting.xml b/res/xml/setting.xml
+index f598753..ee538e2 100644
 --- a/res/xml/setting.xml
 +++ b/res/xml/setting.xml
-@@ -16,6 +16,7 @@
-     <PreferenceCategory android:title="@string/Title_selfies" android:key="@string/dep_selfie">
-         <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/Title_PicturesAsPreviewed" android:key="@string/key_save_as_flipped" android:summary="@string/pictures_as_previewed_summary" android:dependency="@string/dep_selfie" />
-         <com.sec.android.app.camera.setting.SettingPreference android:title="@string/Title_Cover_Screen_Selfie" android:key="@string/key_quick_shot_ratio" android:dependency="@string/dep_selfie" />
-+        <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/onigiri_mirror_cover_preview_title" android:key="onigiri_mirror_cover_preview" android:summary="@string/onigiri_mirror_cover_preview_summary" android:dependency="@string/dep_selfie" />
-         <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/Title_Swipe_preview_to_switch_camera" android:key="@string/key_swipe_preview_to_switch_camera" android:dependency="@string/dep_selfie" />
-     </PreferenceCategory>
-     <PreferenceCategory android:title="@string/Title_videos" android:key="@string/dep_videos">
-diff --git a/smali_classes3/com/sec/android/app/camera/Camera.smali b/smali_classes3/com/sec/android/app/camera/Camera.smali
---- a/smali_classes3/com/sec/android/app/camera/Camera.smali
-+++ b/smali_classes3/com/sec/android/app/camera/Camera.smali
-@@ -7465,9 +7465,12 @@
+@@ -30,6 +30,7 @@
+         <com.sec.android.app.camera.setting.SwitchListPreference android:persistent="false" android:title="@string/Title_guide_lines" android:key="@string/key_guide_line" android:dependency="@string/dep_useful_features" />
+         <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/Title_LocationTag" android:key="@string/key_location_tag" android:dependency="@string/dep_useful_features" />
+         <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/Title_PicturesAsPreviewed" android:key="@string/key_save_as_flipped" android:dependency="@string/dep_useful_features" />
++        <com.sec.android.app.camera.setting.CameraSwitchPreference android:persistent="false" android:title="@string/onigiri_mirror_cover_preview_title" android:key="onigiri_mirror_cover_preview" android:summary="@string/onigiri_mirror_cover_preview_summary" android:dependency="@string/dep_useful_features" />
+         <com.sec.android.app.camera.setting.SpinnerPreference android:persistent="false" android:entries="@array/swipe_up_down_list_entries" android:title="@string/Title_Swipe_up_down_to" android:key="@string/key_swipe_up_down" android:dependency="@string/dep_useful_features" android:entryValues="@array/swipe_up_down_value" />
+         <com.sec.android.app.camera.setting.SettingPreference android:title="@string/Title_ShootingMethod" android:key="@string/key_shooting_method" android:dependency="@string/dep_useful_features" />
+         <com.sec.android.app.camera.setting.SettingPreference android:title="@string/Title_SettingsToKeep" android:key="@string/key_settings_to_keep" android:dependency="@string/dep_useful_features" />
+diff --git a/smali_classes3/a6/d.smali b/smali_classes3/a6/d.smali
+index a180f2a..5807083 100644
+--- a/smali_classes3/a6/d.smali
++++ b/smali_classes3/a6/d.smali
+@@ -859,6 +859,10 @@
+     :goto_12
+     check-cast v3, Lcom/sec/android/app/camera/Camera;
  
-     invoke-interface {v0, p1}, Lcom/sec/android/app/camera/interfaces/LayoutStateManager;->onConfigurationChanged(Landroid/content/res/Configuration;)V
- 
--    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->mCameraWindowManager:Lcom/sec/android/app/camera/CameraWindowManager;
-+    iget-object v0, p0, Lcom/sec/android/app/camera/Camera;->mCameraWindowManager:Lcom/sec/android/app/camera/CameraWindowManager;
++    # Onigiri: the rear lenses face the user on the cover, so mirror the preview there like a
++    # selfie (see OnigiriCoverMirror).
++    invoke-static {v3, v5}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->applyPreviewMirror(Lcom/sec/android/app/camera/Camera;La9/j;)V
 +
-+    invoke-virtual {v0, p1}, Lcom/sec/android/app/camera/CameraWindowManager;->onConfigurationChanged(Landroid/content/res/Configuration;)V
+     invoke-virtual {v3}, Lcom/sec/android/app/camera/Camera;->x0()Z
  
--    invoke-virtual {p0, p1}, Lcom/sec/android/app/camera/CameraWindowManager;->onConfigurationChanged(Landroid/content/res/Configuration;)V
+     move-result v3
+diff --git a/smali_classes4/a9/r.smali b/smali_classes4/a9/r.smali
+index e2d6c61..316124f 100644
+--- a/smali_classes4/a9/r.smali
++++ b/smali_classes4/a9/r.smali
+@@ -1322,6 +1322,12 @@
+ 
+     :cond_2a
+     :goto_15
++    # Onigiri: the rear lenses face the user on the cover, so mirror the preview there like a
++    # selfie (see OnigiriCoverMirror).
++    iget-object v5, v7, Ls8/b0;->x:Lcom/sec/android/app/camera/Camera;
++
++    invoke-static {v5, v4}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->applyPreviewMirror(Lcom/sec/android/app/camera/Camera;La9/j;)V
++
+     invoke-interface {v3, v0}, Ly9/l0;->H(Ly9/y;)I
+ 
+     move-result v5
+diff --git a/smali_classes4/com/sec/android/app/camera/Camera.smali b/smali_classes4/com/sec/android/app/camera/Camera.smali
+index 3c97fc0..2a9ec39 100644
+--- a/smali_classes4/com/sec/android/app/camera/Camera.smali
++++ b/smali_classes4/com/sec/android/app/camera/Camera.smali
+@@ -11754,9 +11754,12 @@
+ 
+     invoke-interface {v0, p1}, Ly9/j2;->onConfigurationChanged(Landroid/content/res/Configuration;)V
+ 
+-    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->A:Lz7/v;
++    iget-object v0, p0, Lcom/sec/android/app/camera/Camera;->A:Lz7/v;
++
++    invoke-virtual {v0, p1}, Lz7/v;->f(Landroid/content/res/Configuration;)V
+ 
+-    invoke-virtual {p0, p1}, Lz7/v;->f(Landroid/content/res/Configuration;)V
 +    # Onigiri: turning the cover may need the other mirror flip (see OnigiriCoverMirror).
 +    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->refresh(Lcom/sec/android/app/camera/Camera;)V
  
      return-void
  .end method
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/AeAfController.smali b/smali_classes3/com/sec/android/app/camera/engine/AeAfController.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/AeAfController.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/AeAfController.smali
-@@ -2143,7 +2143,7 @@
- 
-     move-result v2
- 
--    if-eqz v2, :cond_1
-+    if-eqz v2, :onigiri_cover_touch
- 
-     iget-object v2, p0, Lcom/sec/android/app/camera/engine/AeAfController;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
- 
-@@ -2163,6 +2163,16 @@
- 
-     move-result-object p2
- 
-+    goto :cond_1
-+
-+    # Onigiri: a touch on the mirrored cover preview takes its flip (see OnigiriCoverMirror).
-+    :onigiri_cover_touch
-+    iget-object v2, p0, Lcom/sec/android/app/camera/engine/AeAfController;->mCameraContext:Lcom/sec/android/app/camera/interfaces/CameraContext;
-+
-+    invoke-static {v2, p2}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->flipTouchPoint(Lcom/sec/android/app/camera/interfaces/CameraContext;Landroid/graphics/Point;)Landroid/graphics/Point;
-+
-+    move-result-object p2
-+
-     :cond_1
-     invoke-direct {p0, p2, p3}, Lcom/sec/android/app/camera/engine/AeAfController;->getRatioFocusRect(Landroid/graphics/Point;Landroid/util/Size;)Landroid/graphics/RectF;
- 
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/CommonEngine.smali b/smali_classes3/com/sec/android/app/camera/engine/CommonEngine.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/CommonEngine.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/CommonEngine.smali
-@@ -1332,6 +1332,17 @@
- 
-     iput-object p1, p0, Lcom/sec/android/app/camera/engine/CommonEngine;->mCurrentCaptureState:Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;
- 
-+    # Onigiri: retry a cover mirror flip that waited for a capture (see OnigiriCoverMirror).
-+    sget-object v0, Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;->IDLE:Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;
-+
-+    if-ne p1, v0, :onigiri_not_idle
-+
-+    iget-object v0, p0, Lcom/sec/android/app/camera/engine/CommonEngine;->mCameraContext:Lcom/sec/android/app/camera/interfaces/CameraContext;
-+
-+    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->retryPending(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
-+
-+    :onigiri_not_idle
-+
-     iget-object p0, p0, Lcom/sec/android/app/camera/engine/CommonEngine;->mCaptureManager:Lcom/sec/android/app/camera/engine/interfaces/InternalCaptureManager;
- 
-     invoke-interface {p0, p1}, Lcom/sec/android/app/camera/engine/interfaces/CaptureManager;->notifyCaptureState(Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;)V
-@@ -2005,6 +2016,16 @@
- 
-     iput-object p1, p0, Lcom/sec/android/app/camera/engine/CommonEngine;->mCurrentState:Lcom/sec/android/app/camera/engine/interfaces/Engine$State;
- 
-+    # Onigiri: retry a cover mirror flip that waited for the preview (see OnigiriCoverMirror).
-+    sget-object v0, Lcom/sec/android/app/camera/engine/interfaces/Engine$State;->PREVIEWING:Lcom/sec/android/app/camera/engine/interfaces/Engine$State;
-+
-+    if-ne p1, v0, :onigiri_not_previewing
-+
-+    iget-object v0, p0, Lcom/sec/android/app/camera/engine/CommonEngine;->mCameraContext:Lcom/sec/android/app/camera/interfaces/CameraContext;
-+
-+    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->retryPending(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
-+
-+    :onigiri_not_previewing
-     return-void
- .end method
- 
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareMakerRequest.smali b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareMakerRequest.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareMakerRequest.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareMakerRequest.smali
-@@ -674,6 +674,16 @@
- 
-     :cond_8
-     :goto_3
-+    # Onigiri: the rear lenses face the user on the cover, so mirror the preview there like a
-+    # selfie (see OnigiriCoverMirror).
-+    iget-object v2, p0, Lcom/sec/android/app/camera/engine/core/request/Request;->mEngine:Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;
-+
-+    invoke-interface {v2}, Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;->getCameraContext()Lcom/sec/android/app/camera/interfaces/CameraContext;
-+
-+    move-result-object v2
-+
-+    invoke-static {v2, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->applyPreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;)V
-+
-     invoke-direct {p0, v0, v1}, Lcom/sec/android/app/camera/engine/core/request/PrepareMakerRequest;->checkAvailableJpegPictureSize(Lcom/sec/android/app/camera/engine/core/request/MakerConnectionInfo;Lcom/sec/android/app/camera/engine/interfaces/Capability;)V
- 
-     invoke-direct {p0, v0}, Lcom/sec/android/app/camera/engine/core/request/PrepareMakerRequest;->createEffectProcessorIfNecessary(Lcom/sec/android/app/camera/engine/core/request/MakerConnectionInfo;)V
-diff --git a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest.smali b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest.smali
---- a/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest.smali
-+++ b/smali_classes3/com/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest.smali
-@@ -851,6 +851,16 @@
- 
-     :cond_7
-     :goto_2
-+    # Onigiri: the rear lenses face the user on the cover, so mirror the preview there like a
-+    # selfie (see OnigiriCoverMirror).
-+    iget-object v1, p0, Lcom/sec/android/app/camera/engine/core/request/Request;->mEngine:Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;
-+
-+    invoke-interface {v1}, Lcom/sec/android/app/camera/engine/interfaces/InternalEngine;->getCameraContext()Lcom/sec/android/app/camera/interfaces/CameraContext;
-+
-+    move-result-object v1
-+
-+    invoke-static {v1, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->applyPreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;)V
-+
-     invoke-direct {p0, p1, v0, v3, v2}, Lcom/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest;->setRecorderSurfaces(Lcom/sec/android/app/camera/interfaces/CameraId;Lcom/sec/android/app/camera/engine/core/request/MakerConnectionInfo;Lcom/sec/android/app/camera/interfaces/Resolution;Lcom/sec/android/app/camera/engine/interfaces/Capability;)V
- 
-     invoke-direct {p0, p1, v0}, Lcom/sec/android/app/camera/engine/core/request/PrepareVideoMakerRequest;->createEffectProcessorIfNecessary(Lcom/sec/android/app/camera/interfaces/CameraId;Lcom/sec/android/app/camera/engine/core/request/MakerConnectionInfo;)V
-diff --git a/smali_classes4/com/sec/android/app/camera/preview/PreviewManagerImpl.smali b/smali_classes4/com/sec/android/app/camera/preview/PreviewManagerImpl.smali
---- a/smali_classes4/com/sec/android/app/camera/preview/PreviewManagerImpl.smali
-+++ b/smali_classes4/com/sec/android/app/camera/preview/PreviewManagerImpl.smali
-@@ -2313,8 +2313,18 @@
- 
-     move-result v8
- 
-+    if-nez v8, :onigiri_vertical_mirror
-+
-+    # Onigiri: face boxes and the other overlays follow the mirrored cover preview, pairing its
-+    # flips the way rear cam selfie and QuickShot do (see OnigiriCoverMirror).
-+    invoke-static {}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isVerticalMirror()Z
-+
-+    move-result v8
-+
-     if-eqz v8, :cond_2
- 
-+    :onigiri_vertical_mirror
-+
-     iget-object v8, p0, Lcom/sec/android/app/camera/preview/PreviewManagerImpl;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
- 
-     invoke-interface {v8}, Lcom/sec/android/app/camera/interfaces/CameraSettings;->getCameraFacing()I
-@@ -2332,8 +2342,16 @@
- 
-     move-result v8
- 
-+    if-nez v8, :onigiri_horizontal_mirror
-+
-+    invoke-static {}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isHorizontalMirror()Z
-+
-+    move-result v8
-+
-     if-eqz v8, :cond_3
- 
-+    :onigiri_horizontal_mirror
-+
-     iget-object p0, p0, Lcom/sec/android/app/camera/preview/PreviewManagerImpl;->mCameraSettings:Lcom/sec/android/app/camera/interfaces/CameraSettings;
- 
-     invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraSettings;->getCameraFacing()I
-diff --git a/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment$1.smali b/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment$1.smali
---- a/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment$1.smali
-+++ b/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment$1.smali
-@@ -37,6 +37,16 @@
- .method public onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-     .locals 4
- 
-+    # Onigiri: the cover mirror switch has no CameraSettings key; it keeps its own preference.
-+    invoke-static {p1, p2}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_camera_setting
-+
-+    return v0
-+
-+    :onigiri_camera_setting
-     iget-object v0, p0, Lcom/sec/android/app/camera/setting/PreferenceSettingFragment$1;->this$0:Lcom/sec/android/app/camera/setting/PreferenceSettingFragment;
- 
-     invoke-static {v0}, Lcom/sec/android/app/camera/setting/PreferenceSettingFragment;->r0(Lcom/sec/android/app/camera/setting/PreferenceSettingFragment;)Lcom/sec/android/app/camera/setting/CameraSettingActivity;
-diff --git a/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment.smali b/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment.smali
---- a/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment.smali
-+++ b/smali_classes4/com/sec/android/app/camera/setting/PreferenceSettingFragment.smali
-@@ -5546,6 +5546,9 @@
-     invoke-direct {p0}, Lcom/sec/android/app/camera/setting/PreferenceSettingFragment;->updateStandardView()V
- 
-     :cond_4
-+    # Onigiri: show the saved cover mirror switch (see OnigiriCoverMirror).
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->bind(Landroidx/preference/PreferenceFragmentCompat;)V
-+
-     return-void
- .end method
- 
 diff --git a/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali b/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali
 new file mode 100644
+index 0000000..8ce694b
 --- /dev/null
 +++ b/smali_classes4/com/sec/android/app/camera/util/OnigiriCoverMirror.smali
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,494 @@
 +.class public final Lcom/sec/android/app/camera/util/OnigiriCoverMirror;
 +.super Ljava/lang/Object;
 +.source "OnigiriCoverMirror.java"
@@ -273,14 +137,19 @@ new file mode 100644
 +# instance fields
 +.field private final mCamera:Lcom/sec/android/app/camera/Camera;
 +
++# Lay the overlays out again instead of checking the flip.
++.field private final mLayoutOnly:Z
++
 +
 +# direct methods
-+.method private constructor <init>(Lcom/sec/android/app/camera/Camera;)V
++.method private constructor <init>(Lcom/sec/android/app/camera/Camera;Z)V
 +    .locals 0
 +
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
 +    iput-object p1, p0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->mCamera:Lcom/sec/android/app/camera/Camera;
++
++    iput-boolean p2, p0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->mLayoutOnly:Z
 +
 +    return-void
 +.end method
@@ -317,11 +186,20 @@ new file mode 100644
 +.method private static isEnabled(Landroid/content/Context;)Z
 +    .locals 2
 +
++    # Camera keeps its own booleans as strings in the default preferences.
++    invoke-static {p0}, Landroidx/preference/PreferenceManager;->getDefaultSharedPreferences(Landroid/content/Context;)Landroid/content/SharedPreferences;
++
++    move-result-object p0
++
 +    const-string v0, "onigiri_mirror_cover_preview"
 +
-+    const/4 v1, 0x1
++    const-string v1, "true"
 +
-+    invoke-static {p0, v0, v1}, Lcom/sec/android/app/camera/util/SharedPreferencesHelper;->loadPreferences(Landroid/content/Context;Ljava/lang/String;Z)Z
++    invoke-interface {p0, v0, v1}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-static {p0}, Ljava/lang/Boolean;->parseBoolean(Ljava/lang/String;)Z
 +
 +    move-result p0
 +
@@ -338,7 +216,7 @@ new file mode 100644
 +
 +    if-eqz p0, :cond_1
 +
-+    invoke-static {}, Lcom/sec/android/app/camera/util/FoldUtil;->isInnerPanelShown()Z
++    invoke-static {}, Lui/o0;->isInnerPanelShown()Z
 +
 +    move-result v0
 +
@@ -426,21 +304,17 @@ new file mode 100644
 +.end method
 +
 +.method public static refresh(Lcom/sec/android/app/camera/Camera;)V
-+    .locals 2
++    .locals 3
 +
 +    # Turning the cover between upright and sideways needs the other flip, and folding between the
-+    # cover and the inner panel turns it on or off, which only a new camera session takes. A busy Camera decides again once its preview runs and is
-+    # idle (see retryPending). The retry is marked before the engine state is read, so a preview
-+    # that starts in between still gets it.
-+    invoke-virtual {p0}, Lcom/sec/android/app/camera/Camera;->isRunning()Z
-+
-+    move-result v0
++    # cover and the inner panel turns it on or off, which only a new camera session takes. A busy
++    # Camera decides again once its preview runs and is idle (see retryPending). The retry is
++    # marked before the engine state is read, so a preview that starts in between still gets it.
++    iget-boolean v0, p0, Lcom/sec/android/app/camera/Camera;->e0:Z
 +
 +    if-eqz v0, :cond_0
 +
-+    invoke-virtual {p0}, Lcom/sec/android/app/camera/Camera;->getEngine()Lcom/sec/android/app/camera/engine/interfaces/Engine;
-+
-+    move-result-object v1
++    iget-object v1, p0, Lcom/sec/android/app/camera/Camera;->o:Ls8/b0;
 +
 +    if-eqz v1, :cond_0
 +
@@ -448,33 +322,33 @@ new file mode 100644
 +
 +    sput-boolean v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sPending:Z
 +
-+    sget-object v0, Lcom/sec/android/app/camera/engine/interfaces/Engine$State;->PREVIEWING:Lcom/sec/android/app/camera/engine/interfaces/Engine$State;
++    iget-object v0, v1, Ls8/b0;->E:Lc9/u0;
 +
-+    invoke-interface {v1, v0}, Lcom/sec/android/app/camera/engine/interfaces/Engine;->isCurrentState(Lcom/sec/android/app/camera/engine/interfaces/Engine$State;)Z
++    sget-object v2, Lc9/u0;->PREVIEWING:Lc9/u0;
 +
-+    move-result v0
++    if-ne v0, v2, :cond_0
 +
-+    if-eqz v0, :cond_0
++    iget-object v0, v1, Ls8/b0;->c:La9/b0;
 +
-+    invoke-interface {v1}, Lcom/sec/android/app/camera/engine/interfaces/Engine;->isConnectMakerRequested()Z
++    sget-object v2, Lc9/j1;->CONNECT_MAKER:Lc9/j1;
++
++    invoke-virtual {v0, v2}, La9/b0;->f(Lc9/j1;)Z
 +
 +    move-result v0
 +
 +    if-nez v0, :cond_0
 +
-+    sget-object v0, Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;->IDLE:Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;
++    iget-object v0, v1, Ls8/b0;->F:Lc9/l0;
 +
-+    invoke-interface {v1, v0}, Lcom/sec/android/app/camera/engine/interfaces/Engine;->isCurrentCaptureState(Lcom/sec/android/app/camera/engine/interfaces/Engine$CaptureState;)Z
++    sget-object v2, Lc9/l0;->IDLE:Lc9/l0;
 +
-+    move-result v0
-+
-+    if-eqz v0, :cond_0
++    if-ne v0, v2, :cond_0
 +
 +    const/4 v0, 0x0
 +
 +    sput-boolean v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sPending:Z
 +
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->desiredMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)I
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->desiredMirror(Lcom/sec/android/app/camera/Camera;)I
 +
 +    move-result p0
 +
@@ -482,14 +356,15 @@ new file mode 100644
 +
 +    if-eq p0, v0, :cond_0
 +
-+    invoke-interface {v1}, Lcom/sec/android/app/camera/engine/interfaces/Engine;->reconnectMaker()V
++    # CommonEngine.reconnectMaker
++    invoke-virtual {v1}, Ls8/b0;->l0()V
 +
 +    :cond_0
 +    return-void
 +.end method
 +
-+.method public static retryPending(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
-+    .locals 2
++.method public static retryPending(Lcom/sec/android/app/camera/Camera;)V
++    .locals 1
 +
 +    sget-boolean v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sPending:Z
 +
@@ -499,38 +374,35 @@ new file mode 100644
 +
 +    sput-boolean v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sPending:Z
 +
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/ActivityContext;->getActivity()Landroidx/appcompat/app/AppCompatActivity;
-+
-+    move-result-object v0
-+
-+    instance-of v1, v0, Lcom/sec/android/app/camera/Camera;
-+
-+    if-eqz v1, :cond_0
-+
-+    new-instance v1, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;
-+
-+    check-cast v0, Lcom/sec/android/app/camera/Camera;
-+
-+    invoke-direct {v1, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;-><init>(Lcom/sec/android/app/camera/Camera;)V
-+
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraContext;->getMainHandler()Landroid/os/Handler;
-+
-+    move-result-object p0
-+
-+    # Camera clears its main handler in onDestroy while engine requests may still finish.
-+    if-eqz p0, :cond_0
-+
-+    invoke-virtual {p0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
++    invoke-static {p0, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->post(Lcom/sec/android/app/camera/Camera;Z)V
 +
 +    :cond_0
 +    return-void
 +.end method
 +
-+.method public static applyPreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;)V
++.method private static post(Lcom/sec/android/app/camera/Camera;Z)V
++    .locals 2
++
++    # Camera clears its main handler in onDestroy while engine requests may still finish.
++    iget-object v0, p0, Lcom/sec/android/app/camera/Camera;->T:Landroid/os/Handler;
++
++    if-eqz v0, :cond_0
++
++    new-instance v1, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;
++
++    invoke-direct {v1, p0, p1}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;-><init>(Lcom/sec/android/app/camera/Camera;Z)V
++
++    invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
++
++    :cond_0
++    return-void
++.end method
++
++.method public static applyPreviewMirror(Lcom/sec/android/app/camera/Camera;La9/j;)V
 +    .locals 2
 +
 +    # Only the preview's mirror mode: the sensor and saved pictures and videos stay as they are.
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->updatePreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->updatePreviewMirror(Lcom/sec/android/app/camera/Camera;)V
 +
 +    sget v0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sMirror:I
 +
@@ -542,21 +414,21 @@ new file mode 100644
 +
 +    if-ne v0, v1, :cond_1
 +
-+    sget-object v0, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;->H_FLIP:Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;
++    sget-object v0, Lz8/i;->H_FLIP:Lz8/i;
 +
 +    goto :goto_0
 +
 +    :cond_0
-+    sget-object v0, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;->V_FLIP:Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;
++    sget-object v0, Lz8/i;->V_FLIP:Lz8/i;
 +
 +    :goto_0
-+    invoke-interface {p1, v0}, Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo;->setMirrorMode(Lcom/sec/android/app/camera/engine/core/interfaces/InternalConnectionInfo$MirrorOption;)V
++    invoke-virtual {p1, v0}, La9/j;->c(Lz8/i;)V
 +
 +    :cond_1
 +    return-void
 +.end method
 +
-+.method public static flipTouchPoint(Lcom/sec/android/app/camera/interfaces/CameraContext;Landroid/graphics/Point;)Landroid/graphics/Point;
++.method public static flipTouchPoint(Lcom/sec/android/app/camera/Camera;Landroid/graphics/Point;)Landroid/graphics/Point;
 +    .locals 3
 +
 +    # Mirror the touch across the preview so focus and exposure land where the user tapped.
@@ -566,11 +438,9 @@ new file mode 100644
 +
 +    if-eqz v0, :cond_1
 +
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraContext;->getPreviewManager()Lcom/sec/android/app/camera/interfaces/PreviewManager;
++    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->g:Lte/g;
 +
-+    move-result-object p0
-+
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/PreviewManager;->getPreviewLayoutRect()Landroid/graphics/Rect;
++    invoke-virtual {p0}, Lte/g;->k()Landroid/graphics/Rect;
 +
 +    move-result-object p0
 +
@@ -602,9 +472,9 @@ new file mode 100644
 +    sub-int v1, v0, v1
 +
 +    :goto_0
-+    invoke-static {v1, v2}, Lcom/sec/android/app/camera/util/factory/PointFactory;->create(II)Landroid/graphics/Point;
++    new-instance p1, Landroid/graphics/Point;
 +
-+    move-result-object p1
++    invoke-direct {p1, v1, v2}, Landroid/graphics/Point;-><init>(II)V
 +
 +    :cond_1
 +    return-object p1
@@ -635,13 +505,27 @@ new file mode 100644
 +
 +    move-result p1
 +
-+    invoke-static {p0, v0, p1}, Lcom/sec/android/app/camera/util/SharedPreferencesHelper;->savePreferences(Landroid/content/Context;Ljava/lang/String;Z)V
++    invoke-static {p0}, Landroidx/preference/PreferenceManager;->getDefaultSharedPreferences(Landroid/content/Context;)Landroid/content/SharedPreferences;
++
++    move-result-object p0
++
++    invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
++
++    move-result-object p0
++
++    invoke-static {p1}, Ljava/lang/String;->valueOf(Z)Ljava/lang/String;
++
++    move-result-object p1
++
++    invoke-interface {p0, v0, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++
++    invoke-interface {p0}, Landroid/content/SharedPreferences$Editor;->apply()V
 +
 +    :cond_0
 +    return v1
 +.end method
 +
-+.method private static updatePreviewMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)V
++.method private static updatePreviewMirror(Lcom/sec/android/app/camera/Camera;)V
 +    .locals 2
 +
 +    # Clear first: a turn after the rotation is read below must still get its retry.
@@ -649,7 +533,7 @@ new file mode 100644
 +
 +    sput-boolean v1, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->sPending:Z
 +
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->desiredMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)I
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->desiredMirror(Lcom/sec/android/app/camera/Camera;)I
 +
 +    move-result v0
 +
@@ -661,41 +545,27 @@ new file mode 100644
 +
 +    # Face boxes keep the display matrix from the last layout pass, so lay them out again
 +    # for the new flip.
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraContext;->getPreviewManager()Lcom/sec/android/app/camera/interfaces/PreviewManager;
++    const/4 v0, 0x1
 +
-+    move-result-object p0
-+
-+    instance-of v1, p0, Lcom/sec/android/app/camera/preview/PreviewManagerImpl;
-+
-+    if-eqz v1, :cond_0
-+
-+    check-cast p0, Lcom/sec/android/app/camera/preview/PreviewManagerImpl;
-+
-+    invoke-static {p0}, Lcom/sec/android/app/camera/preview/PreviewManagerImpl;->g(Lcom/sec/android/app/camera/preview/PreviewManagerImpl;)V
++    invoke-static {p0, v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->post(Lcom/sec/android/app/camera/Camera;Z)V
 +
 +    :cond_0
 +    return-void
 +.end method
 +
-+.method private static desiredMirror(Lcom/sec/android/app/camera/interfaces/CameraContext;)I
++.method private static desiredMirror(Lcom/sec/android/app/camera/Camera;)I
 +    .locals 2
 +
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/ActivityContext;->getActivity()Landroidx/appcompat/app/AppCompatActivity;
-+
-+    move-result-object v0
-+
-+    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getMirror(Landroid/app/Activity;)I
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->getMirror(Landroid/app/Activity;)I
 +
 +    move-result v0
 +
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraContext;->getCameraSettings()Lcom/sec/android/app/camera/interfaces/CameraSettings;
-+
-+    move-result-object p0
++    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->k:Lbg/k;
 +
 +    # Camera.onDestroy drops its settings before the engine stops.
 +    if-eqz p0, :cond_0
 +
-+    invoke-interface {p0}, Lcom/sec/android/app/camera/interfaces/CameraSettings;->getCameraFacing()I
++    invoke-virtual {p0}, Lbg/k;->D()I
 +
 +    move-result v1
 +
@@ -711,11 +581,168 @@ new file mode 100644
 +
 +# virtual methods
 +.method public run()V
-+    .locals 0
++    .locals 1
++
++    iget-boolean v0, p0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->mLayoutOnly:Z
 +
 +    iget-object p0, p0, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->mCamera:Lcom/sec/android/app/camera/Camera;
 +
-+    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->refresh(Lcom/sec/android/app/camera/Camera;)V
++    if-eqz v0, :cond_0
++
++    iget-object p0, p0, Lcom/sec/android/app/camera/Camera;->g:Lte/g;
++
++    if-eqz p0, :cond_1
++
++    # PreviewManager.notifyPreviewLayoutChangedEvent
++    invoke-virtual {p0}, Lte/g;->u()V
 +
 +    return-void
++
++    :cond_0
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->refresh(Lcom/sec/android/app/camera/Camera;)V
++
++    :cond_1
++    return-void
 +.end method
+diff --git a/smali_classes4/s8/b0.smali b/smali_classes4/s8/b0.smali
+index 8e2a8c0..2c6d3d8 100644
+--- a/smali_classes4/s8/b0.smali
++++ b/smali_classes4/s8/b0.smali
+@@ -6133,6 +6133,17 @@
+ 
+     iput-object p1, p0, Ls8/b0;->F:Lc9/l0;
+ 
++    # Onigiri: retry a cover mirror flip that waited for a capture (see OnigiriCoverMirror).
++    sget-object v0, Lc9/l0;->IDLE:Lc9/l0;
++
++    if-ne p1, v0, :onigiri_not_idle
++
++    iget-object v0, p0, Ls8/b0;->x:Lcom/sec/android/app/camera/Camera;
++
++    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->retryPending(Lcom/sec/android/app/camera/Camera;)V
++
++    :onigiri_not_idle
++
+     iget-object p0, p0, Ls8/b0;->f:Lt8/n;
+ 
+     iget-object v0, p0, Lt8/n;->m:Ly9/t;
+@@ -6901,6 +6912,17 @@
+ 
+     iput-object p1, p0, Ls8/b0;->E:Lc9/u0;
+ 
++    # Onigiri: retry a cover mirror flip that waited for the preview (see OnigiriCoverMirror).
++    sget-object v0, Lc9/u0;->PREVIEWING:Lc9/u0;
++
++    if-ne p1, v0, :onigiri_not_previewing
++
++    iget-object v0, p0, Ls8/b0;->x:Lcom/sec/android/app/camera/Camera;
++
++    invoke-static {v0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->retryPending(Lcom/sec/android/app/camera/Camera;)V
++
++    :onigiri_not_previewing
++
+     return-void
+ .end method
+ 
+diff --git a/smali_classes4/s8/g.smali b/smali_classes4/s8/g.smali
+index 1b86bff..7b18486 100644
+--- a/smali_classes4/s8/g.smali
++++ b/smali_classes4/s8/g.smali
+@@ -105,7 +105,7 @@
+ 
+     move-result v3
+ 
+-    if-eqz v3, :cond_2
++    if-eqz v3, :onigiri_cover_touch
+ 
+     invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+ 
+@@ -139,6 +139,14 @@
+ 
+     invoke-direct {p1, v4, v3}, Landroid/graphics/Point;-><init>(II)V
+ 
++    goto :goto_0
++
++    # Onigiri: a touch on the mirrored cover preview takes its flip (see OnigiriCoverMirror).
++    :onigiri_cover_touch
++    invoke-static {p0, p1}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->flipTouchPoint(Lcom/sec/android/app/camera/Camera;Landroid/graphics/Point;)Landroid/graphics/Point;
++
++    move-result-object p1
++
+     :cond_2
+     :goto_0
+     iget-object v3, p0, Lcom/sec/android/app/camera/Camera;->g:Lte/g;
+diff --git a/smali_classes4/te/g.smali b/smali_classes4/te/g.smali
+index 4399203..55839ee 100644
+--- a/smali_classes4/te/g.smali
++++ b/smali_classes4/te/g.smali
+@@ -2309,8 +2309,17 @@
+ 
+     move-result v0
+ 
++    if-nez v0, :onigiri_vertical_mirror
++
++    # Onigiri: face boxes and the other overlays follow the mirrored cover preview, pairing its
++    # flips the way rear cam selfie and QuickShot do (see OnigiriCoverMirror).
++    invoke-static {}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isVerticalMirror()Z
++
++    move-result v0
++
+     if-eqz v0, :cond_7
+ 
++    :onigiri_vertical_mirror
+     invoke-interface {v3}, Ly9/l0;->D()I
+ 
+     move-result v0
+@@ -2324,8 +2333,15 @@
+ 
+     move-result v0
+ 
++    if-nez v0, :onigiri_horizontal_mirror
++
++    invoke-static {}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->isHorizontalMirror()Z
++
++    move-result v0
++
+     if-eqz v0, :cond_8
+ 
++    :onigiri_horizontal_mirror
+     invoke-interface {v3}, Ly9/l0;->D()I
+ 
+     move-result v0
+diff --git a/smali_classes4/yf/m1.smali b/smali_classes4/yf/m1.smali
+index df2782a..fe7d957 100644
+--- a/smali_classes4/yf/m1.smali
++++ b/smali_classes4/yf/m1.smali
+@@ -26,6 +26,17 @@
+ .method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+     .locals 8
+ 
++    # Onigiri: the cover mirror switch has no CameraSettings key; it keeps its own preference.
++    invoke-static {p1, p2}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_camera_setting
++
++    return v0
++
++    :onigiri_camera_setting
++
+     iget-object p0, p0, Lyf/m1;->a:Lyf/s1;
+ 
+     iget-object v0, p0, Lyf/s1;->i:Lcom/sec/android/app/camera/setting/CameraSettingActivity;
+diff --git a/smali_classes4/yf/s1.smali b/smali_classes4/yf/s1.smali
+index 4555b3f..a35fe63 100644
+--- a/smali_classes4/yf/s1.smali
++++ b/smali_classes4/yf/s1.smali
+@@ -3157,6 +3157,9 @@
+     :goto_1
+     invoke-virtual {p0, v0, p2}, Landroidx/preference/PreferenceFragmentCompat;->setPreferencesFromResource(ILjava/lang/String;)V
+ 
++    # Onigiri: show the saved cover mirror switch (see OnigiriCoverMirror).
++    invoke-static {p0}, Lcom/sec/android/app/camera/util/OnigiriCoverMirror;->bind(Landroidx/preference/PreferenceFragmentCompat;)V
++
+     invoke-virtual {p0}, Lyf/s1;->R()V
+ 
+     invoke-virtual {p0}, Lyf/s1;->O()V

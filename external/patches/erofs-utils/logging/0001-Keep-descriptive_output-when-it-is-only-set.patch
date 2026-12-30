@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Onigiri Build <build@onigiri.invalid>
+Date: Sat, 5 Dec 2026 04:00:00 +0700
+Subject: [PATCH] Keep descriptive_output when it is only set
+
+Off Android, the only read is compiled out, so newer clang fails
+-Werror,-Wunused-but-set-global on it.
+---
+ liblog/logprint.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/liblog/logprint.cpp b/liblog/logprint.cpp
+--- a/liblog/logprint.cpp
++++ b/liblog/logprint.cpp
+@@ -70,7 +70,7 @@ struct AndroidLogFormat_t {
+  * API issues prevent us from exposing "descriptive" in AndroidLogFormat_t
+  * during android_log_processBinaryLogBuffer(), so we break layering.
+  */
+-static bool descriptive_output = false;
++[[maybe_unused]] static bool descriptive_output = false;
+ 
+ /*
+  * 8-bit color tags. See ECMA-48 Set Graphics Rendition in

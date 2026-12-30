@@ -3,6 +3,8 @@ com/android/server/devicepolicy/DualDarProvisioningHelper
     isDualDARConfigured(Landroid/content/Context;Landroid/os/PersistableBundle;)Z
     isDualDARIntentProvisioned(Landroid/os/PersistableBundle;)Z
     isDualDARNativeCrypto(Landroid/content/Context;Landroid/os/PersistableBundle;)Z
+com/android/server/enterprise/EnterpriseDeviceManagerServiceImpl
+    startDualDARServices()V
 com/android/server/pm/UserManagerService$LocalService
     setDualDarInfo(II)Z
 com/android/server/knox/dar/EnterprisePartitionManager

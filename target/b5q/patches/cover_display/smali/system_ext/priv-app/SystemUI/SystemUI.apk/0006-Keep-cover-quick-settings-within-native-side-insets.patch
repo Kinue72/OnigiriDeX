@@ -1,9 +1,100 @@
-Subject: [PATCH] Keep primary cover Quick Settings within native side insets
+From: Onigiri
+Subject: [PATCH] Keep primary cover quick settings within native side insets
 
-diff --git a/smali_classes2/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali b/smali_classes2/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
---- a/smali_classes2/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
-+++ b/smali_classes2/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
-@@ -12,6 +12,14 @@
+At 90 and 270 degrees the camera cutout sits on a side of the cover. Give the shade container and
+the panel width Samsung's own side insets there (NotificationInsetsImpl), and restore the native
+margins when the shade moves to another screen.
+
+diff --git a/smali_classes3/com/android/systemui/qs/panelresource/SecQSPanelResourceNormalPicker.smali b/smali_classes3/com/android/systemui/qs/panelresource/SecQSPanelResourceNormalPicker.smali
+index 81e276e..b86cc79 100644
+--- a/smali_classes3/com/android/systemui/qs/panelresource/SecQSPanelResourceNormalPicker.smali
++++ b/smali_classes3/com/android/systemui/qs/panelresource/SecQSPanelResourceNormalPicker.smali
+@@ -821,7 +821,79 @@
+ .end method
+ 
+ .method public getPanelWidth(Landroid/content/Context;)I
+-    .locals 1
++    .locals 4
++
++    invoke-static {p1}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_native_width
++
++    const-class v0, Landroid/view/WindowManager;
++
++    invoke-virtual {p1, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Landroid/view/WindowManager;
++
++    invoke-interface {v0}, Landroid/view/WindowManager;->getCurrentWindowMetrics()Landroid/view/WindowMetrics;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/view/WindowMetrics;->getBounds()Landroid/graphics/Rect;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Landroid/graphics/Rect;->width()I
++
++    move-result v1
++
++    invoke-virtual {v0}, Landroid/view/WindowMetrics;->getWindowInsets()Landroid/view/WindowInsets;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/view/WindowInsets;->getDisplayCutout()Landroid/view/DisplayCutout;
++
++    move-result-object v2
++
++    new-instance v3, Lcom/android/systemui/statusbar/NotificationInsetsImpl;
++
++    invoke-direct {v3}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;-><init>()V
++
++    invoke-virtual {v3, v0, v2}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;->getinsets(Landroid/view/WindowInsets;Landroid/view/DisplayCutout;)Landroid/util/Pair;
++
++    move-result-object v0
++
++    iget-object v2, v0, Landroid/util/Pair;->first:Ljava/lang/Object;
++
++    check-cast v2, Ljava/lang/Number;
++
++    invoke-virtual {v2}, Ljava/lang/Number;->intValue()I
++
++    move-result v2
++
++    sub-int/2addr v1, v2
++
++    iget-object v0, v0, Landroid/util/Pair;->second:Ljava/lang/Object;
++
++    check-cast v0, Ljava/lang/Number;
++
++    invoke-virtual {v0}, Ljava/lang/Number;->intValue()I
++
++    move-result v0
++
++    sub-int/2addr v1, v0
++
++    const/4 v0, 0x0
++
++    invoke-static {v0, v1}, Ljava/lang/Math;->max(II)I
++
++    move-result v0
++
++    return v0
++
++    :onigiri_native_width
+ 
+     sget-object p0, Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon;->Companion:Lcom/android/systemui/qs/panelresource/SecQSPanelResourceCommon$Companion;
+ 
+diff --git a/smali_classes3/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali b/smali_classes3/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
+index fb7e068..d72b5fe 100644
+--- a/smali_classes3/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
++++ b/smali_classes3/com/android/systemui/shade/NotificationsQuickSettingsContainer.smali
+@@ -11,6 +11,14 @@
  
  
  # instance fields
@@ -17,23 +108,19 @@ diff --git a/smali_classes2/com/android/systemui/shade/NotificationsQuickSetting
 +
  .field public final mBoundingBoxRect:Landroid/graphics/Rect;
  
- .field public mConfigurationChangedListener:Ljava/util/function/Consumer;
-@@ -251,11 +259,137 @@
+ .field public mConfigurationChangedListener:Lcom/android/systemui/shade/NotificationsQSContainerController$onViewAttached$2;
+@@ -98,11 +106,137 @@
  .end method
  
  .method public final onApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;
 -    .locals 0
--
--    iget-object p0, p0, Lcom/android/systemui/shade/NotificationsQuickSettingsContainer;->mInsetsChangedListener:Ljava/util/function/Consumer;
--
--    invoke-interface {p0, p1}, Ljava/util/function/Consumer;->accept(Ljava/lang/Object;)V
 +    .locals 7
 +
 +    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
 +
-+    invoke-static {v0}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
@@ -86,9 +173,11 @@ diff --git a/smali_classes2/com/android/systemui/shade/NotificationsQuickSetting
 +    new-instance v2, Lcom/android/systemui/statusbar/NotificationInsetsImpl;
 +
 +    invoke-direct {v2}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;-><init>()V
-+
+ 
+-    iget-object p0, p0, Lcom/android/systemui/shade/NotificationsQuickSettingsContainer;->mInsetsChangedListener:Ljava/util/function/Consumer;
 +    invoke-virtual {v2, p1, v1}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;->getinsets(Landroid/view/WindowInsets;Landroid/view/DisplayCutout;)Landroid/util/Pair;
-+
+ 
+-    invoke-interface {p0, p1}, Ljava/util/function/Consumer;->accept(Ljava/lang/Object;)V
 +    move-result-object v1
 +
 +    iget-object v2, v1, Landroid/util/Pair;->first:Ljava/lang/Object;
@@ -161,87 +250,3 @@ diff --git a/smali_classes2/com/android/systemui/shade/NotificationsQuickSetting
  
      return-object p1
  .end method
-diff --git a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceFoldPicker.smali b/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceFoldPicker.smali
---- a/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceFoldPicker.smali
-+++ b/smali_classes2/com/android/systemui/qs/panelresource/SecQSPanelResourceFoldPicker.smali
-@@ -323,7 +323,79 @@
- .end method
- 
- .method public final getPanelWidth(Landroid/content/Context;)I
--    .locals 3
-+    .locals 4
-+
-+    invoke-static {p1}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
-+
-+    move-result v0
-+
-+    if-eqz v0, :onigiri_native_width
-+
-+    const-class v0, Landroid/view/WindowManager;
-+
-+    invoke-virtual {p1, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
-+
-+    move-result-object v0
-+
-+    check-cast v0, Landroid/view/WindowManager;
-+
-+    invoke-interface {v0}, Landroid/view/WindowManager;->getCurrentWindowMetrics()Landroid/view/WindowMetrics;
-+
-+    move-result-object v0
-+
-+    invoke-virtual {v0}, Landroid/view/WindowMetrics;->getBounds()Landroid/graphics/Rect;
-+
-+    move-result-object v1
-+
-+    invoke-virtual {v1}, Landroid/graphics/Rect;->width()I
-+
-+    move-result v1
-+
-+    invoke-virtual {v0}, Landroid/view/WindowMetrics;->getWindowInsets()Landroid/view/WindowInsets;
-+
-+    move-result-object v0
-+
-+    invoke-virtual {v0}, Landroid/view/WindowInsets;->getDisplayCutout()Landroid/view/DisplayCutout;
-+
-+    move-result-object v2
-+
-+    new-instance v3, Lcom/android/systemui/statusbar/NotificationInsetsImpl;
-+
-+    invoke-direct {v3}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;-><init>()V
-+
-+    invoke-virtual {v3, v0, v2}, Lcom/android/systemui/statusbar/NotificationInsetsImpl;->getinsets(Landroid/view/WindowInsets;Landroid/view/DisplayCutout;)Landroid/util/Pair;
-+
-+    move-result-object v0
-+
-+    iget-object v2, v0, Landroid/util/Pair;->first:Ljava/lang/Object;
-+
-+    check-cast v2, Ljava/lang/Number;
-+
-+    invoke-virtual {v2}, Ljava/lang/Number;->intValue()I
-+
-+    move-result v2
-+
-+    sub-int/2addr v1, v2
-+
-+    iget-object v0, v0, Landroid/util/Pair;->second:Ljava/lang/Object;
-+
-+    check-cast v0, Ljava/lang/Number;
-+
-+    invoke-virtual {v0}, Ljava/lang/Number;->intValue()I
-+
-+    move-result v0
-+
-+    sub-int/2addr v1, v0
-+
-+    const/4 v0, 0x0
-+
-+    invoke-static {v0, v1}, Ljava/lang/Math;->max(II)I
-+
-+    move-result v0
-+
-+    return v0
-+
-+    :onigiri_native_width
- 
-     new-instance v0, Lkotlin/Pair;
- 

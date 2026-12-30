@@ -1,8 +1,7 @@
 From: Onigiri
 Subject: [PATCH 2/4] build(kernel): package Flip5 boot and DLKM images
-
 diff --git a/prebuilts/anykernel.sh b/prebuilts/anykernel.sh
-index 50f1a900fa7b6454a96abd736b4dd498a7a45ab7..83467d009ae2ffc22383cca30920f0595be423e9 100755
+index 96a2690d8b86b7f04dcf781c2b080c8a40456bc6..9686bbab15215fd2888f89e1aae0bee727bac01f 100755
 --- a/prebuilts/anykernel.sh
 +++ b/prebuilts/anykernel.sh
 @@ -1,19 +1,13 @@
@@ -27,7 +26,7 @@ index 50f1a900fa7b6454a96abd736b4dd498a7a45ab7..83467d009ae2ffc22383cca30920f059
  supported.versions=
  supported.patchlevels=
  supported.vendorpatchlevels=
-@@ -43,27 +37,6 @@ prepare_dlkm_partition() {
+@@ -43,39 +37,6 @@ prepare_dlkm_partition() {
    fi;
  }
  
@@ -37,6 +36,11 @@ index 50f1a900fa7b6454a96abd736b4dd498a7a45ab7..83467d009ae2ffc22383cca30920f059
 -  [ -f "$fstab" ] || abort "vendor_boot fstab.qcom was not found. Aborting...";
 -  awk '
 -    BEGIN { OFS = "\t" }
+-    FNR == NR {
+-      if (($1 == "vendor_dlkm" || $1 == "system_dlkm") && $3 == "erofs")
+-        has_erofs[$1] = 1
+-      next
+-    }
 -    $1 == "vendor_dlkm" || $1 == "system_dlkm" {
 -      count = split($5, flags, ",")
 -      value = ""
@@ -46,9 +50,16 @@ index 50f1a900fa7b6454a96abd736b4dd498a7a45ab7..83467d009ae2ffc22383cca30920f059
 -        value = value (value == "" ? "" : ",") flags[i]
 -      }
 -      $5 = value
+-      print
+-      if (!has_erofs[$1]) {
+-        $3 = "erofs"
+-        print
+-        has_erofs[$1] = 1
+-      }
+-      next
 -    }
 -    { print }
--  ' "$fstab" >"$output" || abort "Failed to patch DLKM AVB flags. Aborting...";
+-  ' "$fstab" "$fstab" >"$output" || abort "Failed to patch DLKM fstab. Aborting...";
 -  cat "$output" >"$fstab" || abort "Failed to write patched fstab.";
 -  rm -f "$output" || abort "Failed to remove temporary fstab.";
 -}

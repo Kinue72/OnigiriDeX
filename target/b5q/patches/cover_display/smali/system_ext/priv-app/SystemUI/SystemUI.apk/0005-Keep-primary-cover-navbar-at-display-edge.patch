@@ -1,85 +1,38 @@
+From: Onigiri
 Subject: [PATCH] Keep the primary cover navbar at its native display edge
 
-diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBar.smali b/smali_classes2/com/android/systemui/navigationbar/NavigationBar.smali
---- a/smali_classes2/com/android/systemui/navigationbar/NavigationBar.smali
-+++ b/smali_classes2/com/android/systemui/navigationbar/NavigationBar.smali
-@@ -3927,6 +3927,12 @@
+NavigationBar asks the window manager to lay it out inside the cutout, which lifted the bar above
+the cover's cameras, and its view padded itself by the cutout again. Skip both on the cover, which
+DeviceState.isSubDisplay() reports by its display type (5, only ever display 0 on this phone).
+
+diff --git a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBar.smali b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBar.smali
+index 44356c7..b33f33c 100644
+--- a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBar.smali
++++ b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBar.smali
+@@ -3483,6 +3483,12 @@
  
-     :cond_17
-     :goto_10
-+    invoke-static {v2}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
+     :cond_1a
+     :goto_11
++    invoke-static {v2}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
-+    if-nez v0, :goto_f
++    if-nez v0, :goto_10
 +
-     iget v0, v7, Landroid/view/WindowManager$LayoutParams;->privateFlags:I
+     iget v0, v5, Landroid/view/WindowManager$LayoutParams;->privateFlags:I
  
      or-int/lit16 v0, v0, 0x1000
-diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali b/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
---- a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
-+++ b/smali_classes2/com/android/systemui/navigationbar/NavigationBarView.smali
-@@ -884,9 +884,88 @@
-     return-void
- .end method
- 
-+.method public static isPrimaryCoverDisplay(Landroid/content/Context;)Z
-+    .locals 2
-+
-+    invoke-virtual {p0}, Landroid/content/Context;->getDisplayId()I
-+
-+    move-result v0
-+
-+    if-nez v0, :onigiri_native_display
-+
-+    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
-+
-+    move-result-object v0
-+
-+    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
-+
-+    move-result-object v0
-+
-+    iget v1, v0, Landroid/content/res/Configuration;->semDisplayDeviceType:I
-+
-+    const/4 p0, 0x5
-+
-+    if-ne v1, p0, :onigiri_native_display
-+
-+    invoke-virtual {v0}, Landroid/content/res/Configuration;->isDexMode()Z
-+
-+    move-result p0
-+
-+    if-nez p0, :onigiri_native_display
-+
-+    invoke-virtual {v0}, Landroid/content/res/Configuration;->isNewDexMode()Z
-+
-+    move-result p0
-+
-+    if-nez p0, :onigiri_native_display
-+
-+    invoke-virtual {v0}, Landroid/content/res/Configuration;->isDesktopModeEnabled()Z
-+
-+    move-result p0
-+
-+    if-nez p0, :onigiri_native_display
-+
-+    const/4 p0, 0x1
-+
-+    return p0
-+
-+    :onigiri_native_display
-+    const/4 p0, 0x0
-+
-+    return p0
-+.end method
-+
+diff --git a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
+index 3520ecd..28970d6 100644
+--- a/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
++++ b/smali_classes2/com/android/systemui/navigationbar/views/NavigationBarView.smali
+@@ -1503,6 +1503,35 @@
  .method public onApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;
      .locals 5
  
 +    iget-object v0, p0, Landroid/widget/FrameLayout;->mContext:Landroid/content/Context;
 +
-+    invoke-static {v0}, Lcom/android/systemui/navigationbar/NavigationBarView;->isPrimaryCoverDisplay(Landroid/content/Context;)Z
++    invoke-static {v0}, Lcom/android/systemui/util/DeviceState;->isSubDisplay(Landroid/content/Context;)Z
 +
 +    move-result v0
 +
@@ -105,6 +58,7 @@ diff --git a/smali_classes2/com/android/systemui/navigationbar/NavigationBarView
 +    move-result-object p1
 +
 +    :onigiri_native_insets
++
      invoke-virtual {p1}, Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I
  
      move-result v0

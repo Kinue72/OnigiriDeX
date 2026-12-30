@@ -1,0 +1,47 @@
+From: Onigiri
+Subject: [PATCH] Keep the Recents app row from being cut off
+
+Recents sizes its row of suggested apps by the screen's height and the icons in it by the width,
+which only fits the Fold's nearly square inner screen: on a mirrored 16:10 monitor and on the
+inner screen in landscape the icons were taller than the row.
+
+diff --git a/smali_classes4/com/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo.smali b/smali_classes4/com/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo.smali
+index 88dafb1..228d843 100644
+--- a/smali_classes4/com/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo.smali
++++ b/smali_classes4/com/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo.smali
+@@ -326,6 +326,24 @@
+ 
+     sget v0, Lcom/honeyspace/ui/common/R$fraction;->suggested_apps_icon_size_fold_main:I
+ 
++    # Onigiri: the row's height follows the screen's height and the icons its width: 3/4 of the
++    # row at most, as on the Fold's inner screen, or a wide monitor or inner screen cuts them off.
++    invoke-virtual {p0}, Lcom/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo;->getContainerLayout()Lcom/honeyspace/ui/common/suggestedapps/presentation/ContainerLayout;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Lcom/honeyspace/ui/common/suggestedapps/presentation/ContainerLayout;->getSize()Landroid/util/Size;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Landroid/util/Size;->getHeight()I
++
++    move-result v1
++
++    mul-int/lit8 v1, v1, 0x3
++
++    div-int/lit8 v1, v1, 0x4
++
+     invoke-virtual {p0}, Lcom/honeyspace/ui/common/suggestedapps/presentation/FoldMainLayoutInfo;->getBaseSize()Landroid/util/Size;
+ 
+     move-result-object p0
+@@ -338,6 +356,10 @@
+ 
+     move-result p0
+ 
++    invoke-static {p0, v1}, Ljava/lang/Math;->min(II)I
++
++    move-result p0
++
+     invoke-virtual {p1, p0}, Lcom/honeyspace/sdk/source/entity/ItemStyle;->setItemSize(I)V
+ 
+     return-object p1

@@ -1,41 +1,41 @@
 From: Onigiri
 Subject: [PATCH] Ignore Bluetooth autoplay on connect
 
-diff --git a/smali/com/android/server/media/MediaSessionService$SessionManagerImpl.smali b/smali/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
-index 18fbadc..e6e14cf 100644
---- a/smali/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
-+++ b/smali/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
-@@ -1488,6 +1488,16 @@
+diff --git a/smali_classes2/com/android/server/media/MediaSessionService$SessionManagerImpl.smali b/smali_classes2/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
+index b2fadea..16ba012 100644
+--- a/smali_classes2/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
++++ b/smali_classes2/com/android/server/media/MediaSessionService$SessionManagerImpl.smali
+@@ -1522,6 +1522,16 @@
  
-     move-result v15
+     move-result v10
  
 +    # Onigiri: ignore the play and pause keys a Bluetooth device sends by itself after it connects.
-+    invoke-static {v15, v11}, Lcom/android/server/media/OnigiriBtAutoplayGuard;->blocks(ILandroid/view/KeyEvent;)Z
++    invoke-static {v10, v5}, Lcom/android/server/media/OnigiriBtAutoplayGuard;->blocks(ILandroid/view/KeyEvent;)Z
 +
-+    move-result v4
++    move-result v11
 +
-+    if-eqz v4, :onigiri_dispatch
++    if-eqz v11, :onigiri_dispatch
 +
 +    return-void
 +
 +    :onigiri_dispatch
      invoke-static {}, Landroid/os/Binder;->clearCallingIdentity()J
  
-     move-result-wide v16
-diff --git a/smali/com/android/server/media/MediaSessionService.smali b/smali/com/android/server/media/MediaSessionService.smali
-index 13fe1c5..5c9676f 100644
---- a/smali/com/android/server/media/MediaSessionService.smali
-+++ b/smali/com/android/server/media/MediaSessionService.smali
-@@ -2271,6 +2271,8 @@
+     move-result-wide v11
+diff --git a/smali_classes2/com/android/server/media/MediaSessionService.smali b/smali_classes2/com/android/server/media/MediaSessionService.smali
+index 767a783..03fc442 100644
+--- a/smali_classes2/com/android/server/media/MediaSessionService.smali
++++ b/smali_classes2/com/android/server/media/MediaSessionService.smali
+@@ -2482,6 +2482,8 @@
  .method public final onSessionPlaybackStateChanged(Lcom/android/server/media/MediaSessionRecordImpl;ZLandroid/media/session/PlaybackState;)V
-     .locals 5
+     .locals 4
  
 +    invoke-static {p3}, Lcom/android/server/media/OnigiriBtAutoplayGuard;->onPlaybackState(Landroid/media/session/PlaybackState;)V
 +
      const-string/jumbo v0, "onSessionPlaybackStateChanged: record="
  
      iget-object v1, p0, Lcom/android/server/media/MediaSessionService;->mLock:Ljava/lang/Object;
-@@ -2578,6 +2580,8 @@
+@@ -3029,6 +3031,8 @@
  
      invoke-virtual {v1, v2, v0}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
  
@@ -44,17 +44,12 @@ index 13fe1c5..5c9676f 100644
      const-class v0, Landroid/app/ActivityManagerInternal;
  
      invoke-static {v0}, Lcom/android/server/LocalServices;->getService(Ljava/lang/Class;)Ljava/lang/Object;
-diff --git a/smali/com/android/server/media/OnigiriBtAutoplayGuard.smali b/smali/com/android/server/media/OnigiriBtAutoplayGuard.smali
+diff --git a/smali_classes2/com/android/server/media/OnigiriBtAutoplayGuard.smali b/smali_classes2/com/android/server/media/OnigiriBtAutoplayGuard.smali
 new file mode 100644
-index 0000000..7ea3885
+index 0000000..bd2b5f4
 --- /dev/null
-+++ b/smali/com/android/server/media/OnigiriBtAutoplayGuard.smali
-@@ -0,0 +1,139 @@
-+# Onigiri: headphones, speakers and car kits often send AVRCP PLAY by themselves after they
-+# connect, which starts the last media app. Samsung's stack even replays one sent before A2DP is
-+# up, and a car receiver (DSP audio5.0) kept sending PLAY and PAUSE every 3 s until music played.
-+# After an A2DP connection with nothing playing, ignore Bluetooth PLAY and PAUSE until a media
-+# session starts playing; from then on the device's keys work as usual.
++++ b/smali_classes2/com/android/server/media/OnigiriBtAutoplayGuard.smali
+@@ -0,0 +1,134 @@
 +.class public final Lcom/android/server/media/OnigiriBtAutoplayGuard;
 +.super Landroid/content/BroadcastReceiver;
 +

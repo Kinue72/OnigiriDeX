@@ -11,6 +11,7 @@ START_TIME="$(date +%s)"
 
 SOURCE_FIRMWARE_PATH="${SOURCE_FIRMWARE/\//_}"
 TARGET_FIRMWARE_PATH="${TARGET_FIRMWARE/\//_}"
+TARGET_SYSTEM_FIRMWARE_PATH="${TARGET_SYSTEM_FIRMWARE/\//_}"
 
 GET_WORK_DIR_HASH()
 {
@@ -94,7 +95,8 @@ if $BUILD_ROM; then
     rm -rf "$APKTOOL_DIR" "$APKTOOL_DIR-tmp"
     [ -f "$WORK_DIR/.completed" ] && rm -f "$WORK_DIR/.completed"
 
-    if [ ! -f "$FW_DIR/$SOURCE_FIRMWARE_PATH/.extracted" ] || [ ! -f "$FW_DIR/$TARGET_FIRMWARE_PATH/.extracted" ]; then
+    if [ ! -f "$FW_DIR/$SOURCE_FIRMWARE_PATH/.extracted" ] || [ ! -f "$FW_DIR/$TARGET_FIRMWARE_PATH/.extracted" ] || \
+            [ ! -f "$FW_DIR/$TARGET_SYSTEM_FIRMWARE_PATH/.extracted" ]; then
         LOG_STEP_IN true "Extracting required firmwares"
         "$SRC_DIR/scripts/extract_fw.sh" || exit 1
         LOG_STEP_OUT
@@ -121,6 +123,10 @@ if $BUILD_ROM; then
     # cache misses together. DECODE_APK redoes any whose file a module has replaced by the time it
     # gets there.
     LOG_STEP_IN true "Decoding APKs/JARs"
+    # One apktool per core, as long as they fit in the memory that is free now: each JVM may take
+    # 1 GB of heap (its -Xmx) and about a quarter more around it.
+    APKTOOL_JOBS="$(awk -v cores="$(nproc)" '/^MemAvailable:/ { jobs = int($2 / 1310720) }
+        END { print jobs < 1 ? 1 : jobs < cores ? jobs : cores }' /proc/meminfo)"
     "$SRC_DIR/scripts/apktool.sh" install-framework || exit 1
     FW_TAG="$(GET_PROP "system" "ro.build.version.incremental")"
     mkdir -p "$APKTOOL_DIR"
@@ -152,8 +158,9 @@ if $BUILD_ROM; then
             f="${REST#* }"
             DECODED="$APKTOOL_DIR/$PARTITION/${f//system\//}"
             mkdir -p "$(dirname "$DECODED")"
-            if [ -f "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY" ]; then
-                { echo "$OUT_DIR/cache/apktool/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
+            # Touched now, not when it is copied: another worktree's build may prune meanwhile.
+            if touch -c "$APK_CACHE_DIR/recipe-$RECIPE_KEY" && [ -s "$APK_CACHE_DIR/recipe-$RECIPE_KEY" ]; then
+                { echo "$APK_CACHE_DIR/recipe-$RECIPE_KEY"; sha256sum "$WORK_DIR/$PARTITION/$f" | cut -d " " -f 1; } > "$DECODED.cached"
                 CACHED_HITS=$((CACHED_HITS + 1))
             else
                 printf '%s\n' "$RECIPE_KEY" > "$DECODED.recipe"
@@ -164,20 +171,20 @@ if $BUILD_ROM; then
     fi
     LOG "- Recipe cache: $CACHED_HITS unchanged (skipped decode/patch/build), ${#DECODE[@]} to decode"
     if [ "${#DECODE[@]}" -gt 0 ]; then
-        if [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$OUT_DIR/cache/apktool/.decoded-fetched" ]; then
-            mkdir -p "$OUT_DIR/cache/apktool"
-            touch "$OUT_DIR/cache/apktool/.decoded-fetched"
+        if [ -n "${ONIGIRI_DECODED_ARCHIVE:-}" ] && [ ! -f "$APK_CACHE_DIR/.decoded-fetched" ]; then
+            mkdir -p "$APK_CACHE_DIR"
+            touch "$APK_CACHE_DIR/.decoded-fetched"
             LOG "- Fetching decoded apktool cache ($ONIGIRI_DECODED_ARCHIVE)"
-            DECODED_STAGE="$(mktemp -d "$OUT_DIR/cache/apktool/.decoded-stage.XXXXXX")"
+            DECODED_STAGE="$(mktemp -d "$APK_CACHE_DIR/.decoded-stage.XXXXXX")"
             if "$SRC_DIR/.github/fetch-release-archive.sh" build-cache "$ONIGIRI_DECODED_ARCHIVE" "$DECODED_STAGE"; then
-                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$OUT_DIR/cache/apktool" {} +
+                find "$DECODED_STAGE" -maxdepth 1 -type f -name 'decoded-*.tar.zst' -exec mv -f -t "$APK_CACHE_DIR" {} +
             else
-                touch "$OUT_DIR/cache/apktool/.decoded-fetch-failed"
+                touch "$APK_CACHE_DIR/.decoded-fetch-failed"
                 LOGW "Could not fetch decoded apktool cache: decoding from scratch."
             fi
             rm -rf "$DECODED_STAGE"
         fi
-        printf '%s\n' "${DECODE[@]}" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
+        printf '%s\n' "${DECODE[@]}" | xargs -P "$APKTOOL_JOBS" -L 1 "$SRC_DIR/scripts/apktool.sh" d || exit 1
     fi
     LOG_STEP_OUT
 
@@ -206,7 +213,11 @@ if $BUILD_ROM; then
         [[ "$PARTITION" != "system" ]] || FILE="system/$FILE"
         { read -r CACHED_FILE; read -r EXPECTED_SUM; } < "$MARKER"
         rm -f "$MARKER"
-        [ -f "$CACHED_FILE" ] || continue
+        # Its patches were skipped, so without the cached file the stock one would ship.
+        if [ ! -s "$CACHED_FILE" ]; then
+            LOGE "The cached /$PARTITION/$FILE is gone: run make_rom again."
+            exit 1
+        fi
         INPUT_FILE="$WORK_DIR/$PARTITION/$FILE"
         if [ ! -f "$INPUT_FILE" ] || [ "$(sha256sum "$INPUT_FILE" | cut -d " " -f 1)" != "$EXPECTED_SUM" ]; then
             LOGE "Stock file changed while cached marker was active: /$PARTITION/$FILE"
@@ -214,7 +225,6 @@ if $BUILD_ROM; then
         fi
         FILE_NAME="$(basename "$INPUT_FILE")"
         LOG "- Using cached /$PARTITION/$FILE (unchanged recipe)"
-        touch "$CACHED_FILE"
         cp --reflink=auto "$CACHED_FILE" "$INPUT_FILE" || exit 1
         if [ -d "${INPUT_FILE%/*}/oat" ]; then
             DELETE_FROM_WORK_DIR "$PARTITION" "${FILE%/*}/oat" || exit 1
@@ -230,12 +240,12 @@ if $BUILD_ROM; then
     TO_BUILD="$(find "$APKTOOL_DIR" -type d \( -name "*.apk" -o -name "*.jar" \) -printf '%P\n' 2> /dev/null |
         sed 's|^system/|system system/|; t; s|/| |')"
     if [ -n "$TO_BUILD" ]; then
-        printf '%s\n' "$TO_BUILD" | xargs -P "$(nproc)" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
+        printf '%s\n' "$TO_BUILD" | xargs -P "$APKTOOL_JOBS" -L 1 "$SRC_DIR/scripts/apktool.sh" b || exit 1
     fi
     rm -rf "$APKTOOL_DIR-tmp"
     # What apktool.sh keeps of decoded and built files is touched when used: drop what no build
     # has needed for two weeks.
-    find "$OUT_DIR/cache/apktool" -type f -mtime +14 -delete
+    find "$APK_CACHE_DIR" -type f -mtime +14 -delete
     LOG_STEP_OUT
 
     echo -n "$(GET_WORK_DIR_HASH)" > "$WORK_DIR/.completed"

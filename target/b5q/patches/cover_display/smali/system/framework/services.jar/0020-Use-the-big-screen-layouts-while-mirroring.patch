@@ -1,0 +1,40 @@
+From: Onigiri
+Subject: [PATCH] Use the big screen layouts while mirroring
+
+onigiri-mirror gives a mirrored cover the monitor's shape, but the configuration still said
+"cover" (semDisplayDeviceType 5), so Home, Recents and SystemUI stretched the layouts of a 3.4"
+square over the monitor: an empty Home, double-size app icons, a cut off quick panel. While
+sys.onigiri.mirror_fit is set, the default display counts as the big screen. onigiri-mirror sets
+it before it resizes the display, and clears it before it puts the size back, so the layouts
+change together with the shape.
+
+diff --git a/smali_classes2/com/android/server/wm/FoldDisplayController.smali b/smali_classes2/com/android/server/wm/FoldDisplayController.smali
+index 8777eac..02bc7ee 100644
+--- a/smali_classes2/com/android/server/wm/FoldDisplayController.smali
++++ b/smali_classes2/com/android/server/wm/FoldDisplayController.smali
+@@ -168,6 +168,25 @@
+ .method public final isInPrimaryDevice(Landroid/view/DisplayInfo;)Z
+     .locals 2
+ 
++    # Onigiri: a mirrored cover has a monitor's shape (onigiri-mirror), so give Home and SystemUI
++    # the layouts of the big screen instead of the cover's.
++    iget v0, p1, Landroid/view/DisplayInfo;->displayId:I
++
++    if-nez v0, :onigiri_physical
++
++    const-string v0, "sys.onigiri.mirror_fit"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :onigiri_physical
++
++    return v0
++
++    :onigiri_physical
+     iget-object p1, p1, Landroid/view/DisplayInfo;->address:Landroid/view/DisplayAddress;
+ 
+     if-eqz p1, :cond_0

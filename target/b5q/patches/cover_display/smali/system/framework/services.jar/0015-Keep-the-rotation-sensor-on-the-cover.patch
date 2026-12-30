@@ -12,9 +12,10 @@ upside down the same way. Always pick the cover, and send it again each time
 the rotation sensor turns on.
 
 diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
+index a81039b..4ad625e 100644
 --- a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
 +++ b/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15.smali
-@@ -32,12 +32,16 @@
+@@ -18,12 +18,16 @@
  
      iget-object v0, p0, Lcom/android/server/policy/PhoneWindowManagerExt$$ExternalSyntheticLambda15;->f$0:Lcom/android/server/policy/PhoneWindowManagerExt;
  
@@ -34,17 +35,18 @@ diff --git a/smali_classes2/com/android/server/policy/PhoneWindowManagerExt$$Ext
  
      :cond_0
 diff --git a/smali_classes2/com/android/server/wm/WindowOrientationListener.smali b/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
+index af07448..c7c7c67 100644
 --- a/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
 +++ b/smali_classes2/com/android/server/wm/WindowOrientationListener.smali
-@@ -306,6 +306,12 @@
+@@ -176,6 +176,12 @@
  
-     invoke-virtual {v1, v3, v4, v5, v6}, Landroid/hardware/SensorManager;->registerListener(Landroid/hardware/SensorEventListener;Landroid/hardware/Sensor;ILandroid/os/Handler;)Z
+     invoke-virtual {v0, v3, v4, v5, v6}, Landroid/hardware/SensorManager;->registerListener(Landroid/hardware/SensorEventListener;Landroid/hardware/Sensor;ILandroid/os/Handler;)Z
  
 +    # Onigiri: keep the hub on the cover (see PhoneWindowManagerExt$$ExternalSyntheticLambda15).
 +    # It drops a switch sent while this sensor is off, so send it again each time it turns on.
 +    const/4 v3, 0x1
 +
-+    invoke-virtual {v1, v3}, Landroid/hardware/SensorManager;->setActiveScreenParameter(I)V
++    invoke-virtual {v0, v3}, Landroid/hardware/SensorManager;->setActiveScreenParameter(I)V
 +
      :goto_0
      iput-boolean v2, p0, Lcom/android/server/wm/WindowOrientationListener;->mEnabled:Z

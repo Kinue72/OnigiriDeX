@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ota_manifest import HISTORY, manifest, notes, updates  # noqa: E402
+from ota_manifest import HISTORY, manifest, notes, steps, updates  # noqa: E402
 
 NOTES = """## What's Changed
 * feat(dex): record the DeX desktop. by @a in https://github.com/o/r/pull/1
@@ -37,6 +37,29 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([release["tag"] for release in result["releases"]], ["new", "old"])
         self.assertEqual(result["releases"][0]["new"], ["Record the DeX desktop"])
         self.assertEqual(result["releases"][0]["fixed"], ["Keep the cover awake"])
+
+    def test_complete_build_stays_on_offer_and_steps_lead_to_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "notes.md").write_text(NOTES)
+            for name in ("Full.zip.0", "Full.zip.1", "Onigiri_OTA_aaaaaaa.zip", "Onigiri_OTA_ccccccc.zip"):
+                (root / name).write_bytes(name.encode())
+            updates(root / "SM-F731B.updates.json", "SM-F731B",
+                    [f"full:{root}/Full.zip.0", f"full:{root}/Full.zip.1", f"step:aaaaaaa:{root}/Onigiri_OTA_aaaaaaa.zip"])
+            (root / "small.json").write_text(json.dumps({"tag": "small", "releases": [], "updates": {"SM-F731B": {"aaaaaaa": {}}}}))
+            manifest(root / "big.json", "big", "ccccccc", root / "notes.md", root / "small.json", [root / "SM-F731B.updates.json"])
+            self.assertEqual(steps(root / "big.json", "SM-F731B"), ["aaaaaaa"])
+            self.assertEqual(steps(root / "big.json", "SM-F731N"), [])
+            updates(root / "SM-F731B.updates.json", "SM-F731B", [f"ccccccc:{root}/Onigiri_OTA_ccccccc.zip", f"step:aaaaaaa:{root}/Onigiri_OTA_aaaaaaa.zip"])
+            manifest(root / "next.json", "next", "ddddddd", root / "notes.md", root / "big.json",
+                     [root / "SM-F731B.updates.json"])
+            result = json.loads((root / "next.json").read_text())
+        packages = result["updates"]["SM-F731B"]
+        self.assertNotIn("step", packages["ccccccc"])
+        self.assertEqual(packages["aaaaaaa"]["tag"], "small")
+        full = result["full"]["SM-F731B"]
+        self.assertEqual((full["tag"], full["version"]), ("big", "ccccccc"))
+        self.assertEqual([file["file"] for file in full["files"]], ["Full.zip.0", "Full.zip.1"])
 
     def test_history_is_capped_and_duplicate_tag_replaced(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -1,6 +1,6 @@
 # Software update in Settings > Onigiri Software sets sys.onigiri.update to install; the script
 # clears it when done. It runs in KernelSU's ksu domain like onigiri-standby: it needs the network,
-# /cache, misc and a reboot to recovery.
+# /data/ota_package, uncrypt, misc and a reboot to recovery.
 service onigiri-update /system/bin/sh /system/bin/onigiri-update.sh
     user root
     group root
@@ -11,13 +11,20 @@ service onigiri-update /system/bin/sh /system/bin/onigiri-update.sh
 on property:sys.onigiri.update=install
     start onigiri-update
 
+# Killed, or it would have cleared this itself.
+on property:init.svc.onigiri-update=stopped && property:sys.onigiri.update=running
+    exec u:r:ksu:s0 root root -- /system/bin/sh /system/bin/onigiri-update.sh clean
+    setprop sys.onigiri.update.state failed
+    setprop sys.onigiri.update ""
+
 # Cancel in Software update; stopping the service also kills its curl.
 on property:sys.onigiri.update=cancel
     stop onigiri-update
-    rm /cache/update.zip
+    exec u:r:ksu:s0 root root -- /system/bin/rm -rf /data/ota_package/onigiri
+    setprop sys.onigiri.update.saved ""
     setprop sys.onigiri.update.state ""
     setprop sys.onigiri.update ""
 
 # Recovery leaves the installed package behind.
 on property:sys.boot_completed=1
-    rm /cache/update.zip
+    exec_background u:r:ksu:s0 root root -- /system/bin/sh /system/bin/onigiri-update.sh clean

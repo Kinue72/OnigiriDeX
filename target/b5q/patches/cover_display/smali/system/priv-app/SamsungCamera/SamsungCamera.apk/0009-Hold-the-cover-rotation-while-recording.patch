@@ -1,0 +1,32 @@
+From: Onigiri
+Subject: [PATCH] Hold the cover's rotation while Camera records
+
+Camera locks the screen when a recording starts by naming portrait or
+landscape from the current rotation, which is right for a phone that is taller
+than wide. The 748x720 cover is wider than tall, so each name meant the other
+way round: the screen turned a quarter turn as the video started and the
+mirrored preview ended up upside down. Lock the rotation the cover has.
+
+diff --git a/smali_classes4/z7/v.smali b/smali_classes4/z7/v.smali
+index 6535e28..ee8ebb7 100644
+--- a/smali_classes4/z7/v.smali
++++ b/smali_classes4/z7/v.smali
+@@ -651,8 +651,17 @@
+ 
+     move-result p1
+ 
+-    if-eqz p1, :cond_1
++    if-nez p1, :onigiri_lock_rotation
++
++    # Onigiri: Camera names the side to hold from the rotation, for a phone taller than wide. The
++    # cover is wider than tall, so starting a video turned it a quarter turn. Hold it as it is.
++    invoke-static {}, Lui/o0;->isInnerPanelShown()Z
++
++    move-result p1
++
++    if-nez p1, :cond_1
+ 
++    :onigiri_lock_rotation
+     const/16 p1, 0xe
+ 
+     invoke-virtual {p0, p1}, Landroid/app/Activity;->setRequestedOrientation(I)V

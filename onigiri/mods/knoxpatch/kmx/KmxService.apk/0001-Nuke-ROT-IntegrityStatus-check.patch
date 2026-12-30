@@ -1,9 +1,9 @@
 From: Onigiri
 Subject: [PATCH] Allow unlocked-device policy while retaining certificate validation
 
-diff --git a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali b/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
---- a/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
-+++ b/smali/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
+diff --git a/smali_classes2/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali b/smali_classes2/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
+--- a/smali_classes2/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
++++ b/smali_classes2/com/samsung/android/kmxservice/fabrickeystore/keystore/cert/FabricCertUtil.smali
 @@ -63,44 +63,11 @@
  .end method
  

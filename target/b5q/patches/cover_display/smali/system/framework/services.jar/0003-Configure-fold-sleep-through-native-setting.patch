@@ -1,9 +1,10 @@
 Subject: [PATCH] Keep cover awake by default and honor the native fold setting
 
 diff --git a/smali_classes2/com/android/server/utils/FoldSettingProvider.smali b/smali_classes2/com/android/server/utils/FoldSettingProvider.smali
+index 5ca0086..0895752 100644
 --- a/smali_classes2/com/android/server/utils/FoldSettingProvider.smali
 +++ b/smali_classes2/com/android/server/utils/FoldSettingProvider.smali
-@@ -57,19 +57,8 @@
+@@ -55,19 +55,8 @@
  .method public final getFoldSettingValue()Ljava/lang/String;
      .locals 4
  
@@ -14,7 +15,7 @@ diff --git a/smali_classes2/com/android/server/utils/FoldSettingProvider.smali b
 -
 -    move-result v0
 -
--    const-string/jumbo v1, "sleep_on_fold_key"
+-    sget-object v1, Lcom/android/server/utils/FoldSettingProvider;->SETTING_VALUE_DEFAULT:Ljava/lang/String;
 -
 -    if-nez v0, :cond_0
 -

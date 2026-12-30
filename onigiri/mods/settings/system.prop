@@ -6,3 +6,6 @@ persist.sys.onigiri.autoboot=false
 
 # Car standby on power loss stays off until enabled in Onigiri Software
 persist.sys.onigiri.car_standby=false
+
+# Bypass charging stays off until enabled in Onigiri settings
+persist.sys.onigiri.bypass_charging=false

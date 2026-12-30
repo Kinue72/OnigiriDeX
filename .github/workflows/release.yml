@@ -20,8 +20,9 @@ on:
     # Not the names of the drafts this workflow keeps: a run would take one for its own.
     tags: ["*", "!candidate-*", "!dry-run-*", "!firmware", "!build-cache"]
     branches: [main]
-    # Tags build whatever changed; a candidate is only worth it when the ROM did.
-    paths-ignore: ["docs/**", "**.md"]
+    # Tags build whatever changed; a candidate is only worth it when the ROM did. Only list what
+    # neither the ROM nor its packages are made from.
+    paths-ignore: ["docs/**", "**.md", "scripts/tests/**", "scripts/check.py", "scripts/live_push.sh", ".github/workflows/check.yml"]
   workflow_dispatch:
     inputs:
       candidate:
@@ -194,9 +195,11 @@ jobs:
               BUILD=false
             fi
           fi
+          # A tag's OTAs go out before its APs, which a second set of jobs builds (odin_ap). Nobody
+          # waits for half a candidate: its model jobs make both from the images they just built.
           NEED_AP=false
           if [ "$BUILD" = true ]; then
-            if [ "$MODE" != dry-run ] || [ "${{ inputs.include_ap }}" = true ]; then
+            if [ "$MODE" = release ] || { [ "$MODE" = dry-run ] && [ "${{ inputs.include_ap }}" = true ]; }; then
               NEED_AP=true
             fi
           fi
@@ -248,7 +251,8 @@ jobs:
               scripts/internal/apply_modules.sh scripts/utils/module_utils.sh \
               scripts/utils/common_utils.sh \
               onigiri/configs/firmware.json onigiri/debloat.sh \
-              onigiri/patches/debloat/customize.sh onigiri/mods/eureka/customize.sh \
+              onigiri/patches/debloat/customize.sh onigiri/patches/selinux/customize.sh \
+              onigiri/mods/eureka/customize.sh \
               onigiri/mods/settings/customize.sh target/b5q/patches/cover_display/customize.sh \
               target/b5q/patches/cover_display/native/patch_camera_hal.py \
               target/b5q/patches/dex/customize.sh \
@@ -406,33 +410,15 @@ jobs:
           tar -C out/target/b5q -cf - kernel | zstd -T0 > "$CACHE"
           gh release upload build-cache "$CACHE" --clobber && rm "$CACHE"
 
-      # What the ROM build reads from the kernel tree: the configuration its kernel is checked
-      # against and the pinned clang's compiler and linker (DeX compositor patch), 100 MB instead
-      # of a kernel checkout and a 4 GB toolchain in every model job.
+      # The kernel configuration the ROM build checks its kernel against, instead of a kernel
+      # checkout in every model job.
       - name: ROM build dependencies
         if: steps.mode.outputs.build == 'true' && steps.versions.outputs.romdeps_cached != 'true'
         env:
           CACHE: ${{ steps.versions.outputs.romdeps }}
         run: |
           git submodule update --init --depth 1 external/kernel
-          CLANG=kernel_platform/prebuilts/clang/host/linux-x86/clang-r614150
-          if [ ! -x "external/kernel/$CLANG/bin/clang" ]; then
-            # The kernel came from the cache: fetch its toolchain the way the kernel build does,
-            # with the URL and checksum from its patched build.sh.
-            git -C external/kernel apply --include=build.sh "$PWD"/external/patches/kernel/*.patch
-            eval "$(grep -E '^export TOOLCHAIN_(URL|SHA256)=' external/kernel/build.sh)"
-            git -C external/kernel checkout -- build.sh
-            wget -q -O "$RUNNER_TEMP/clang.tar.xz" "$TOOLCHAIN_URL"
-            echo "$TOOLCHAIN_SHA256  $RUNNER_TEMP/clang.tar.xz" | sha256sum -c -
-            tar -xf "$RUNNER_TEMP/clang.tar.xz" -C external/kernel/kernel_platform --strip-components=1 toolchain/prebuilts
-            rm "$RUNNER_TEMP/clang.tar.xz"
-          fi
-          (
-            cd external/kernel
-            tar -chf - custom_defconfigs/susfs_defconfig "$CLANG"/bin/clang "$CLANG"/bin/clang-real \
-              "$CLANG"/bin/ld.lld "$CLANG"/bin/llvm-objcopy "$CLANG"/bin/llvm-nm "$CLANG"/lib/libxml2.so.* \
-              "$CLANG"/lib/clang/*/include
-          ) | zstd -T0 -10 > "$RUNNER_TEMP/$CACHE"
+          tar -C external/kernel -cf - custom_defconfigs/susfs_defconfig | zstd > "$RUNNER_TEMP/$CACHE"
           gh release upload build-cache "$RUNNER_TEMP/$CACHE" --clobber
 
       # Phones can't see a draft: the model jobs upload to it and the last job publishes it.
@@ -456,6 +442,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:
+      MODE: ${{ needs.setup.outputs.mode }}
       MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v7
@@ -499,7 +486,8 @@ jobs:
       # container in parallel, starts unpacking the previous release's AP as soon as runtime loads
       # (~12 s), runs make_rom, builds raw partition images with mkfs.erofs --reuse-from + trust
       # list (~5 s instead of minutes), and skips the 8.5 GB Odin AP pack/upload so OTAs ship in
-      # ~2-3 minutes. Full Odin APs attach asynchronously in the odin_ap job below.
+      # ~2-3 minutes. Full Odin APs attach asynchronously in the odin_ap job below. A candidate
+      # packs its AP here instead of building the same ROM again there.
       - name: Fetch caches and build OTA images
         env:
           TOOLS: ${{ needs.setup.outputs.tools }}
@@ -604,7 +592,7 @@ jobs:
             rm -rf out/cache/apktool
           fi
 
-          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc' onigiri/configs/firmware.json |
+          jq -r --arg model "$MODEL" '(.targets[$model], .donor) | .model + "/" + .csc + ("", if .system then "-system" else empty end)' onigiri/configs/firmware.json |
             while read -r FIRMWARE; do
               python3 scripts/verify_fw.py "$FIRMWARE" "out/fw/${FIRMWARE/\//_}"
             done
@@ -643,7 +631,11 @@ jobs:
             done
           fi
 
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin --images-only' < /dev/null
+          if [ "$MODE" = candidate ]; then
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin' < /dev/null
+          else
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri build_odin --images-only' < /dev/null
+          fi
           df -h / out
 
       # Pass the 1 KB per-model image SHA-256 manifest to odin_ap so it proves byte-for-byte
@@ -659,7 +651,8 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away.
+      # Generates and uploads only the signed OTAs (~5-33 MB) so the release can publish right away;
+      # for a candidate also its AP, while the OTAs are made.
       # Shared build-cache writes only run on real pushes/tags (never on dry runs from PR branches).
       - name: OTA and upload
         env:
@@ -710,7 +703,11 @@ jobs:
               CACHE_PIDS+=("$!")
             fi
           fi
-          $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model-ota "$RELEASE_TAG" "$(cat out/.last_ap_path)"'
+          if [ "$MODE" = candidate ]; then
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5'
+          else
+            $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --model-ota "$RELEASE_TAG" "$(cat out/.last_ap_path)"'
+          fi
           for PID in "${CACHE_PIDS[@]}"; do
             wait "$PID" || echo "::warning::A build cache upload failed (non-fatal): $(tail -n 3 "$RUNNER_TEMP/cache.log" "$RUNNER_TEMP/vendor-cache.log" "$RUNNER_TEMP/trust-cache.log" 2> /dev/null || true)"
           done
@@ -718,7 +715,7 @@ jobs:
 
   # The checks and every model's OTA passed: for a tag release where every model has an OTA,
   # publish immediately so phones get the OTA right away while the 8.5 GB Odin APs attach below.
-  # AP-only releases (first release or >400 MB diff) defer publish until finalize_ap so a model
+  # AP-only releases (a model's first) defer publish until finalize_ap so a model
   # is never stranded without an install package; candidates defer --ready until finalize_ap.
   publish:
     needs: [setup, check, build]
@@ -752,7 +749,7 @@ jobs:
           echo "published=true" >> "$GITHUB_OUTPUT"
 
   # Non-blocking background Odin AP build: runs after publish (so OTAs are already live on phones)
-  # for tag releases, candidates, or dry runs with include_ap=true. Builds each model's full 8.5 GB
+  # for tag releases or dry runs with include_ap=true. Builds each model's full 8.5 GB
   # Odin AP using the exact same build timestamp & base release, verifies 100% byte-for-byte
   # partition/boot hash match against build, and attaches it directly to the release/draft.
   odin_ap:
@@ -939,10 +936,16 @@ jobs:
           $DEBIAN 'source ./buildenv.sh "$MODEL" > /dev/null && onigiri release --attach-ap "$RELEASE_TAG" out/Onigiri_AP_*.tar.md5' < /dev/null
 
   # Updates release notes with Odin AP flash instructions once all 3 models' APs have attached;
-  # publishes deferred AP-only tag releases; or marks a candidate ready after folding AP state.
+  # publishes deferred AP-only tag releases; or marks a candidate ready, once the checks and every
+  # model passed and its APs are all there.
   finalize_ap:
-    needs: [setup, publish, odin_ap]
-    if: always() && needs.setup.result == 'success' && needs.odin_ap.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') && needs.setup.outputs.build == 'true' && needs.setup.outputs.need_ap == 'true'
+    needs: [setup, check, build, publish, odin_ap]
+    if: >-
+      always() && needs.setup.outputs.build == 'true' &&
+      needs.check.result == 'success' && needs.build.result == 'success' &&
+      (needs.setup.outputs.mode == 'candidate' ||
+      (needs.setup.outputs.need_ap == 'true' && needs.odin_ap.result == 'success' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

@@ -29,6 +29,8 @@ final class OnigiriZones {
     static final int MIN = 1500;
     /** A window edge this many pixels from a line still sits on it. */
     static final int NEAR = 32;
+    /** A window put in a zone sits this close to it; the outline DeX draws takes a pixel or two. */
+    private static final int PLACED = 8;
     /** Android's default smallest freeform window (default_minimal_size_resizable_task). */
     private static final int MIN_WINDOW_DP = 220;
 
@@ -343,6 +345,38 @@ final class OnigiriZones {
             return false;
         }
         bounds.set(fitted);
+        return true;
+    }
+
+    /**
+     * The work area is now one frame, and was one of some others before (the taskbar came up or
+     * changed height). Moves the bounds of a window tiled in one of those by as much as its lines
+     * moved. False when it is tiled in none of them, or already fits.
+     */
+    boolean follow(Rect[] before, Rect now, int gap, Rect bounds) {
+        int best = PLACED + 1;
+        Rect moved = new Rect(bounds);
+        Rect was = new Rect();
+        for (int i = -1; i < before.length; i++) {
+            Rect frame = i < 0 ? now : before[i];
+            int[] span = span(frame, gap, bounds);
+            if (span == null) {
+                continue;
+            }
+            rect(frame, span[0], span[1], span[2], span[3], gap, was);
+            int off = Math.max(Math.max(Math.abs(was.left - bounds.left), Math.abs(was.top - bounds.top)),
+                    Math.max(Math.abs(was.right - bounds.right), Math.abs(was.bottom - bounds.bottom)));
+            if (off < best) {
+                best = off;
+                rect(now, span[0], span[1], span[2], span[3], gap, moved);
+                moved.set(bounds.left + moved.left - was.left, bounds.top + moved.top - was.top,
+                        bounds.right + moved.right - was.right, bounds.bottom + moved.bottom - was.bottom);
+            }
+        }
+        if (moved.equals(bounds)) {
+            return false;
+        }
+        bounds.set(moved);
         return true;
     }
 }

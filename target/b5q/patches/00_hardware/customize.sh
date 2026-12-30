@@ -1,11 +1,11 @@
-TARGET_PATH="$FW_DIR/${TARGET_FIRMWARE/\//_}"
+TARGET_PATH="$FW_DIR/${TARGET_SYSTEM_FIRMWARE/\//_}"
 
 for FILE in \
     system/cameradata \
     system/etc/vintf/compatibility_matrix.device.xml \
     system/etc/init/digitalkey_init_ble_tss2.rc; do
     DELETE_FROM_WORK_DIR system "$FILE"
-    ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system "$FILE"
+    ADD_TO_WORK_DIR "$TARGET_SYSTEM_FIRMWARE" system "$FILE"
 done
 
 for FILE in \
@@ -27,7 +27,7 @@ for LIB_DIR in lib lib64; do
         \( -name '*.camera.samsung.so' -o -name '*.arcsoft.so' \) 2>/dev/null)
 
     while IFS= read -r FILE; do
-        ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system "${FILE#"$TARGET_PATH/system/"}"
+        ADD_TO_WORK_DIR "$TARGET_SYSTEM_FIRMWARE" system "${FILE#"$TARGET_PATH/system/"}"
     done < <(find "$TARGET_PATH/system/system/$LIB_DIR" -maxdepth 1 -type f \
         \( -name '*.camera.samsung.so' -o -name '*.arcsoft.so' -o -name 'libaudio*.so' \
         -o -name '*_legacy.so' -o -name 'libsecaudioinfo.so' \) 2>/dev/null)
@@ -35,7 +35,7 @@ done
 
 for FILE in public.libraries-camera.samsung.txt public.libraries-arcsoft.txt; do
     DELETE_FROM_WORK_DIR system "system/etc/$FILE"
-    ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system "system/etc/$FILE"
+    ADD_TO_WORK_DIR "$TARGET_SYSTEM_FIRMWARE" system "system/etc/$FILE"
 done
 
 # The Fold5's thermal (SIOP) policy name is compiled into its framework: use the Flip5's.
@@ -48,7 +48,7 @@ if ! APK_IS_CACHED "system" "system/framework/ssrm.jar"; then
 fi
 
 DELETE_FROM_WORK_DIR product overlay/framework-res__q5qxxx__auto_generated_rro_product.apk
-ADD_TO_WORK_DIR "$TARGET_FIRMWARE" product "overlay/framework-res__${TARGET_PRODUCT_NAME}__auto_generated_rro_product.apk"
+ADD_TO_WORK_DIR "$TARGET_SYSTEM_FIRMWARE" product "overlay/framework-res__${TARGET_PRODUCT_NAME}__auto_generated_rro_product.apk"
 
 FEATURES="$(python3 - "$TARGET_PATH" "$WORK_DIR" <<'PY'
 import sys
@@ -73,20 +73,28 @@ while IFS='=' read -r KEY VALUE; do
     [ -z "$KEY" ] || SET_FLOATING_FEATURE_CONFIG "$KEY" "$VALUE"
 done <<< "$FEATURES"
 
-for PARTITION in system product system_ext; do
+for PARTITION in system product; do
     FILE=etc/build.prop
     [ "$PARTITION" != system ] || FILE=system/build.prop
 
     while IFS='=' read -r KEY VALUE; do
         case "$KEY" in
-            ro.product.*|ro.build.*|ro.system.build.*|ro.product.build.*|ro.system_ext.build.*)
+            ro.product.*|ro.build.*|ro.system.build.*|ro.product.build.*)
                 SET_PROP "$PARTITION" "$KEY" "$VALUE"
                 ;;
         esac
     done < "$TARGET_PATH/$PARTITION/$FILE"
 done
+# system_ext names the same build as product, and only these two of the Flip5's partitions are kept.
+while IFS='=' read -r KEY VALUE; do
+    SET_PROP system_ext "$KEY" "$VALUE"
+done < <(sed -n -e '/^ro\.product\.build\.16k_page/d' -e 's/^ro\.product\.product\./ro.product.system_ext./p' \
+    -e 's/^ro\.product\.build\./ro.system_ext.build./p' "$TARGET_PATH/product/etc/build.prop")
 
-SET_PROP system ro.build.display.id "${TARGET_FIRMWARE_VERSION%%/*}-onigiri-$ROM_VERSION"
+# One UI 9 repeats the ro.build.* properties in product, which init reads last.
+for PARTITION in system product; do
+    SET_PROP "$PARTITION" ro.build.display.id "${TARGET_SYSTEM_FIRMWARE_VERSION%%/*}-onigiri-$ROM_VERSION"
+done
 SET_PROP system ro.onigiri.version "$ROM_VERSION"
 # Settings > Onigiri Software > Software update shows it until the first check. No words in it,
 # so it reads the same in every language.

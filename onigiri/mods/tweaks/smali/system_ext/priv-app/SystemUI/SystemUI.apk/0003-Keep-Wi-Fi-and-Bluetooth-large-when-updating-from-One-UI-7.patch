@@ -1,0 +1,35 @@
+From: Onigiri
+Subject: [PATCH] Keep Wi-Fi and Bluetooth large when updating from One UI 7
+
+One UI 9 turns One UI 7's order of bars into its new grid, with Wi-Fi and Bluetooth wide at the
+top. Right after, it drops every button that is not in the list of active ones, which is still empty
+then, and adds them again as small round buttons. Without that conversion the update gets the
+layout of a new phone, with the same buttons.
+
+diff --git a/smali_classes3/com/android/systemui/samsung/quicksetting/domain/interactor/GridTileMigrationInteractor$needToMigration$1$tunable$1.smali b/smali_classes3/com/android/systemui/samsung/quicksetting/domain/interactor/GridTileMigrationInteractor$needToMigration$1$tunable$1.smali
+index aa17971..792fd20 100644
+--- a/smali_classes3/com/android/systemui/samsung/quicksetting/domain/interactor/GridTileMigrationInteractor$needToMigration$1$tunable$1.smali
++++ b/smali_classes3/com/android/systemui/samsung/quicksetting/domain/interactor/GridTileMigrationInteractor$needToMigration$1$tunable$1.smali
+@@ -47,22 +47,6 @@
+ 
+     invoke-static {v0, p2, p1}, Landroid/support/v4/media/MediaBrowserCompat$MediaBrowserImplApi21$$ExternalSyntheticOutline0;->m(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ 
+-    if-eqz p2, :cond_0
+-
+-    invoke-interface {p2}, Ljava/lang/CharSequence;->length()I
+-
+-    move-result p1
+-
+-    if-lez p1, :cond_0
+-
+-    sget-object p1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+-
+-    iget-object p0, p0, Lcom/android/systemui/samsung/quicksetting/domain/interactor/GridTileMigrationInteractor$needToMigration$1$tunable$1;->$$this$conflatedCallbackFlow:Lkotlinx/coroutines/channels/ProducerScope;
+-
+-    check-cast p0, Lkotlinx/coroutines/channels/ChannelCoroutine;
+-
+-    invoke-virtual {p0, p1}, Lkotlinx/coroutines/channels/ChannelCoroutine;->trySend-JP2dKIU(Ljava/lang/Object;)Ljava/lang/Object;
+-
+     :cond_0
+     return-void
+ .end method

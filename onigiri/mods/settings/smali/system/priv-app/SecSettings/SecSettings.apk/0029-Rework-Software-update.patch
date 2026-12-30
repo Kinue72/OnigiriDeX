@@ -64,7 +64,7 @@ diff --git a/res/values-vi/strings.xml b/res/values-vi/strings.xml
 index e0a399b..ed12ac7 100644
 --- a/res/values-vi/strings.xml
 +++ b/res/values-vi/strings.xml
-@@ -8074,4 +8074,39 @@ Trong Máy ảnh, bạn có thể sử dụng phím Trên cùng để chụp ả
+@@ -8074,4 +8074,50 @@ Trong Máy ảnh, bạn có thể sử dụng phím Trên cùng để chụp ả
      <string name="onigiri_monitor_level_title">Độ sáng</string>
      <string name="onigiri_monitor_auto_learns">Theo ánh sáng và học theo thay đổi của bạn</string>
      <string name="onigiri_inner_screen_title">Dùng màn hình trong khi mở máy</string>
@@ -97,6 +97,17 @@ index e0a399b..ed12ac7 100644
 +    <string name="onigiri_update_notif_fixes">Và %1$d bản sửa lỗi</string>
 +    <string name="onigiri_update_updated_title">Đã cập nhật Onigiri lên %1$s</string>
 +    <string name="onigiri_update_updated_text">Chạm để xem có gì mới</string>
++    <string name="onigiri_update_download_title">Tải Onigiri %1$s?</string>
++    <string name="onigiri_update_download_body">Bản này là một bản đầy đủ: %1$s. Hãy dùng Wi-Fi. Bạn vẫn dùng điện thoại bình thường trong lúc tải; tải xong, điện thoại sẽ hỏi trước khi khởi động lại để cài đặt. Dữ liệu của bạn vẫn được giữ.</string>
++    <string name="onigiri_update_download_button">Tải về</string>
++    <string name="onigiri_update_space">Không đủ dung lượng trống. Hãy giải phóng thêm %1$s rồi thử lại.</string>
++    <string name="onigiri_update_ready">Đã tải xong bản cập nhật</string>
++    <string name="onigiri_update_paused">Đã tạm dừng tải</string>
++    <string name="onigiri_update_delete">Xóa bản đã tải</string>
++    <string name="onigiri_update_local_full_body">Đây là một bản đầy đủ và sẽ thay thế phiên bản bạn đang dùng. Chỉ cài khi bản này mới hơn: quay về One UI cũ hơn có thể khiến điện thoại không khởi động được cho đến khi bạn xóa dữ liệu. Điện thoại sẽ khởi động lại và không dùng được trong khoảng 10 phút.</string>
++    <string name="onigiri_update_ready_text">Onigiri %1$s · Chạm để cài đặt</string>
++    <string name="onigiri_update_restart">Khởi động lại và cài đặt</string>
++    <string name="onigiri_update_restart_body">Điện thoại sẽ khởi động lại và cài đặt trong khoảng 10 phút, không dùng được trong lúc đó. Hãy cắm sạc nếu có thể. Dữ liệu của bạn vẫn được giữ.</string>
 +    <string name="onigiri_update_local">Cài đặt từ bộ nhớ</string>
 +    <string name="onigiri_update_local_summary">Gói cập nhật (.zip) bạn đã tải về</string>
 +    <string name="onigiri_update_local_reading">Đang đọc gói cập nhật…</string>
@@ -108,7 +119,7 @@ diff --git a/res/values/strings.xml b/res/values/strings.xml
 index bb2ef77..9a4b28f 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -15443,4 +15443,39 @@ In Camera, you can use the Top button to take pictures."</string>
+@@ -15443,4 +15443,50 @@ In Camera, you can use the Top button to take pictures."</string>
      <string name="onigiri_monitor_level_title">Brightness</string>
      <string name="onigiri_monitor_auto_learns">Follows the light and learns your changes</string>
      <string name="onigiri_inner_screen_title">Use inner screen when open</string>
@@ -141,6 +152,17 @@ index bb2ef77..9a4b28f 100644
 +    <string name="onigiri_update_notif_fixes">And %1$d fixes</string>
 +    <string name="onigiri_update_updated_title">Onigiri updated to %1$s</string>
 +    <string name="onigiri_update_updated_text">Tap to see what\'s new</string>
++    <string name="onigiri_update_download_title">Download Onigiri %1$s?</string>
++    <string name="onigiri_update_download_body">This one is a complete build: %1$s. Use Wi-Fi. You can keep using the phone while it downloads, and it asks before it restarts to install. Your data stays.</string>
++    <string name="onigiri_update_download_button">Download</string>
++    <string name="onigiri_update_space">Not enough free space. Free up another %1$s and try again.</string>
++    <string name="onigiri_update_ready">Update ready to install</string>
++    <string name="onigiri_update_paused">Download paused</string>
++    <string name="onigiri_update_delete">Delete download</string>
++    <string name="onigiri_update_local_full_body">This is a complete build and replaces the version you have. Only install it if it\'s newer: going back to an older One UI can keep the phone from starting until you erase it. The phone restarts and can\'t be used for about 10 minutes.</string>
++    <string name="onigiri_update_ready_text">Onigiri %1$s · Tap to install</string>
++    <string name="onigiri_update_restart">Restart and install</string>
++    <string name="onigiri_update_restart_body">The phone restarts and installs it in about 10 minutes. It can\'t be used until then. Keep it charging if you can. Your data stays.</string>
 +    <string name="onigiri_update_local">Install from storage</string>
 +    <string name="onigiri_update_local_summary">An update package (.zip) you downloaded</string>
 +    <string name="onigiri_update_local_reading">Reading the package…</string>

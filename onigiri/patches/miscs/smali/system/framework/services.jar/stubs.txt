@@ -1,3 +1,0 @@
-# Disable RescueParty
-com/android/server/RescueParty
-    -$$Nest$smisDisabled()Z=true

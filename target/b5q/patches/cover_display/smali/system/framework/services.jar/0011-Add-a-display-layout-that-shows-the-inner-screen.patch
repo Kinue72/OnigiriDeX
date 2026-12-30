@@ -1,0 +1,50 @@
+From: Onigiri
+Subject: [PATCH] Add a display layout that shows the inner screen
+
+Every device state keeps the inner panel off here. Add one more layout under
+0x105, a key no device state uses: the inner panel as the default display with
+the cover off. "Use inner screen" (0016) hands it out while the phone is open.
+
+diff --git a/smali/com/android/server/display/DeviceStateToLayoutMap.smali b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
+index 6761bb0..044668c 100644
+--- a/smali/com/android/server/display/DeviceStateToLayoutMap.smali
++++ b/smali/com/android/server/display/DeviceStateToLayoutMap.smali
+@@ -144,8 +144,24 @@
+     :onigiri_layout_loop
+     const/4 v4, 0x5
+ 
+-    if-gt v3, v4, :onigiri_done
++    if-le v3, v4, :onigiri_make_layout
+ 
++    # Onigiri: after the device states, one more layout under 0x105, which is no device state: the
++    # inner panel as the default display and the cover off (the two panels swapped). get() hands it
++    # out for "Use inner screen".
++    const/16 v4, 0x105
++
++    if-ne v3, v4, :onigiri_done
++
++    if-eqz v2, :onigiri_done
++
++    move-object v8, v1
++
++    move-object v1, v2
++
++    move-object v2, v8
++
++    :onigiri_make_layout
+     const-string v4, "onigiri_cover"
+ 
+     invoke-virtual {p0, v3, v4}, Lcom/android/server/display/DeviceStateToLayoutMap;->createLayout(ILjava/lang/String;)Lcom/android/server/display/layout/Layout;
+@@ -177,6 +193,12 @@
+     :onigiri_layout_next
+     add-int/lit8 v3, v3, 0x1
+ 
++    const/4 v4, 0x6
++
++    if-ne v3, v4, :onigiri_layout_loop
++
++    const/16 v3, 0x105
++
+     goto :onigiri_layout_loop
+ 
+     :onigiri_no_cover

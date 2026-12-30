@@ -1,0 +1,51 @@
+From: Onigiri
+Subject: [PATCH] Give the big screen's Home the Flip5's grid
+
+One UI Home runs as on a Fold, whose big screen has a 6x6 grid and no other, but the default layout
+is the Flip5's, written for four columns: the right third stayed empty, on the inner screen and while
+mirroring. New layouts start at 4x6, and Home screen grid offers 4x6, 5x6 and 6x6.
+diff --git a/smali_classes3/com/honeyspace/sdk/preference/AbsDefaultPreferenceValue.smali b/smali_classes3/com/honeyspace/sdk/preference/AbsDefaultPreferenceValue.smali
+index be01107..5f140db 100644
+--- a/smali_classes3/com/honeyspace/sdk/preference/AbsDefaultPreferenceValue.smali
++++ b/smali_classes3/com/honeyspace/sdk/preference/AbsDefaultPreferenceValue.smali
+@@ -284,14 +284,8 @@
+ 
+     goto :goto_1
+ 
++    # The default layout is the Flip5's: four columns. The Fold's six left the right side empty.
+     :cond_2
+-    sget-boolean v6, Lcom/honeyspace/sdk/preference/AbsDefaultPreferenceValue;->isFoldModel:Z
+-
+-    if-eqz v6, :cond_3
+-
+-    goto :goto_0
+-
+-    :cond_3
+     move v6, v4
+ 
+     :goto_1
+diff --git a/smali_classes3/com/honeyspace/sdk/source/entity/GridList.smali b/smali_classes3/com/honeyspace/sdk/source/entity/GridList.smali
+index 1cc31e8..a144427 100644
+--- a/smali_classes3/com/honeyspace/sdk/source/entity/GridList.smali
++++ b/smali_classes3/com/honeyspace/sdk/source/entity/GridList.smali
+@@ -224,7 +224,19 @@
+ 
+     invoke-direct {v3, v2, v2}, Landroid/graphics/Point;-><init>(II)V
+ 
+-    invoke-static {v3}, Lkotlin/collections/CollectionsKt;->listOf(Ljava/lang/Object;)Ljava/util/List;
++    new-instance v6, Landroid/graphics/Point;
++
++    invoke-direct {v6, v1, v2}, Landroid/graphics/Point;-><init>(II)V
++
++    new-instance v7, Landroid/graphics/Point;
++
++    invoke-direct {v7, v4, v2}, Landroid/graphics/Point;-><init>(II)V
++
++    filled-new-array {v6, v7, v3}, [Landroid/graphics/Point;
++
++    move-result-object v3
++
++    invoke-static {v3}, Lkotlin/collections/CollectionsKt;->listOf([Ljava/lang/Object;)Ljava/util/List;
+ 
+     move-result-object v2
+ 

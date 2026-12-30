@@ -1,7 +1,64 @@
 From: Onigiri
 Subject: [PATCH] Set screenshot and USB defaults and restore the PIF version summary
 
+diff --git a/res/xml/onigiri_settings.xml b/res/xml/onigiri_settings.xml
+index ea8b1d6..9689114 100644
+--- a/res/xml/onigiri_settings.xml
++++ b/res/xml/onigiri_settings.xml
+@@ -4,7 +4,7 @@
+     <Preference android:title="@string/onigiri_rom_version_title" android:key="onigiri_rom_version" android:summary="@string/summary_placeholder" android:fragment="com.samsung.android.settings.deviceinfo.softwareinfo.SoftwareInfoSettings" settings:controller="moe.foss.onigiri.settings.ROMVersionPreferenceController" />
+     <Preference android:title="@string/onigiri_device_name_title" android:key="onigiri_device_name" android:summary="@string/summary_placeholder" settings:controller="moe.foss.onigiri.settings.DeviceNamePreferenceController" />
+     <SecPreferenceCategory android:title="@string/onigiri_patch_settings_title">
+-        <SecSwitchPreferenceScreen android:title="@string/onigiri_pif_version_title" android:key="onigiri_pif_version" settings:controller="moe.foss.onigiri.settings.PIFVersionPreferenceController" />
++        <SecSwitchPreferenceScreen android:title="@string/onigiri_pif_version_title" android:key="onigiri_pif_version" android:summary="@string/summary_placeholder" settings:controller="moe.foss.onigiri.settings.PIFVersionPreferenceController" />
+     </SecPreferenceCategory>
+     <SecPreferenceCategory android:title="@string/onigiri_ui_settings_title">
+         <SecSwitchPreference android:title="@string/onigiri_sleep_when_folded_title" android:key="onigiri_sleep_when_folded" settings:controller="moe.foss.onigiri.settings.SleepOnFoldPreferenceController" />
+diff --git a/smali_classes3/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali b/smali_classes3/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
+index 8ff93a1..448f08a 100644
+--- a/smali_classes3/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
++++ b/smali_classes3/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
+@@ -330,18 +330,18 @@
+ 
+     const-string v0, "block_usb_lock"
+ 
+-    const/4 v1, 0x1
++    const/4 v1, 0x0
+ 
+     invoke-static {p0, v0, v1}, Landroid/provider/Settings$Secure;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
+ 
+     move-result p0
+ 
+-    if-eqz p0, :cond_0
++    if-nez p0, :cond_0
+ 
+     return v1
+ 
+     :cond_0
+-    const/4 p0, 0x0
++    const/4 p0, 0x1
+ 
+     return p0
+ .end method
+diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
+index 03b21da..37ba274 100644
+--- a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
++++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
+@@ -215,6 +215,12 @@
+ 
+     invoke-static {p0}, Lmoe/foss/onigiri/pif/PIFUtils;->killGMS(Landroid/content/Context;)V
+ 
++    invoke-static {}, Lmoe/foss/onigiri/pif/PIFUtils;->getFormattedPIFVersion()Ljava/lang/CharSequence;
++
++    move-result-object p0
++
++    invoke-virtual {p2, p0}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
++
+     return-void
+ .end method
+ 
 diff --git a/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali
+index 5fa3c0a..1a4b1c9 100644
 --- a/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali
 +++ b/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreferenceController.smali
 @@ -109,18 +109,18 @@
@@ -26,44 +83,8 @@ diff --git a/smali_classes4/moe/foss/onigiri/settings/CaptureDetectionPreference
  
      :goto_0
      return v1
-diff --git a/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
---- a/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
-+++ b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
-@@ -113,7 +113,7 @@
- 
-     const/4 v2, 0x0
- 
--    invoke-static {p0, v0, v2}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
-+    invoke-static {p0, v0, v1}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
- 
-     move-result p0
- 
-diff --git a/smali_classes4/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali b/smali_classes4/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
---- a/smali_classes4/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
-+++ b/smali_classes4/com/samsung/android/settings/security/BlockUsbConnectionsPreferenceController.smali
-@@ -101,18 +101,18 @@
- 
-     const-string v0, "block_usb_lock"
- 
--    const/4 v1, 0x1
-+    const/4 v1, 0x0
- 
-     invoke-static {p0, v0, v1}, Landroid/provider/Settings$Secure;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
- 
-     move-result p0
- 
--    if-eqz p0, :cond_0
-+    if-nez p0, :cond_0
- 
-     goto :goto_0
- 
-     :cond_0
--    const/4 v1, 0x0
-+    const/4 v1, 0x1
- 
-     :goto_0
-     return v1
 diff --git a/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali
+index 9dfdd32..11b0189 100644
 --- a/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali
 +++ b/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceController.smali
 @@ -92,6 +92,16 @@
@@ -83,32 +104,16 @@ diff --git a/smali_classes4/moe/foss/onigiri/settings/PIFVersionPreferenceContro
  .method public handlePreferenceTreeClick(Landroidx/preference/Preference;)Z
      .locals 2
  
-diff --git a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
---- a/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
-+++ b/smali_classes4/moe/foss/onigiri/pif/PIFUtils.smali
-@@ -215,6 +215,12 @@
+diff --git a/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
+index fcfb680..b6e4fef 100644
+--- a/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
++++ b/smali_classes4/moe/foss/onigiri/settings/SecureScreenshotPreferenceController.smali
+@@ -113,7 +113,7 @@
  
-     invoke-static {p0}, Lmoe/foss/onigiri/pif/PIFUtils;->killGMS(Landroid/content/Context;)V
+     const/4 v2, 0x0
  
-+    invoke-static {}, Lmoe/foss/onigiri/pif/PIFUtils;->getFormattedPIFVersion()Ljava/lang/CharSequence;
-+
-+    move-result-object p0
-+
-+    invoke-virtual {p2, p0}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
-+
-     return-void
- .end method
+-    invoke-static {p0, v0, v2}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
++    invoke-static {p0, v0, v1}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
  
-diff --git a/res/xml/onigiri_settings.xml b/res/xml/onigiri_settings.xml
---- a/res/xml/onigiri_settings.xml
-+++ b/res/xml/onigiri_settings.xml
-@@ -4,7 +4,7 @@
-     <Preference android:title="@string/onigiri_rom_version_title" android:key="onigiri_rom_version" android:summary="@string/summary_placeholder" android:fragment="com.samsung.android.settings.deviceinfo.softwareinfo.SoftwareInfoSettings" settings:controller="moe.foss.onigiri.settings.ROMVersionPreferenceController" />
-     <Preference android:title="@string/onigiri_device_name_title" android:key="onigiri_device_name" android:summary="@string/summary_placeholder" settings:controller="moe.foss.onigiri.settings.DeviceNamePreferenceController" />
-     <SecPreferenceCategory android:title="@string/onigiri_patch_settings_title">
--        <SecSwitchPreferenceScreen android:title="@string/onigiri_pif_version_title" android:key="onigiri_pif_version" settings:controller="moe.foss.onigiri.settings.PIFVersionPreferenceController" />
-+        <SecSwitchPreferenceScreen android:title="@string/onigiri_pif_version_title" android:key="onigiri_pif_version" android:summary="@string/summary_placeholder" settings:controller="moe.foss.onigiri.settings.PIFVersionPreferenceController" />
-     </SecPreferenceCategory>
-     <SecPreferenceCategory android:title="@string/onigiri_ui_settings_title">
-         <SecSwitchPreference android:title="@string/onigiri_sleep_when_folded_title" android:key="onigiri_sleep_when_folded" settings:controller="moe.foss.onigiri.settings.SleepOnFoldPreferenceController" />
-
+     move-result p0
+ 

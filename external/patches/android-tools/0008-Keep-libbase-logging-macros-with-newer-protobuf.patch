@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Onigiri Build <build@onigiri.invalid>
+Date: Sat, 5 Dec 2026 03:30:00 +0700
+Subject: [PATCH] Keep libbase logging macros with newer protobuf
+
+---
+ include/android-base/logging.h | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/include/android-base/logging.h b/include/android-base/logging.h
+--- a/include/android-base/logging.h
++++ b/include/android-base/logging.h
+@@ -69,6 +69,13 @@
+ #include "android-base/errno_restorer.h"
+ #include "android-base/macros.h"
+ 
++// protobuf 22 and newer include absl/log/log.h, whose LOG, PLOG and VLOG would replace
++// the macros below in any file that includes protobuf after this one. Include it first
++// so the definitions below always come last and win.
++#if __has_include(<absl/log/log.h>)
++#include <absl/log/log.h>
++#endif
++
+ // Note: DO NOT USE DIRECTLY. Use LOG_TAG instead.
+ #ifdef _LOG_TAG_INTERNAL
+ #error "_LOG_TAG_INTERNAL must not be defined"

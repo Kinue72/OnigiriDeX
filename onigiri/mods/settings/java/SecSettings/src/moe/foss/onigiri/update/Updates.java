@@ -12,7 +12,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.SemSystemProperties;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -38,15 +43,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 /**
  * Software update (Settings > Onigiri Software). Checks read update.json from the latest GitHub
- * release (scripts/ota_manifest.py): the package for this model and build, and what's new. An
- * install hands the release tag and the package's sha256 to onigiri-update.sh through
- * sys.onigiri.update.*; it downloads to /cache as root, reports progress the same way and restarts
- * to recovery. UpdateJobService checks twice a day and notifies once per release. A package from
- * storage (Install from storage) is copied into Settings' own files and handed over by path instead.
+ * release (scripts/ota_manifest.py): the package for this model and build, or a complete one that
+ * installs over any older build, and what's new. An install writes what to download to a file and
+ * tells onigiri-update.sh through sys.onigiri.update.*; it downloads as root, reports progress the
+ * same way and restarts to recovery, after asking when it was a complete build. UpdateJobService
+ * checks twice a day and notifies once per release. A package from storage (Install from storage)
+ * is copied into Settings' own files and handed over by path instead.
  */
 public final class Updates {
     private static final String RELEASES = "https://github.com/Kinue72/OnigiriDeX/releases";
@@ -54,7 +62,7 @@ public final class Updates {
     /** Settings.Global switch for the notification, on by default. */
     static final String NOTIFY = "onigiri_update_notify";
     static final String CHANNEL = "onigiri_update";
-    static final int AVAILABLE = 1, UPDATED = 2;
+    static final int AVAILABLE = 1, UPDATED = 2, READY = 3;
     private static final int JOB = 0x6f6e6901;
 
     /** What a check found. */
@@ -62,9 +70,17 @@ public final class Updates {
         /** The latest release and the installed one's tag (null when it isn't a recent release). */
         public String tag, installedTag;
         public boolean upToDate;
-        /** The package that updates this build, or null when it needs a full flash. */
-        public String file, sha256;
+        /**
+         * What to download to update this build, for onigiri-update.sh: "url size sha256" lines.
+         * Null when only Odin can.
+         */
+        public String files;
+        /** Of all files. */
         public long size;
+        /** The files are the parts of a complete build. */
+        public boolean full;
+        /** The release they install: not the latest when that one is a small update to a complete build. */
+        public String target;
         /** What's new since the installed build, or in it when it's up to date. */
         public final List<String> news = new ArrayList<String>(), fixes = new ArrayList<String>();
     }
@@ -76,7 +92,7 @@ public final class Updates {
         return c.createDeviceProtectedStorageContext().getSharedPreferences("onigiri_update", 0);
     }
 
-    /** The releases, or sys.onigiri.update.releases instead (testing; onigiri-update.sh reads it too). */
+    /** The releases, or sys.onigiri.update.releases instead (testing). */
     static String releases() {
         return SemSystemProperties.get("sys.onigiri.update.releases", RELEASES);
     }
@@ -121,16 +137,24 @@ public final class Updates {
         JSONObject root = new JSONObject(json);
         String current = version();
         Offer offer = new Offer();
-        offer.tag = root.getString("tag");
+        offer.tag = offer.target = root.getString("tag");
         offer.upToDate = current.equals(root.getString("version"));
-        JSONObject model = root.getJSONObject("updates").optJSONObject(SemSystemProperties.get("ro.product.vendor.model", ""));
-        JSONObject pkg = model == null || offer.upToDate ? null : model.optJSONObject(current);
-        if (pkg != null) {
-            offer.file = pkg.getString("file");
-            offer.size = pkg.getLong("size");
-            offer.sha256 = pkg.getString("sha256");
-        }
         JSONArray releases = root.getJSONArray("releases");
+        String name = SemSystemProperties.get("ro.product.vendor.model", "");
+        JSONObject model = root.getJSONObject("updates").optJSONObject(name);
+        JSONObject pkg = model == null ? null : model.optJSONObject(current);
+        JSONObject full = root.optJSONObject("full") == null ? null : root.getJSONObject("full").optJSONObject(name);
+        if (offer.upToDate) {
+            // Nothing to install.
+        } else if (pkg != null) {
+            offer.target = pkg.optString("tag", offer.tag);
+            addFile(offer, offer.tag, pkg);
+        } else if (full != null && olderThan(full, releases)) {
+            offer.full = true;
+            offer.target = full.getString("tag");
+            JSONArray files = full.getJSONArray("files");
+            for (int i = 0; i < files.length(); i++) addFile(offer, offer.target, files.getJSONObject(i));
+        }
         for (int i = 0; i < releases.length(); i++) {
             JSONObject release = releases.getJSONObject(i);
             if (!offer.upToDate && current.equals(release.getString("version"))) {
@@ -145,6 +169,25 @@ public final class Updates {
             }
         }
         return offer;
+    }
+
+    private static void addFile(Offer offer, String tag, JSONObject file) throws JSONException {
+        long size = file.getLong("size");
+        offer.files = (offer.files == null ? "" : offer.files) + releases() + "/download/" + tag + "/"
+                + file.getString("file") + " " + size + " " + file.getString("sha256") + "\n";
+        offer.size += size;
+    }
+
+    /** Whether the installed build is from before a complete one: by the releases, or by its date when none lists it. */
+    private static boolean olderThan(JSONObject full, JSONArray releases) throws JSONException {
+        boolean passed = false;
+        for (int i = 0; i < releases.length(); i++) {
+            String version = releases.getJSONObject(i).getString("version");
+            if (version.equals(version())) return passed;
+            passed |= version.equals(full.getString("version"));
+        }
+        Matcher built = Pattern.compile("\\d{4}-\\d\\d-\\d\\d").matcher(SemSystemProperties.get("ro.onigiri.build", ""));
+        return !version().equals(full.getString("version")) && built.find() && built.group().compareTo(full.getString("date")) < 0;
     }
 
     private static void add(List<String> list, JSONArray items) throws JSONException {
@@ -190,35 +233,97 @@ public final class Updates {
         return !SemSystemProperties.get("sys.onigiri.update", "").isEmpty();
     }
 
-    /** downloading, verifying, restarting, failed, or empty. */
+    /** downloading, ready (waits for restart()), verifying, restarting, failed, or empty. */
     static String state() {
         return SemSystemProperties.get("sys.onigiri.update.state", "");
     }
 
     static long progress() {
         try {
-            return Long.parseLong(SemSystemProperties.get("sys.onigiri.update.progress", "0"));
+            return Long.parseLong(SemSystemProperties.get("sys.onigiri.update.progress", "0")) * 1024;
         } catch (NumberFormatException e) {
             return 0;
         }
     }
 
-    static void install(Offer offer) {
-        start(offer.tag, "", offer.sha256, "downloading");
+    /** What a failure or a restart left of a download; it counts for the next one. */
+    static long saved() {
+        try {
+            return Long.parseLong(SemSystemProperties.get("sys.onigiri.update.saved", "0")) * 1024;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** The release being installed: a check may find a newer one meanwhile. */
+    static String target(Context c) {
+        return prefs(c).getString("target", "");
+    }
+
+    static long total(Context c) {
+        return prefs(c).getLong("total", 0);
+    }
+
+    static void install(Context c, Offer offer) {
+        prefs(c).edit().putString("target", offer.target).putLong("total", offer.size).apply();
+        SemSystemProperties.set("sys.onigiri.update.interface", offer.full ? wifi(c) : "");
+        start(c, offer.files, "downloading");
+    }
+
+    /** The Wi-Fi interface a complete build stays on, so that it doesn't go on over mobile data; "" when not on Wi-Fi. */
+    private static String wifi(Context c) {
+        ConnectivityManager manager = c.getSystemService(ConnectivityManager.class);
+        Network network = manager.getActiveNetwork();
+        NetworkCapabilities is = network == null ? null : manager.getNetworkCapabilities(network);
+        LinkProperties link = network == null ? null : manager.getLinkProperties(network);
+        return is != null && link != null && link.getInterfaceName() != null
+                && is.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !is.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                && is.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? link.getInterfaceName() : "";
     }
 
     /** Installs the package importPackage kept. */
     static void installLocal(Context c, String sha256) {
-        start("", localPackage(c).getPath(), sha256, "verifying");
+        File file = localPackage(c);
+        start(c, file.getPath() + " " + file.length() + " " + sha256 + "\n", "verifying");
     }
 
-    private static void start(String tag, String file, String sha256, String state) {
+    private static void start(Context c, String files, String state) {
+        File list = new File(localPackage(c).getParentFile(), "update.list");
+        try {
+            FileOutputStream out = new FileOutputStream(list);
+            try {
+                out.write(files.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        } catch (IOException e) {
+            SemSystemProperties.set("sys.onigiri.update.state", "failed");
+            return;
+        }
         SemSystemProperties.set("sys.onigiri.update.state", state);
         SemSystemProperties.set("sys.onigiri.update.progress", "0");
-        SemSystemProperties.set("sys.onigiri.update.ready", tag);
-        SemSystemProperties.set("sys.onigiri.update.file", file);
-        SemSystemProperties.set("sys.onigiri.update.sha256", sha256);
+        c.getSystemService(NotificationManager.class).cancel(READY);
+        SemSystemProperties.set("sys.onigiri.update.list", list.getPath());
         SemSystemProperties.set("sys.onigiri.update", "install");
+    }
+
+    /** Goes on from the ready state. */
+    static void restart(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(READY);
+        SemSystemProperties.set("sys.onigiri.update.state", "verifying");
+        SemSystemProperties.set("sys.onigiri.update.restart", "1");
+    }
+
+    /** Joining the parts of a complete build has one of them (under 2 GiB) there twice. */
+    static final long JOINING = 9L << 28;
+
+    static long missingSpace(Offer offer) {
+        return missingSpace(offer.size - saved() + (offer.full ? JOINING : 256L << 20));
+    }
+
+    /** How much of this isn't free, or 0. */
+    static long missingSpace(long needed) {
+        return Math.max(0, needed - Environment.getDataDirectory().getUsableSpace());
     }
 
     // Install from storage.
@@ -230,7 +335,7 @@ public final class Updates {
     /**
      * Copies a picked file into Settings' files, where onigiri-update.sh takes it from, and returns
      * its sha256. Not on the main thread. Throws when it isn't an OTA package (no updater); whether
-     * it fits this build only recovery can tell, and it changes nothing when it doesn't.
+     * a small one fits this build only recovery can tell, and it changes nothing when it doesn't.
      */
     static String importPackage(Context c, Uri uri) throws IOException {
         File file = localPackage(c);
@@ -241,23 +346,23 @@ public final class Updates {
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
-        InputStream in = c.getContentResolver().openInputStream(uri);
-        if (in == null) throw new IOException("Can't open " + uri);
         try {
-            OutputStream out = new FileOutputStream(file);
+            InputStream in = c.getContentResolver().openInputStream(uri);
+            if (in == null) throw new IOException("Can't open " + uri);
             try {
-                byte[] buffer = new byte[1 << 16];
-                for (int n; (n = in.read(buffer)) > 0; ) {
-                    out.write(buffer, 0, n);
-                    digest.update(buffer, 0, n);
+                OutputStream out = new FileOutputStream(file);
+                try {
+                    byte[] buffer = new byte[1 << 16];
+                    for (int n; (n = in.read(buffer)) > 0; ) {
+                        out.write(buffer, 0, n);
+                        digest.update(buffer, 0, n);
+                    }
+                } finally {
+                    out.close();
                 }
             } finally {
-                out.close();
+                in.close();
             }
-        } finally {
-            in.close();
-        }
-        try {
             ZipFile zip = new ZipFile(file);
             try {
                 if (zip.getEntry("META-INF/com/google/android/update-binary") == null
@@ -276,6 +381,20 @@ public final class Updates {
         return hex.toString();
     }
 
+    /** Whether the package importPackage kept is a complete build, which installs over any other one. */
+    static boolean isFull(Context c) {
+        try {
+            ZipFile zip = new ZipFile(localPackage(c));
+            try {
+                return zip.getEntry("system.new.dat.br") != null;
+            } finally {
+                zip.close();
+            }
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     static String displayName(Context c, Uri uri) {
         Cursor cursor = c.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null);
         if (cursor == null) return uri.getLastPathSegment();
@@ -286,7 +405,8 @@ public final class Updates {
         }
     }
 
-    static void cancel() {
+    static void cancel(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(READY);
         SemSystemProperties.set("sys.onigiri.update", "cancel");
     }
 
@@ -309,15 +429,28 @@ public final class Updates {
     /** Tells about a release once, when the switch is on. */
     static void notifyAvailable(Context c, Offer offer) {
         SharedPreferences prefs = prefs(c);
-        if (offer.upToDate || !notifyEnabled(c) || offer.tag.equals(prefs.getString("notified", null))) return;
-        prefs.edit().putString("notified", offer.tag).apply();
-        String text = offer.file != null
+        // With the installed build: some reach a release in two updates, and the second is news too.
+        String key = offer.tag + " " + version();
+        if (offer.upToDate || !notifyEnabled(c) || key.equals(prefs.getString("notified", null))) return;
+        prefs.edit().putString("notified", key).apply();
+        String text = offer.files != null
                 ? string(c, "onigiri_update_notif_text", offer.tag, size(c, offer.size))
                 : string(c, "onigiri_update_notif_full", offer.tag);
         StringBuilder big = new StringBuilder(text);
         for (String item : offer.news) big.append('\n').append(item);
         if (!offer.fixes.isEmpty()) big.append('\n').append(string(c, "onigiri_update_notif_fixes", offer.fixes.size()));
         post(c, AVAILABLE, string(c, "onigiri_update_notif_title"), text, big);
+    }
+
+    /** A complete build is downloaded and waits for the user to restart. */
+    static void notifyReady(Context c) {
+        String text = string(c, "onigiri_update_ready_text", target(c));
+        post(c, READY, string(c, "onigiri_update_ready"), text, text);
+    }
+
+    static void notifyFailed(Context c) {
+        String text = string(c, "onigiri_update_failed");
+        post(c, READY, string(c, "onigiri_update_title"), text, text);
     }
 
     /** After the restart into a build an update installed. */

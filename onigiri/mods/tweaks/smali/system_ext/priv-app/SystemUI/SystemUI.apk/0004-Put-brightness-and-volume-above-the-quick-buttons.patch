@@ -1,0 +1,27 @@
+From: Onigiri
+Subject: [PATCH] Put brightness and volume above the quick buttons
+
+Samsung's order is for a tall screen: on the cover the box of round buttons filled the first page and
+brightness and volume needed a scroll. The landscape panel is packed from the same list.
+
+diff --git a/assets/qp_default_layout.json b/assets/qp_default_layout.json
+index 614a46b..490859b 100644
+--- a/assets/qp_default_layout.json
++++ b/assets/qp_default_layout.json
+@@ -2,11 +2,11 @@
+   "PORTRAIT": [
+     {"spanX":0, "spanY":0, "spanHeight":1, "spanWidth":2, "type":"QuickTile", "spec":"Wifi"},
+     {"spanX":2, "spanY":0, "spanHeight":1, "spanWidth":2, "type":"QuickTile", "spec":"Bluetooth"},
+-    {"spanX":0, "spanY":1, "spanHeight":2, "spanWidth":4, "type":"QuickTileBox", "spec":"RotationLock,AirplaneMode,Flashlight,NFC,MobileData,Hotspot,BatteryMode,WindowsLink"},
+-    {"spanX":0, "spanY":3, "spanHeight":1, "spanWidth":3, "type":"BrightBar", "spec":"BrightBar"},
+-    {"spanX":0, "spanY":4, "spanHeight":1, "spanWidth":3, "type":"VolumeBar", "spec":"VolumeBar"},
+-    {"spanX":3, "spanY":3, "spanHeight":1, "spanWidth":1, "type":"QuickTile", "spec":"UiModeNight"},
+-    {"spanX":3, "spanY":4, "spanHeight":1, "spanWidth":1, "type":"QuickTile", "spec":"SoundMode"},
++    {"spanX":0, "spanY":1, "spanHeight":1, "spanWidth":3, "type":"BrightBar", "spec":"BrightBar"},
++    {"spanX":0, "spanY":2, "spanHeight":1, "spanWidth":3, "type":"VolumeBar", "spec":"VolumeBar"},
++    {"spanX":3, "spanY":1, "spanHeight":1, "spanWidth":1, "type":"QuickTile", "spec":"UiModeNight"},
++    {"spanX":3, "spanY":2, "spanHeight":1, "spanWidth":1, "type":"QuickTile", "spec":"SoundMode"},
++    {"spanX":0, "spanY":3, "spanHeight":2, "spanWidth":4, "type":"QuickTileBox", "spec":"RotationLock,AirplaneMode,Flashlight,NFC,MobileData,Hotspot,BatteryMode,WindowsLink"},
+     {"spanX":0, "spanY":5, "spanHeight":2, "spanWidth":4, "type":"MediaPlayer", "spec": "MediaPlayer"},
+     {"spanX":0, "spanY":7, "spanHeight":1, "spanWidth":2, "type":"QuickTile", "spec":"AllShareCast"},
+     {"spanX":2, "spanY":7, "spanHeight":1, "spanWidth":2, "type":"QuickTile", "spec":"LifestyleMode"},

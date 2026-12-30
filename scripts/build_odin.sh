@@ -68,6 +68,41 @@ fi
 
 SOURCE_FW_DIR="$FW_DIR/${SOURCE_FIRMWARE/\//_}"
 
+# CI sets both (release.yml). A local build names the stock files by their version, sizes and
+# change times (which cp -p can't put back), so an out/fw that was edited or extracted again
+# doesn't match older trust lists.
+LOCAL_TRUST=false
+if [ -z "${ONIGIRI_FWHASH:-}" ]; then
+    LOCAL_TRUST=true
+    ONIGIRI_EROFS_TRUST_DIR="$OUT_DIR/cache/erofs-trust"
+    ONIGIRI_FWHASH="$({ cat "$SOURCE_FW_DIR/.extracted"
+        cd "$SOURCE_FW_DIR" && find system product system_ext -type f -printf '%p %s %C@\n' | LC_ALL=C sort; } | sha256sum | cut -c1-16)"
+fi
+
+# TRUST_LIST <partition> <images folder>: the list of stock files known to be in that image.
+TRUST_LIST()
+{
+    echo "$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$({ echo "$ONIGIRI_FWHASH"; cat "$2/$1.img.blocks"; } | sha256sum | cut -c1-16).txt"
+}
+
+# RECORD_TRUST <images folder>: the images just built hold the work dir's files, so each one that
+# still shares its blocks with the stock file is the stock file. The next build takes those from
+# the image without compressing or reading them.
+RECORD_TRUST()
+{
+    local PARTITION LIST
+    $LOCAL_TRUST && $HAS_TRUST || return 0
+    mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
+    find "$ONIGIRI_EROFS_TRUST_DIR" -type f -mtime +14 -delete
+    for PARTITION in system product system_ext; do
+        LIST="$(TRUST_LIST "$PARTITION" "$1")"
+        find "$WORK_DIR/$PARTITION" -type f -printf '%P\n' > "$STAGE/$PARTITION.files"
+        python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$SOURCE_FW_DIR/$PARTITION" "$WORK_DIR/$PARTITION" \
+            "$STAGE/$PARTITION.files" "$LIST.new" > /dev/null
+        mv "$LIST.new" "$LIST"
+    done
+}
+
 for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; do
     if [ "$PARTITION" = vendor ] && [ -n "${ONIGIRI_CACHED_VENDOR_IMG:-}" ] && [ -f "$ONIGIRI_CACHED_VENDOR_IMG" ]; then
         LOG "- Using cached Flip5 Odin partition vendor"
@@ -91,8 +126,7 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
                         TRUST_FW_DIR="$SOURCE_FW_DIR/$PARTITION"
                         if [ -d "$TRUST_FW_DIR" ]; then
                             mkdir -p "$ONIGIRI_EROFS_TRUST_DIR"
-                            TRUST_KEY="$({ echo "$ONIGIRI_FWHASH"; cat "$REUSE_DIR/$PARTITION.img.blocks"; } | sha256sum | cut -c1-16)"
-                            TRUST_CACHE="$ONIGIRI_EROFS_TRUST_DIR/erofs-trust-$TRUST_KEY.txt"
+                            TRUST_CACHE="$(TRUST_LIST "$PARTITION" "$REUSE_DIR")"
                             if [ -f "$TRUST_CACHE" ]; then
                                 TRUST_STATS="$(python3 "$SRC_DIR/scripts/erofs_trust.py" filter "$TRUST_FW_DIR" "$WORK_DIR/$PARTITION" "$TRUST_CACHE" "$STAGE/$PARTITION.trust")"
                                 LOG "- EROFS trust list ($PARTITION): $TRUST_STATS untouched stock files"
@@ -106,9 +140,11 @@ for PARTITION in system product system_ext vendor odm vendor_dlkm system_dlkm; d
                 esac
             fi
         fi
+        # 16 KiB clusters: One UI 9 is 1 GB larger, and with 4 KiB ones super.img.lz4 nearly reaches
+        # odin_package.py's 8 GiB limit. They take 5% (300 MB) off system.
         # A fixed time and UUID (a random one would make every build's images differ even when no
         # file did) keep unchanged partitions byte-identical across builds, and so out of OTAs.
-        EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" $REUSE_ARGS --mount-point \"$MOUNT_POINT\" \
+        EVAL "mkfs.erofs -z \"lz4hc,9\" -b \"4096\" -C \"16384\" $REUSE_ARGS --mount-point \"$MOUNT_POINT\" \
             --fs-config-file \"$WORK_DIR/configs/fs_config-$PARTITION\" \
             --file-contexts \"$WORK_DIR/configs/file_context-$PARTITION\" -T \"1640995200\" \
             -U \"$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$MOUNT_POINT")\" \
@@ -131,7 +167,9 @@ if [ "$OCCUPIED" -gt "$TARGET_SUPER_GROUP_SIZE" ]; then
 fi
 
 # Record exact SHA-256 of every partition and boot image in parallel so async Odin AP builds can
-# prove 100% byte-for-byte identity with the images used to generate the OTA.
+# prove 100% byte-for-byte identity with the images used to generate the OTA. Only CI's two jobs
+# compare them: a local AP is checked against the images by odin_package.py anyway.
+if $IMAGES_ONLY || [ -n "${ONIGIRI_VERIFY_IMAGE_HASHES:-}" ]; then
 python3 - "$STAGE" "$WORK_DIR/kernel" "$STAGE/image-hashes.sha256" << 'PY'
 import concurrent.futures
 import hashlib
@@ -154,6 +192,7 @@ with concurrent.futures.ThreadPoolExecutor(min(len(items), os.cpu_count() or 4))
     lines = list(pool.map(digest, items))
 out.write_text("".join(lines))
 PY
+fi
 
 if [ -n "${ONIGIRI_VERIFY_IMAGE_HASHES:-}" ]; then
     if [ ! -f "$ONIGIRI_VERIFY_IMAGE_HASHES" ]; then
@@ -218,5 +257,20 @@ for IMAGE in boot init_boot vendor_boot dtbo vbmeta recovery; do
     cp --reflink=auto "$WORK_DIR/kernel/$IMAGE.img" "$IMAGES/"
 done
 mv "$STAGE/package.md5" "$IMAGES/"
+RECORD_TRUST "$IMAGES"
 
 LOG "- Odin AP package created: $OUTPUT"
+
+# At 8.5 GB each they fill a disk in days. Two stay for each model: this one and the one before
+# it, which is likely what the phone runs and so what a test OTA starts from. Released APs have
+# their own link in out/releases.
+KEEP="${ONIGIRI_KEEP_APS:-2}"
+if ! [[ "$KEEP" =~ ^[1-9][0-9]*$ ]]; then
+    LOGW "ONIGIRI_KEEP_APS is not a number above 0: older APs stay"
+    exit 0
+fi
+while IFS= read -r OLD; do
+    LOG "- Removing older AP: $OLD"
+    rm -f "$OLD"
+done < <(find "$OUT_DIR" -maxdepth 1 -type f -name "Onigiri_AP_${TARGET_MODEL}_*.tar.md5" -printf '%T@ %p\n' |
+    sort -rn | tail -n "+$((KEEP + 1))" | cut -d " " -f 2-)
