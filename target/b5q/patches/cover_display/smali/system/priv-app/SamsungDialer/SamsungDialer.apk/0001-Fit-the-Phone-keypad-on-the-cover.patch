@@ -9,8 +9,9 @@ delete and video call buttons ran off the right edge. Turned to 720x748, the
 portrait keypad was worse: its rows overlapped.
 
 On the cover (a small landscape window on the cover display):
-- values-small-land gives the keys the full width and sizes delete and call
-  for one row;
+- values-small-land gives the keys the full width, takes away the invisible
+  touch area Phone keeps beside narrow keys (it lay over 1, 4, 7 and *), and
+  sizes delete and call for one row;
 - OnigiriCoverDialpad puts the number, delete and call in the top row, next to
   the app bar, which shrinks to its overflow button while the keypad tab shows
   (with One UI 9's floating toolbar over it, less its title inset); video call
@@ -39,15 +40,17 @@ index 0000000..8b4ef08
 +</resources>
 diff --git a/res/values-small-land/integers.xml b/res/values-small-land/integers.xml
 new file mode 100644
-index 0000000..adaa922
+index 0000000..2c488df
 --- /dev/null
 +++ b/res/values-small-land/integers.xml
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,10 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <!-- Onigiri: a small landscape window, such as the whole Flip5 cover. The keys take the full
 +         width (values-land gives them 43%); OnigiriCoverDialpad puts the number, delete and call
-+         in the top row. -->
++         in the top row. Nothing is left beside the keys: at its usual 42% the number's column
++         also holds an invisible view (dialpad_spacer_view) that took the touches of 1, 4, 7, *. -->
++    <integer name="dialpad_edit_text_weight_land">0</integer>
 +    <integer name="dialpad_keypad_weight">1000</integer>
 +    <integer name="dialpad_view_width_weight_phone">1000</integer>
 +</resources>
