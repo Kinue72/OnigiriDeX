@@ -4,10 +4,10 @@ Subject: [PATCH] Use 48-bit VA with a 39-bit default layout
 diff --git a/build.sh b/build.sh
 --- a/build.sh
 +++ b/build.sh
-@@ -184,6 +184,7 @@ import_nomount
- apply_common_feature_patches
+@@ -185,6 +185,7 @@ import_nomount
  apply_kernel_release_patch
  apply_usb_water_patch
+ apply_pass_through_patch
 +apply_va48_patch
  "${SCRIPTS_DIR}/prepare_toolchain.sh"
  
@@ -227,7 +227,7 @@ new file mode 100644
 diff --git a/scripts/build_kernel.sh b/scripts/build_kernel.sh
 --- a/scripts/build_kernel.sh
 +++ b/scripts/build_kernel.sh
-@@ -59,6 +59,13 @@ for kernel_config in "${OUT_DIR}/gki_kernel/common/.config" "${OUT_DIR}/msm-kern
+@@ -61,6 +61,13 @@ for kernel_config in "${OUT_DIR}/gki_kernel/common/.config" "${OUT_DIR}/msm-kern
              exit 2
              ;;
      esac
@@ -244,16 +244,16 @@ diff --git a/scripts/build_kernel.sh b/scripts/build_kernel.sh
 diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
 --- a/scripts/source_preparation.sh
 +++ b/scripts/source_preparation.sh
-@@ -58,6 +58,7 @@ SUSFS_KERNEL_PATCH_APPLIED=0
- COMMON_FEATURE_PATCHES_APPLIED=0
+@@ -59,6 +59,7 @@ SUSFS_KERNEL_PATCH_APPLIED=0
  KERNEL_RELEASE_PATCH_APPLIED=0
  USB_WATER_PATCH_APPLIED=0
+ PASS_THROUGH_PATCH_APPLIED=0
 +VA48_PATCH_APPLIED=0
  
  die() {
      echo "error: $*" >&2
-@@ -261,6 +262,11 @@ apply_usb_water_patch() {
-     USB_WATER_PATCH_APPLIED=1
+@@ -267,6 +268,11 @@ apply_pass_through_patch() {
+     PASS_THROUGH_PATCH_APPLIED=1
  }
  
 +apply_va48_patch() {
@@ -264,7 +264,7 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
  restore_msm_state() {
      local msm_dir="${KERNEL_PLATFORM}/msm-kernel"
      local wlan_link="${msm_dir}/.wlan-qcacld"
-@@ -407,6 +413,11 @@ cleanup_sources() {
+@@ -413,6 +419,11 @@ cleanup_sources() {
      local build_status=$?
      local cleanup_status=0
      trap - EXIT
@@ -273,6 +273,6 @@ diff --git a/scripts/source_preparation.sh b/scripts/source_preparation.sh
 +            <"${SOURCE_DIR}/patches/0004-Onigiri-va48-map-window.patch") || cleanup_status=1
 +        VA48_PATCH_APPLIED=0
 +    fi
-     if (( USB_WATER_PATCH_APPLIED == 1 )); then
+     if (( PASS_THROUGH_PATCH_APPLIED == 1 )); then
          (cd "${KERNEL_PLATFORM}" && patch --batch --fuzz=0 --no-backup-if-mismatch -R -p1 \
-             <"${SOURCE_DIR}/patches/0002-Onigiri-ignore-usb-c-water.patch") || cleanup_status=1
+             <"${SOURCE_DIR}/patches/0003-Onigiri-pass-through-fast-chargers.patch") || cleanup_status=1
