@@ -10,6 +10,8 @@ SCRIPT = ROOT / 'target/b5q/patches/cover_display/system/bin/onigiri-mirror.sh'
 FUNCTIONS = SCRIPT.read_text().split('mkdir -p $DATA')[0]
 ANDROID = r'''
 DP=status
+SF_CPUS=cpus
+echo 0-6 > cpus
 echo connected > "$DP"
 display='  mBaseDisplayInfo=DisplayInfo{"LG", displayId 7, displayGroupId 0, real 3840 x 2160, mode 4, renderFrameRate 60.0, supportedModes [{id=1, fps=60.0, vsync=60.0}, {id=4, parentModeId=4, sfModeId=1, flags=, width=3840, height=2160, fps=164.96, vsync=164.96}], state ON, committedState ON, type EXTERNAL, uniqueId "local:4611686018427388180", app 3840 x 2160, canHostTasks false}'
 dumpsys() {
@@ -31,7 +33,6 @@ getprop() {
 setprop() { echo "$*" >>calls; }
 cmd() { echo "$*" >>calls; }
 log() { :; }
-taskset() { :; }
 settings() { echo "$saver"; }
 mirror=true
 published=0
@@ -112,6 +113,21 @@ display=${display/mode 4/mode 1}
 pace $(monitor)
 cat calls
 '''), [FORCE, FORCE, 'sys.onigiri.mirror_rate 240', CHANGE, RESET, 'sys.onigiri.mirror_rate 0', CHANGE])
+
+    def test_surfaceflinger_leaves_the_little_cores_only_while_a_monitor_leads(self):
+        self.assertEqual(self.run_shell('''
+deny=yes
+pace $(monitor)
+cat cpus
+deny=no
+pace $(monitor)
+cat cpus
+echo 0-6 > cpus
+pace $(monitor)
+cat cpus
+pace
+cat cpus
+'''), ['0-6', '3-7', '3-7', '0-6'])
 
 
 if __name__ == '__main__':

@@ -11,6 +11,7 @@
 #   a charger it keeps the monitor from leading.
 
 DP=/sys/class/drm/card0-DP-1/status
+SF_CPUS=/dev/cpuset/sf/cpus  # 0-6 in the firmware
 MAX_WIDTH=2560  # a wider monitor gets the same shape, rendered smaller and scaled up
 STEADY=5        # polls (2 s apart) mirroring must hold before resizing
 RATE=sys.onigiri.mirror_rate
@@ -64,10 +65,17 @@ unforced() {
     dumpsys SurfaceFlinger --scheduler | grep -q 'forcedPacesetterDisplayId=nullopt'
 }
 
-# Keep SurfaceFlinger's main thread on the CPUs in mask "$1". Drawing the cover and the monitor takes
-# it 10 ms per frame on the little cores, too long for a 144 Hz monitor, and 5 ms on the others.
+# Keep SurfaceFlinger off the little cores (0-2) while a monitor leads ("$1" is yes), and give them
+# back after: drawing the cover and the monitor takes it 10-15 ms per frame there, too long for a
+# 144 Hz monitor, and 6 ms on the others. Checked every poll, as something else may undo it: a
+# `taskset` mask was gone again minutes later on Android 17.
 sf_cpus() {
-    taskset -p "$1" "$(pidof surfaceflinger)" >/dev/null 2>&1
+    read -r cpus 2>/dev/null < "$SF_CPUS" || return
+    case $1$cpus in
+        yes3-7) ;;
+        yes*) echo 3-7 > "$SF_CPUS" ;;
+        3-7) echo 0-6 > "$SF_CPUS" ;;
+    esac
 }
 
 # Let the monitor "$1" lead at "$2" Hz if its switch is on ("$3" is dex for DeX) and power saving
@@ -75,6 +83,7 @@ sf_cpus() {
 pace() {
     rate=0
     want=
+    leads=
     case $3 in
         dex) switch=dex_high_refresh ;;
         *) switch=mirror_high_refresh ;;
@@ -89,17 +98,19 @@ pace() {
             service call SurfaceFlingerAIDL 84 i64 "$want" >/dev/null
             paced=$want
             active=$(leader)
-            [ "$active" = "$want" ] && sf_cpus f8 && log "monitor $want pacing at $2 Hz"
+            [ "$active" = "$want" ] && log "monitor $want pacing at $2 Hz"
         fi
-        if [ "$active" = "$want" ] && [ "$3" != dex ]; then
+        [ "$active" = "$want" ] && leads=yes
+        if [ -n "$leads" ] && [ "$3" != dex ]; then
             rate=${2%%.*}
             case $2 in *.[5-9]*) rate=$((rate + 1)) ;; esac
         fi
     elif [ -n "$paced" ]; then
         # `service` succeeds even when the call fails: ask, and try again next poll if it did.
         service call SurfaceFlingerAIDL 85 >/dev/null
-        sf_cpus ff && unforced && paced=
+        unforced && paced=
     fi
+    sf_cpus "$leads"
     if [ "$published" != "$rate" ]; then
         setprop "$RATE" "$rate" && cmd display onigiri-mirror-changed && published=$rate
     fi

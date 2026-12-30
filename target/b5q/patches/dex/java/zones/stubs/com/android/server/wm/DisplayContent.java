@@ -6,6 +6,7 @@ import android.view.Display;
 public class DisplayContent {
     public Display mDisplay;
     public int mDisplayId;
+    public final WallpaperController mWallpaperController = null;
     public WindowManagerService mWmService;
     public Rect getBounds() { return null; }
     public boolean isExternalDisplayInfoForDesktop() { return false; }

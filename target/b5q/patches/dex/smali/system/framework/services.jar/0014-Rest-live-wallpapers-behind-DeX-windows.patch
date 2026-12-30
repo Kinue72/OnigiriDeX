@@ -1,0 +1,31 @@
+From: Onigiri
+Subject: [PATCH] Rest live wallpapers behind DeX windows
+
+diff --git a/smali_classes2/com/android/server/wm/DisplayContent.smali b/smali_classes2/com/android/server/wm/DisplayContent.smali
+--- a/smali_classes2/com/android/server/wm/DisplayContent.smali
++++ b/smali_classes2/com/android/server/wm/DisplayContent.smali
+@@ -20359,6 +20359,9 @@
+ .method public final prepareSurfaces()V
+     .locals 3
+ 
++    # Onigiri: a live wallpaper rests while windows cover the DeX desktop.
++    invoke-static {p0}, Lcom/android/server/wm/OnigiriDeskWallpaper;->onSurfaces(Lcom/android/server/wm/DisplayContent;)V
++
+     const-string/jumbo v0, "prepareSurfaces"
+ 
+     const-wide/16 v1, 0x20
+diff --git a/smali_classes2/com/android/server/wm/WindowState.smali b/smali_classes2/com/android/server/wm/WindowState.smali
+--- a/smali_classes2/com/android/server/wm/WindowState.smali
++++ b/smali_classes2/com/android/server/wm/WindowState.smali
+@@ -18243,6 +18243,11 @@
+ 
+     iget-boolean v3, v3, Lcom/android/server/wm/WindowToken;->mClientVisible:Z
+ 
++    # Onigiri: a live wallpaper rests while windows cover the DeX desktop.
++    invoke-static {p0, v3}, Lcom/android/server/wm/OnigiriDeskWallpaper;->shown(Lcom/android/server/wm/WindowState;Z)Z
++
++    move-result v3
++
+     iget-object v4, p0, Lcom/android/server/wm/WindowState;->mAttrs:Landroid/view/WindowManager$LayoutParams;
+ 
+     iget v4, v4, Landroid/view/WindowManager$LayoutParams;->type:I
